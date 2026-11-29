@@ -508,9 +508,9 @@ class MainWindow(QMainWindow):
         self.progress.setValue(current)
 
     def scan_finished(self, groups, errors, total_files):
+        self.worker.wait()
         self.progress.setRange(0, max(total_files, 1))
         self.progress.setValue(max(total_files, 1))
-        self.worker = None
         self.load_library(groups)
 
         self.status_label.setText(
@@ -698,6 +698,11 @@ class MainWindow(QMainWindow):
         self.progress.setRange(0, 1)
         self.progress.setValue(1)
         self.status_label.setText(f"Восстановлено из {Path(filename).name}. {self.stats_text()}")
+
+    def closeEvent(self, event):
+        if self.worker:
+            self.worker.wait()
+        super().closeEvent(event)
 
     def open_selected_folder(self):
         occurrence = self.selected_occurrence()
