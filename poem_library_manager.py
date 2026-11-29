@@ -1,8 +1,10 @@
 from __future__ import annotations
 
+import importlib.util
 import os
 import re
 import sqlite3
+import subprocess
 import sys
 import unicodedata
 from collections import defaultdict
@@ -11,6 +13,11 @@ from dataclasses import dataclass
 from datetime import datetime
 from itertools import groupby
 from pathlib import Path
+
+for _module, _package in {"docx": "python-docx", "PyQt6": "PyQt6"}.items():
+    if importlib.util.find_spec(_module) is None:
+        subprocess.check_call([sys.executable, "-m", "pip", "install", _package])
+        importlib.invalidate_caches()
 
 from docx import Document
 from docx.shared import Pt
