@@ -1,9 +1,11 @@
 from __future__ import annotations
 
+import codecs
 import ctypes
 import importlib.util
 import os
 import re
+import shutil
 import sqlite3
 import subprocess
 import sys
@@ -27,7 +29,7 @@ from PyQt6.QtGui import QBrush, QColor, QDesktopServices, QFont, QIcon, QPainter
 from PyQt6.QtSvg import QSvgRenderer
 from PyQt6.QtWidgets import (
     QApplication, QCheckBox, QFileDialog, QHBoxLayout, QLabel, QMainWindow,
-    QMessageBox, QProgressBar, QPushButton, QSplitter, QTreeWidget,
+    QMenu, QMessageBox, QProgressBar, QPushButton, QSplitter, QTreeWidget,
     QTreeWidgetItem, QPlainTextEdit, QVBoxLayout, QWidget,
 )
 
@@ -114,28 +116,32 @@ def detect_language(text: str) -> str:
     return "Mixed"
 
 
-def read_txt(path: Path) -> str:
+def read_txt(path: Path) -> tuple[str, str]:
     data = path.read_bytes()
-    for encoding in ("utf-8-sig", "utf-8", "cp1251", "cp1252", "latin-1"):
+    for encoding in ("utf-8-sig", "cp1251", "cp1252"):
         try:
-            return data.decode(encoding)
+            text = data.decode(encoding)
         except UnicodeDecodeError:
             continue
-    return data.decode("utf-8", errors="replace")
+        if encoding == "utf-8-sig" and not data.startswith(codecs.BOM_UTF8):
+            encoding = "utf-8"
+        return text, encoding
+    return data.decode("latin-1"), "latin-1"
 
 
-def split_poems(text: str) -> list[tuple[str, str]]:
+def split_poems(text: str) -> list[tuple[str, str, int, int]]:
     """
     Two or more consecutive empty lines delimit blocks.
     First non-empty line is the heading/marker; following lines are the poem.
     One empty line inside a block remains a stanza break.
+    Returns (heading, poem, first_line, last_line) with 0-based source line numbers.
     """
     lines = text.replace("\r\n", "\n").replace("\r", "\n").split("\n")
-    blocks: list[list[str]] = []
-    current: list[str] = []
+    blocks: list[list[tuple[int, str]]] = []
+    current: list[tuple[int, str]] = []
     empty_count = 0
 
-    for line in lines:
+    for number, line in enumerate(lines):
         if not line.strip():
             empty_count += 1
             if empty_count >= 2:
@@ -143,30 +149,28 @@ def split_poems(text: str) -> list[tuple[str, str]]:
                     blocks.append(current)
                     current = []
             elif current:
-                current.append("")
+                current.append((number, ""))
         else:
-            if empty_count >= 2:
-                current = []
             empty_count = 0
-            current.append(line.rstrip())
+            current.append((number, line.rstrip()))
 
     if current:
         blocks.append(current)
 
-    poems: list[tuple[str, str]] = []
+    poems: list[tuple[str, str, int, int]] = []
     for block in blocks:
-        while block and not block[0].strip():
+        while block and not block[0][1]:
             block.pop(0)
-        while block and not block[-1].strip():
+        while block and not block[-1][1]:
             block.pop()
 
         if len(block) < 2:
             continue
 
-        heading = block[0].strip()
-        poem_text = "\n".join(block[1:]).strip()
+        heading = block[0][1].strip()
+        poem_text = "\n".join(line for _, line in block[1:]).strip()
         if poem_text:
-            poems.append((heading, poem_text))
+            poems.append((heading, poem_text, block[0][0], block[-1][0]))
 
     return poems
 
@@ -254,6 +258,36 @@ def write_poem(path: Path, occurrence: PoemOccurrence) -> None:
         path.write_text(occurrence.text.rstrip() + "\n", encoding="utf-8")
 
 
+def remove_poem(occurrence: PoemOccurrence) -> None:
+    """Delete one poem block from its source file, keeping the first original as *.bak."""
+    text, encoding = read_txt(occurrence.path)
+    poems = split_poems(text)
+    index = occurrence.block_number - 1
+    if index >= len(poems) or normalize_poem(poems[index][1]) != normalize_poem(occurrence.text):
+        raise ValueError("Файл изменился после сканирования. Выполни поиск заново.")
+
+    lines = text.replace("\r\n", "\n").replace("\r", "\n").split("\n")
+    start, end = poems[index][2], poems[index][3] + 1
+    while end < len(lines) and not lines[end].strip():
+        end += 1
+    if end == len(lines):
+        while start > 0 and not lines[start - 1].strip():
+            start -= 1
+
+    kept = lines[:start] + lines[end:]
+    while kept and not kept[-1].strip():
+        kept.pop()
+    eol = "\r\n" if "\r\n" in text else "\n"
+    data = (eol.join(kept) + eol if kept else "").encode(encoding)
+
+    backup = occurrence.path.with_name(occurrence.path.name + ".bak")
+    if not backup.exists():
+        shutil.copy2(occurrence.path, backup)
+    temp = occurrence.path.with_name(occurrence.path.name + ".tmp")
+    temp.write_bytes(data)
+    os.replace(temp, occurrence.path)
+
+
 def save_backup(path: Path, groups: list[list[PoemOccurrence]]) -> None:
     """Write to a temp file and swap it in, so a failure never damages an existing backup."""
     temp = path.with_name(path.name + ".tmp")
@@ -330,8 +364,8 @@ class ScanWorker(QThread):
         for index, path in enumerate(files, 1):
             try:
                 self.status.emit(f"Проверка: {path.relative_to(self.root)}")
-                for block_number, (heading, poem_text) in enumerate(
-                    split_poems(read_txt(path)), 1
+                for block_number, (heading, poem_text, *_) in enumerate(
+                    split_poems(read_txt(path)[0]), 1
                 ):
                     if len(normalize_poem(poem_text)) < 20:
                         continue
@@ -407,6 +441,8 @@ class MainWindow(QMainWindow):
             self.results.setColumnWidth(column, width)
         self.results.setIconSize(QSize(16, 16))
         self.results.currentItemChanged.connect(self.show_selected)
+        self.results.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+        self.results.customContextMenuRequested.connect(self.show_context_menu)
         splitter.addWidget(self.results)
 
         self.preview = QPlainTextEdit()
@@ -420,6 +456,11 @@ class MainWindow(QMainWindow):
         bottom = QHBoxLayout()
         self.save_button = self.make_button("Сохранить выбранный стих как…", "save", self.save_selected)
         bottom.addWidget(self.save_button)
+
+        self.delete_button = self.make_button(
+            "Удалить дубликат из файла…", "delete-bin", self.delete_selected
+        )
+        bottom.addWidget(self.delete_button)
 
         self.open_button = self.make_button(
             "Открыть папку исходного файла", "external-link", self.open_selected_folder
@@ -446,6 +487,10 @@ class MainWindow(QMainWindow):
         self.backup_button.setEnabled(has_library and not scanning)
         self.export_button.setEnabled(has_library and not scanning)
         self.save_button.setEnabled(has_selection)
+        item = self.results.currentItem()
+        self.delete_button.setEnabled(
+            has_selection and item.parent() is not None and not scanning
+        )
         self.open_button.setEnabled(has_selection)
 
     def update_intro(self):
@@ -595,6 +640,52 @@ class MainWindow(QMainWindow):
                 f"Блок: {occurrence.block_number}"
             )
         self.update_buttons()
+
+    def show_context_menu(self, position):
+        item = self.results.itemAt(position)
+        if item is None or item.parent() is None:
+            return
+        self.results.setCurrentItem(item)
+        menu = QMenu(self)
+        menu.addAction(self.delete_button.icon(), "Удалить дубликат из файла…", self.delete_selected)
+        menu.exec(self.results.viewport().mapToGlobal(position))
+
+    def delete_selected(self):
+        item = self.results.currentItem()
+        occurrence = self.selected_occurrence()
+        if occurrence is None or item.parent() is None:
+            return
+        group = next(group for group in self.groups if any(o is occurrence for o in group))
+
+        answer = QMessageBox.question(
+            self, "Удалить из файла",
+            f"Удалить стихотворение из исходного файла?\n\n"
+            f"Файл: {occurrence.path}\nБлок {occurrence.block_number}: {occurrence.heading}\n\n"
+            f"Других копий останется: {len(group) - 1}.\n"
+            "Перед первой правкой файла рядом создаётся его копия *.bak.",
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+            QMessageBox.StandardButton.No,
+        )
+        if answer != QMessageBox.StandardButton.Yes:
+            return
+        try:
+            remove_poem(occurrence)
+        except Exception as exc:
+            QMessageBox.critical(self, "Не удалось удалить", str(exc))
+            return
+
+        group[:] = [o for o in group if o is not occurrence]
+        for other in (o for g in self.groups for o in g):
+            if other.path == occurrence.path and other.block_number > occurrence.block_number:
+                other.block_number -= 1
+
+        row = self.results.indexOfTopLevelItem(item.parent())
+        self.refresh_results()
+        count = self.results.topLevelItemCount()
+        self.results.setCurrentItem(self.results.topLevelItem(min(row, count - 1)))
+        self.status_label.setText(
+            f"Удалено из {occurrence.path.name}, блок {occurrence.block_number}. {self.stats_text()}"
+        )
 
     def save_selected(self):
         occurrence = self.selected_occurrence()
