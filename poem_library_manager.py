@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import ctypes
 import importlib.util
 import os
 import re
@@ -21,8 +22,9 @@ for _module, _package in {"docx": "python-docx", "PyQt6": "PyQt6"}.items():
 
 from docx import Document
 from docx.shared import Pt
-from PyQt6.QtCore import Qt, QThread, QUrl, pyqtSignal
-from PyQt6.QtGui import QBrush, QColor, QDesktopServices
+from PyQt6.QtCore import QSettings, QSize, Qt, QThread, QUrl, pyqtSignal
+from PyQt6.QtGui import QBrush, QColor, QDesktopServices, QFont, QIcon, QPainter, QPalette, QPixmap
+from PyQt6.QtSvg import QSvgRenderer
 from PyQt6.QtWidgets import (
     QApplication, QCheckBox, QFileDialog, QHBoxLayout, QLabel, QMainWindow,
     QMessageBox, QProgressBar, QPushButton, QSplitter, QTreeWidget,
@@ -32,6 +34,20 @@ from PyQt6.QtWidgets import (
 APP_NAME = "Poem Library Manager"
 LANGUAGES = ("Latin", "Cyrillic", "Mixed", "Other")
 SQLITE_FILTER = "SQLite (*.sqlite3 *.db);;Все файлы (*.*)"
+
+# Remix Icon files: icons/<ICON_STYLE>/<name>-<ICON_STYLE>.svg, ICON_STYLE is "line" or "fill".
+ICON_STYLE = "line"
+ICON_ROOT = Path(__file__).resolve().parent / "icons"
+ICON_DIR = ICON_ROOT / ICON_STYLE
+APP_ICON = ICON_ROOT / "app" / "app.svg"
+ICON_SIZE = 20
+RULES = (
+    "Сканируются только TXT-файлы во всех подпапках. Две или более пустые строки разделяют блоки: "
+    "первая строка — заголовок/маркер, далее идёт стих. Исходные файлы не изменяются; "
+    "в экспорт попадает только одна копия каждого стиха."
+)
+COLOR_EXPORT = QColor("#3fb950")
+COLOR_DUPLICATE = QColor("#d29922")
 
 SCHEMA = """
 CREATE TABLE poems (
@@ -166,15 +182,42 @@ def safe_filename(text: str, fallback: str) -> str:
     return name[:100].rstrip(" .") or fallback
 
 
-def poem_stem(occurrence: PoemOccurrence) -> str:
+def poem_title(occurrence: PoemOccurrence) -> str:
     """Real heading, or the first poem line for *** / --- style markers."""
     if is_generic_heading(occurrence.heading):
-        first_line = next(
+        return next(
             (line.strip() for line in occurrence.text.splitlines() if line.strip()),
             "Poem",
         )
-        return safe_filename(first_line, "Poem")
-    return safe_filename(occurrence.heading, "Poem")
+    return occurrence.heading
+
+
+def poem_stem(occurrence: PoemOccurrence) -> str:
+    return safe_filename(poem_title(occurrence), "Poem")
+
+
+def load_icon(name: str, palette: QPalette, color: QColor | None = None) -> QIcon:
+    """Remix SVGs are black, so recolor them to the theme; a missing file gives an empty icon."""
+    path = ICON_DIR / f"{name}-{ICON_STYLE}.svg"
+    icon = QIcon()
+    if not path.is_file():
+        return icon
+
+    renderer = QSvgRenderer(str(path))
+    tints = {
+        QIcon.Mode.Normal: color or palette.color(QPalette.ColorGroup.Active, QPalette.ColorRole.ButtonText),
+        QIcon.Mode.Disabled: palette.color(QPalette.ColorGroup.Disabled, QPalette.ColorRole.ButtonText),
+    }
+    for mode, tint in tints.items():
+        pixmap = QPixmap(ICON_SIZE * 2, ICON_SIZE * 2)
+        pixmap.fill(Qt.GlobalColor.transparent)
+        painter = QPainter(pixmap)
+        renderer.render(painter)
+        painter.setCompositionMode(QPainter.CompositionMode.CompositionMode_SourceIn)
+        painter.fillRect(pixmap.rect(), tint)
+        painter.end()
+        icon.addPixmap(pixmap, mode)
+    return icon
 
 
 def unique_path(folder: Path, stem: str, suffix: str = "") -> Path:
@@ -313,10 +356,13 @@ class MainWindow(QMainWindow):
     def __init__(self):
         super().__init__()
         self.setWindowTitle(APP_NAME)
-        self.resize(1180, 760)
+        self.resize(1280, 760)
 
-        # Search starts in the folder containing this script.
-        self.root = Path(__file__).resolve().parent
+        self.settings = QSettings(APP_NAME, APP_NAME)
+        saved_root = self.settings.value("root", "")
+        self.root: Path | None = (
+            Path(saved_root) if saved_root and Path(saved_root).is_dir() else None
+        )
         self.worker: ScanWorker | None = None
         self.groups: list[list[PoemOccurrence]] = []
 
@@ -324,14 +370,10 @@ class MainWindow(QMainWindow):
         self.setCentralWidget(central)
         layout = QVBoxLayout(central)
 
-        intro = QLabel(
-            f"Корневая папка: {self.root}\n"
-            "Сканируются только TXT-файлы во всех подпапках. Две или более пустые "
-            "строки разделяют блоки: первая строка — заголовок/маркер, далее идёт стих. "
-            "Исходные файлы не изменяются; в экспорт попадает только одна копия каждого стиха."
-        )
-        intro.setWordWrap(True)
-        layout.addWidget(intro)
+        self.intro = QLabel()
+        self.intro.setWordWrap(True)
+        layout.addWidget(self.intro)
+        self.update_intro()
 
         controls = QHBoxLayout()
         self.highlight_checkbox = QCheckBox("Подсвечивать дубликаты")
@@ -340,34 +382,30 @@ class MainWindow(QMainWindow):
         controls.addWidget(self.highlight_checkbox)
         controls.addStretch()
 
-        self.scan_button = QPushButton("Начать поиск")
-        self.scan_button.clicked.connect(self.start_scan)
-        controls.addWidget(self.scan_button)
-
-        self.backup_button = QPushButton("Резервная копия…")
-        self.backup_button.clicked.connect(self.backup_library)
-        controls.addWidget(self.backup_button)
-
-        self.restore_button = QPushButton("Восстановить из копии…")
-        self.restore_button.clicked.connect(self.restore_library)
-        controls.addWidget(self.restore_button)
-
-        self.export_button = QPushButton("Экспортировать уникальные (DOCX)…")
-        self.export_button.clicked.connect(self.export_unique)
-        controls.addWidget(self.export_button)
+        self.open_root_button = self.make_button("Открыть папку…", "folder-open", self.choose_root)
+        self.scan_button = self.make_button("Начать поиск", "search", self.start_scan)
+        self.backup_button = self.make_button("Резервная копия…", "database-2", self.backup_library)
+        self.restore_button = self.make_button("Восстановить из копии…", "history", self.restore_library)
+        self.export_button = self.make_button(
+            "Экспортировать уникальные (DOCX)…", "file-word", self.export_unique
+        )
+        for button in (self.open_root_button, self.scan_button, self.backup_button, self.restore_button, self.export_button):
+            controls.addWidget(button)
         layout.addLayout(controls)
 
         self.progress = QProgressBar()
         layout.addWidget(self.progress)
 
-        self.status_label = QLabel("Готов к поиску.")
+        self.status_label = QLabel("Готов к поиску." if self.root else "Сначала выбери корневую папку со стихами.")
         self.status_label.setWordWrap(True)
         layout.addWidget(self.status_label)
 
         splitter = QSplitter(Qt.Orientation.Horizontal)
         self.results = QTreeWidget()
-        self.results.setHeaderLabels(["Результаты", "Файл и расположение"])
-        self.results.setColumnWidth(0, 340)
+        self.results.setHeaderLabels(["Стихотворение", "Файл", "Блок", "Папка", "Статус"])
+        for column, width in enumerate((250, 230, 50, 150)):
+            self.results.setColumnWidth(column, width)
+        self.results.setIconSize(QSize(16, 16))
         self.results.currentItemChanged.connect(self.show_selected)
         splitter.addWidget(self.results)
 
@@ -375,39 +413,70 @@ class MainWindow(QMainWindow):
         self.preview.setReadOnly(True)
         self.preview.setPlaceholderText("Выбери стихотворение слева для просмотра.")
         splitter.addWidget(self.preview)
-        splitter.setStretchFactor(0, 3)
+        splitter.setStretchFactor(0, 4)
         splitter.setStretchFactor(1, 2)
         layout.addWidget(splitter, 1)
 
         bottom = QHBoxLayout()
-        self.save_button = QPushButton("Сохранить выбранный стих как…")
-        self.save_button.clicked.connect(self.save_selected)
+        self.save_button = self.make_button("Сохранить выбранный стих как…", "save", self.save_selected)
         bottom.addWidget(self.save_button)
 
-        self.open_button = QPushButton("Открыть папку исходного файла")
-        self.open_button.clicked.connect(self.open_selected_folder)
+        self.open_button = self.make_button(
+            "Открыть папку исходного файла", "external-link", self.open_selected_folder
+        )
         bottom.addWidget(self.open_button)
         bottom.addStretch()
         layout.addLayout(bottom)
 
         self.update_buttons()
 
+    def make_button(self, text: str, icon_name: str, slot) -> QPushButton:
+        button = QPushButton(load_icon(icon_name, self.palette()), text)
+        button.setIconSize(QSize(ICON_SIZE, ICON_SIZE))
+        button.clicked.connect(slot)
+        return button
+
     def update_buttons(self):
         scanning = bool(self.worker and self.worker.isRunning())
         has_library = bool(self.groups)
         has_selection = self.selected_occurrence() is not None
-        self.scan_button.setEnabled(not scanning)
+        self.open_root_button.setEnabled(not scanning)
+        self.scan_button.setEnabled(not scanning and self.root is not None)
         self.restore_button.setEnabled(not scanning)
         self.backup_button.setEnabled(has_library and not scanning)
         self.export_button.setEnabled(has_library and not scanning)
         self.save_button.setEnabled(has_selection)
         self.open_button.setEnabled(has_selection)
 
-    def display_path(self, path: Path) -> str:
+    def update_intro(self):
+        self.intro.setText(f"Корневая папка: {self.root or 'не выбрана'}\n{RULES}")
+
+    def start_dir(self) -> str:
+        return str(self.root or Path.home())
+
+    def choose_root(self):
+        folder = QFileDialog.getExistingDirectory(self, "Корневая папка со стихами", self.start_dir())
+        if not folder:
+            return
+        self.root = Path(folder)
+        self.settings.setValue("root", folder)
+        self.groups = []
+        self.results.clear()
+        self.preview.clear()
+        self.progress.setRange(0, 1)
+        self.progress.setValue(0)
+        self.update_intro()
+        self.status_label.setText("Папка выбрана. Нажми «Начать поиск».")
+        self.update_buttons()
+
+    def display_folder(self, path: Path) -> str:
+        if self.root is None:
+            return str(path.parent)
         try:
-            return str(path.relative_to(self.root))
+            folder = str(path.parent.relative_to(self.root))
         except ValueError:
-            return str(path)
+            return str(path.parent)
+        return "(корневая папка)" if folder == "." else folder
 
     def stats_text(self) -> str:
         total = sum(len(group) for group in self.groups)
@@ -418,7 +487,7 @@ class MainWindow(QMainWindow):
         )
 
     def start_scan(self):
-        if self.worker and self.worker.isRunning():
+        if self.root is None or (self.worker and self.worker.isRunning()):
             return
 
         self.results.clear()
@@ -468,40 +537,43 @@ class MainWindow(QMainWindow):
     def refresh_results(self, *_):
         self.results.clear()
         duplicate_groups = [group for group in self.groups if len(group) > 1]
-        duplicate_groups.sort(key=lambda group: (-len(group), group[0].heading.casefold()))
+        duplicate_groups.sort(key=lambda group: (-len(group), poem_title(group[0]).casefold()))
         highlight = self.highlight_checkbox.isChecked()
+        export_icon = load_icon("check", self.palette(), COLOR_EXPORT)
+        duplicate_icon = load_icon("file-copy", self.palette(), COLOR_DUPLICATE)
+        bold = QFont(self.font())
+        bold.setBold(True)
 
         for group_number, group in enumerate(duplicate_groups, 1):
             parent = QTreeWidgetItem([
-                f"Дубликат #{group_number} — копий: {len(group)}",
-                f"Заголовок: {group[0].heading}",
+                f"#{group_number}  {poem_title(group[0])}", "", "", "", f"копий: {len(group)}",
             ])
+            parent.setFont(0, bold)
             parent.setData(0, Qt.ItemDataRole.UserRole, group[0])
             self.results.addTopLevelItem(parent)
+            if highlight:
+                for column in range(5):
+                    parent.setBackground(column, QBrush(QColor(255, 190, 0, 45)))
 
             for index, occurrence in enumerate(group):
-                note = " | идёт в экспорт" if index == 0 else ""
+                exported = index == 0
                 child = QTreeWidgetItem([
-                    f"{occurrence.path.name} — блок {occurrence.block_number}",
-                    f"{self.display_path(occurrence.path)} | {occurrence.language}{note}",
+                    occurrence.heading,
+                    occurrence.path.stem,
+                    str(occurrence.block_number),
+                    self.display_folder(occurrence.path),
+                    "В экспорт" if exported else "Дубликат",
                 ])
+                child.setIcon(4, export_icon if exported else duplicate_icon)
+                child.setToolTip(1, str(occurrence.path))
                 child.setData(0, Qt.ItemDataRole.UserRole, occurrence)
-                parent.addChild(child)
-
                 if highlight:
-                    for column in range(2):
-                        child.setBackground(column, QBrush(QColor("#fff0b3")))
-                        child.setForeground(column, QBrush(QColor("#3b2d00")))
-
-            if highlight:
-                for column in range(2):
-                    parent.setBackground(column, QBrush(QColor("#ffe08a")))
-                    parent.setForeground(column, QBrush(QColor("#352600")))
+                    child.setForeground(4, QBrush(COLOR_EXPORT if exported else COLOR_DUPLICATE))
+                parent.addChild(child)
             parent.setExpanded(True)
 
         if self.groups and not duplicate_groups:
-            item = QTreeWidgetItem(["Дубликаты не найдены", "Все найденные стихи уникальны"])
-            self.results.addTopLevelItem(item)
+            self.results.addTopLevelItem(QTreeWidgetItem(["Дубликаты не найдены — все стихи уникальны"]))
 
     def selected_occurrence(self):
         item = self.results.currentItem()
@@ -516,9 +588,10 @@ class MainWindow(QMainWindow):
             self.preview.clear()
         else:
             self.preview.setPlainText(
-                f"{occurrence.heading}\n\n{occurrence.text}\n\n"
+                f"{occurrence.heading}\n\n{occurrence.text}\n\n{'─' * 24}\n"
                 f"Язык: {occurrence.language}\n"
-                f"Файл: {occurrence.path}\n"
+                f"Файл: {occurrence.path.name}\n"
+                f"Путь: {occurrence.path.parent}\n"
                 f"Блок: {occurrence.block_number}"
             )
         self.update_buttons()
@@ -550,7 +623,7 @@ class MainWindow(QMainWindow):
             return
 
         destination_root = QFileDialog.getExistingDirectory(
-            self, "Выбери папку для экспорта стихотворений", str(self.root)
+            self, "Выбери папку для экспорта стихотворений", self.start_dir()
         )
         if not destination_root:
             return
@@ -596,7 +669,7 @@ class MainWindow(QMainWindow):
         )
 
     def backup_library(self):
-        suggested = self.root / f"PoemLibrary_Backup_{datetime.now():%Y%m%d_%H%M%S}.sqlite3"
+        suggested = Path(self.start_dir()) / f"PoemLibrary_Backup_{datetime.now():%Y%m%d_%H%M%S}.sqlite3"
         filename, _ = QFileDialog.getSaveFileName(
             self, "Сохранить резервную копию", str(suggested), SQLITE_FILTER
         )
@@ -610,7 +683,7 @@ class MainWindow(QMainWindow):
 
     def restore_library(self):
         filename, _ = QFileDialog.getOpenFileName(
-            self, "Восстановить из резервной копии", str(self.root), SQLITE_FILTER
+            self, "Восстановить из резервной копии", self.start_dir(), SQLITE_FILTER
         )
         if not filename:
             return
@@ -635,7 +708,10 @@ class MainWindow(QMainWindow):
 
 
 def main():
+    if sys.platform == "win32":
+        ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("PoemLibraryManager")
     app = QApplication(sys.argv)
+    app.setWindowIcon(QIcon(str(APP_ICON)))
     window = MainWindow()
     window.show()
     sys.exit(app.exec())
