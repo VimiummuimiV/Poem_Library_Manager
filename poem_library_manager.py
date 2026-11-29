@@ -51,7 +51,13 @@ RULES = (
 COLOR_EXPORT = QColor("#3fb950")
 COLOR_DUPLICATE = QColor("#d29922")
 
-SCHEMA = """
+SCHEMA_VERSION = 2
+SCHEMA = f"""
+PRAGMA user_version = {SCHEMA_VERSION};
+CREATE TABLE books (
+    id INTEGER PRIMARY KEY,
+    path TEXT NOT NULL UNIQUE
+);
 CREATE TABLE poems (
     id INTEGER PRIMARY KEY,
     normalized TEXT NOT NULL UNIQUE,
@@ -59,16 +65,22 @@ CREATE TABLE poems (
 );
 CREATE TABLE occurrences (
     id INTEGER PRIMARY KEY,
-    poem_id INTEGER NOT NULL REFERENCES poems(id),
-    source_path TEXT NOT NULL,
+    book_id INTEGER NOT NULL REFERENCES books(id),
     block_number INTEGER NOT NULL,
+    poem_id INTEGER NOT NULL REFERENCES poems(id),
     heading TEXT NOT NULL,
     text TEXT NOT NULL,
     is_canonical INTEGER NOT NULL
 );
+CREATE VIEW book_poems AS
+    SELECT b.path, o.block_number, o.heading, o.text, o.poem_id, o.is_canonical
+    FROM occurrences o JOIN books b ON b.id = o.book_id
+    ORDER BY o.id;
 CREATE VIEW unique_poems AS
-    SELECT p.id, o.heading, o.text, p.language, o.source_path
-    FROM poems p JOIN occurrences o ON o.poem_id = p.id AND o.is_canonical = 1;
+    SELECT o.poem_id AS id, b.path, o.block_number, o.heading, o.text, p.language
+    FROM occurrences o JOIN books b ON b.id = o.book_id JOIN poems p ON p.id = o.poem_id
+    WHERE o.is_canonical = 1
+    ORDER BY o.id;
 """
 
 
@@ -289,25 +301,32 @@ def remove_poem(occurrence: PoemOccurrence) -> None:
 
 
 def save_backup(path: Path, groups: list[list[PoemOccurrence]]) -> None:
-    """Write to a temp file and swap it in, so a failure never damages an existing backup."""
+    """Books are stored one after another, poems in book order; occurrences.id is the reading order."""
     temp = path.with_name(path.name + ".tmp")
     temp.unlink(missing_ok=True)
     try:
         with closing(sqlite3.connect(temp)) as conn, conn:
             conn.executescript(SCHEMA)
+            copies = []
             for group in groups:
                 poem_id = conn.execute(
                     "INSERT INTO poems (normalized, language) VALUES (?, ?)",
                     (normalize_poem(group[0].text), group[0].language),
                 ).lastrowid
-                conn.executemany(
-                    "INSERT INTO occurrences (poem_id, source_path, block_number, "
-                    "heading, text, is_canonical) VALUES (?, ?, ?, ?, ?, ?)",
-                    [
-                        (poem_id, str(item.path), item.block_number,
-                         item.heading, item.text, index == 0)
-                        for index, item in enumerate(group)
-                    ],
+                copies.extend((item, poem_id, index == 0) for index, item in enumerate(group))
+
+            copies.sort(key=lambda copy: (str(copy[0].path).casefold(), copy[0].block_number))
+            book_ids: dict[Path, int] = {}
+            for item, poem_id, is_canonical in copies:
+                if item.path not in book_ids:
+                    book_ids[item.path] = conn.execute(
+                        "INSERT INTO books (path) VALUES (?)", (str(item.path),)
+                    ).lastrowid
+                conn.execute(
+                    "INSERT INTO occurrences (book_id, block_number, poem_id, heading, text, "
+                    "is_canonical) VALUES (?, ?, ?, ?, ?, ?)",
+                    (book_ids[item.path], item.block_number, poem_id,
+                     item.heading, item.text, is_canonical),
                 )
         os.replace(temp, path)
     except Exception:
@@ -316,22 +335,23 @@ def save_backup(path: Path, groups: list[list[PoemOccurrence]]) -> None:
 
 
 def load_backup(path: Path) -> list[list[PoemOccurrence]]:
-    with closing(sqlite3.connect(f"{path.as_uri()}?mode=ro", uri=True)) as conn:
+    with closing(sqlite3.connect(f"{path.resolve().as_uri()}?mode=ro", uri=True)) as conn:
         if conn.execute("PRAGMA integrity_check").fetchone()[0] != "ok":
             raise ValueError("Файл резервной копии повреждён.")
+        if conn.execute("PRAGMA user_version").fetchone()[0] != SCHEMA_VERSION:
+            raise ValueError("Резервная копия создана другой версией программы.")
         rows = conn.execute(
-            "SELECT o.poem_id, o.source_path, o.block_number, o.heading, o.text, p.language "
-            "FROM occurrences o JOIN poems p ON p.id = o.poem_id "
-            "ORDER BY o.poem_id, o.is_canonical DESC, o.id"
+            "SELECT o.poem_id, b.path, o.block_number, o.heading, o.text, p.language, o.is_canonical "
+            "FROM occurrences o JOIN books b ON b.id = o.book_id JOIN poems p ON p.id = o.poem_id "
+            "ORDER BY o.id"
         ).fetchall()
 
-    return [
-        [
-            PoemOccurrence(Path(source), heading, text, block_number, language)
-            for _, source, block_number, heading, text, language in group_rows
-        ]
-        for _, group_rows in groupby(rows, key=lambda row: row[0])
-    ]
+    grouped: dict[int, list[tuple[bool, PoemOccurrence]]] = defaultdict(list)
+    for poem_id, source, block_number, heading, text, language, is_canonical in rows:
+        grouped[poem_id].append(
+            (not is_canonical, PoemOccurrence(Path(source), heading, text, block_number, language))
+        )
+    return [[item for _, item in sorted(copies, key=lambda copy: copy[0])] for copies in grouped.values()]
 
 
 class ScanWorker(QThread):
