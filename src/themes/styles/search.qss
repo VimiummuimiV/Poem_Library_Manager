@@ -1,0 +1,2 @@
+QFrame#searchPanel { background: $card_bg; border: 1px solid $card_border; border-radius: 10px; }
+QFrame#searchPanel QTreeWidget { background: transparent; border: none; }

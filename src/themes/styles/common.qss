@@ -1,0 +1,10 @@
+QToolButton#iconButton { border: none; border-radius: 6px; background: transparent; }
+QToolButton#iconButton:hover { background: $hover_bg; }
+QToolButton#iconButton:checked { background: $accent_soft; }
+QToolButton#iconButton:disabled { background: transparent; }
+QToolButton#duplicateBadge { border: 1px solid $accent; border-radius: 6px; padding: 2px 8px; color: $accent; font-weight: bold; }
+QToolButton#duplicateBadge:hover { background: $accent_soft; }
+QLabel#mutedLabel, QLabel#statCaption { color: $text_muted; }
+QLabel#statValue { font-weight: bold; }
+QFrame#statCard { background: $card_bg; border: 1px solid $card_border; border-radius: 8px; }
+QFrame#statCard QLabel { background: transparent; border: none; }

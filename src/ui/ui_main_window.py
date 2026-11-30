@@ -1,0 +1,120 @@
+"""The main window: a module bar on the left (analysis, library) and the module screens."""
+from PyQt6.QtCore import QByteArray
+from PyQt6.QtGui import QKeySequence, QShortcut
+from PyQt6.QtWidgets import QButtonGroup, QFrame, QHBoxLayout, QMainWindow, QStackedWidget, QVBoxLayout, QWidget
+
+from components.icon_button import IconButton
+from core.state.ui_state import ui_state
+from themes.theme import theme_manager
+from ui.analysis.ui_analysis import AnalysisPage
+from ui.library.ui_library import LibraryPage
+from ui.search.ui_search import SearchPanel
+
+_SIDEBAR_WIDTH = 60
+_SIDEBAR_BUTTON_SIZE = 44
+_SIDEBAR_ICON_SIZE = 24
+_STATUS_DURATION_MS = 10000
+_MINIMUM_SIZE = (560, 420)
+_DEFAULT_SIZE = (1200, 760)
+
+
+class MainWindow(QMainWindow):
+    """Hosts the analysis and library modules."""
+
+    def __init__(self):
+        super().__init__()
+        self.setWindowTitle("Poem Library Manager")
+        self.setMinimumSize(*_MINIMUM_SIZE)
+        self.resize(*_DEFAULT_SIZE)
+
+        self._analysis_page = AnalysisPage()
+        self._library_page = LibraryPage()
+        self._pages = QStackedWidget()
+        self._pages.addWidget(self._analysis_page)
+        self._pages.addWidget(self._library_page)
+
+        sidebar = QFrame()
+        sidebar.setObjectName("sidebar")
+        sidebar.setFixedWidth(_SIDEBAR_WIDTH)
+        sidebar_layout = QVBoxLayout(sidebar)
+        search_button = IconButton(
+            "line/search-line.svg", "Поиск по всем стихам (Ctrl+F)", size=_SIDEBAR_BUTTON_SIZE,
+            icon_size=_SIDEBAR_ICON_SIZE, object_name="sidebarButton",
+        )
+        sidebar_layout.addWidget(search_button)
+        sidebar_layout.addSpacing(8)
+        group = QButtonGroup(self)
+        modules = (
+            ("line/file-search-line.svg", "Анализ TXT: дубликаты, резервная копия, экспорт"),
+            ("line/book-2-line.svg", "Библиотека: просмотр и редактирование DOCX"),
+        )
+        for page_index, (icon_name, tooltip) in enumerate(modules):
+            button = IconButton(
+                icon_name, tooltip, checkable=True, size=_SIDEBAR_BUTTON_SIZE,
+                icon_size=_SIDEBAR_ICON_SIZE, object_name="sidebarButton",
+            )
+            group.addButton(button, page_index)
+            sidebar_layout.addWidget(button)
+        sidebar_layout.addStretch()
+        theme_button = IconButton(
+            "line/contrast-2-line.svg", "Тема: светлая / тёмная", size=_SIDEBAR_BUTTON_SIZE,
+            icon_size=_SIDEBAR_ICON_SIZE, object_name="sidebarButton",
+        )
+        sidebar_layout.addWidget(theme_button)
+
+        central = QWidget()
+        content_layout = QHBoxLayout(central)
+        content_layout.setContentsMargins(0, 0, 0, 0)
+        content_layout.setSpacing(0)
+        content_layout.addWidget(sidebar)
+        content_layout.addWidget(self._pages, 1)
+        self.setCentralWidget(central)
+        self._search_panel = SearchPanel(self._library_page.search, self._library_page.is_indexing, central)
+        self._modules = group
+
+        search_button.clicked.connect(self._open_search)
+        QShortcut(QKeySequence.StandardKey.Find, self, self._open_search)
+        self._search_panel.result_chosen.connect(self._open_search_result)
+        group.idClicked.connect(self._show_page)
+        theme_button.clicked.connect(theme_manager.toggle)
+        self._analysis_page.status_message.connect(self._show_status)
+        self._library_page.status_message.connect(self._show_status)
+        self._analysis_page.export_finished.connect(self._library_page.reload)
+
+        page_index = ui_state.get("page", 0)
+        group.button(page_index).setChecked(True)
+        self._pages.setCurrentIndex(page_index)
+        geometry = ui_state.get("window_geometry")
+        if geometry:
+            self.restoreGeometry(QByteArray.fromBase64(geometry.encode()))
+
+    def closeEvent(self, event):
+        """Save the open poem first; the user may cancel closing."""
+        if not self._library_page.commit():
+            event.ignore()
+            return
+        self._analysis_page.shutdown()
+        self._library_page.shutdown()
+        ui_state.set("window_geometry", bytes(self.saveGeometry().toBase64()).decode())
+        super().closeEvent(event)
+
+    def resizeEvent(self, event):
+        """Keep the search panel centered."""
+        super().resizeEvent(event)
+        if self._search_panel.isVisible():
+            self._search_panel.reposition()
+
+    def _open_search(self) -> None:
+        selected = self._library_page.selected_text() if self._pages.currentWidget() is self._library_page else ""
+        self._search_panel.open_panel(selected)
+
+    def _open_search_result(self, path, line: int) -> None:
+        self._modules.button(1).click()
+        self._library_page.open_result(path, line)
+
+    def _show_page(self, page_index: int) -> None:
+        self._pages.setCurrentIndex(page_index)
+        ui_state.set("page", page_index)
+
+    def _show_status(self, text: str) -> None:
+        self.statusBar().showMessage(text, _STATUS_DURATION_MS)

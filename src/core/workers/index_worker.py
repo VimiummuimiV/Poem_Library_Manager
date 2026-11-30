@@ -1,0 +1,30 @@
+"""Background build of the library similarity index."""
+from pathlib import Path
+
+from PyQt6.QtCore import QThread, pyqtSignal
+
+from core.storage.library_files import POEM_SUFFIX
+from core.storage.library_index import IndexEntry, read_entry
+
+
+class IndexWorker(QThread):
+    """Reads every poem file of the library and emits its index entry."""
+
+    progress = pyqtSignal(int, int)
+    index_ready = pyqtSignal(object)
+
+    def __init__(self, root: Path):
+        super().__init__()
+        self._root = root
+
+    def run(self):
+        """Build the index entry of every DOCX file below the root."""
+        files = [path for path in self._root.rglob(f"*{POEM_SUFFIX}") if not path.name.startswith("~$")]
+        entries: dict[Path, IndexEntry] = {}
+        for index, path in enumerate(files, 1):
+            if self.isInterruptionRequested():
+                return
+            if (entry := read_entry(path)) is not None:
+                entries[path] = entry
+            self.progress.emit(index, len(files))
+        self.index_ready.emit(entries)

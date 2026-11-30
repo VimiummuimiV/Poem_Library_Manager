@@ -1,0 +1,122 @@
+"""Reading and splitting TXT files, normalizing and classifying poem text."""
+import codecs
+import re
+import unicodedata
+from pathlib import Path
+
+from helpers.files import safe_filename
+
+LANGUAGES = ("Latin", "Cyrillic", "Mixed", "Other")
+_CEDILLA_TO_COMMA = str.maketrans("şţ", "șț")
+
+
+def normalize_poem(text: str) -> str:
+    """Normalize typography and spacing but keep words, punctuation and line order."""
+    text = unicodedata.normalize("NFKC", text).casefold().replace("\u00a0", " ")
+    text = text.translate(_CEDILLA_TO_COMMA)
+    text = text.replace("\u2018", "'").replace("\u2019", "'")
+    text = text.replace("\u201c", '"').replace("\u201d", '"')
+    text = re.sub(r"[‐‑‒–—―]", "-", text)
+    lines = [re.sub(r"[ \t]+", " ", line).strip() for line in text.splitlines()]
+    while lines and not lines[0]:
+        lines.pop(0)
+    while lines and not lines[-1]:
+        lines.pop()
+    return "\n".join(lines)
+
+
+def detect_language(text: str) -> str:
+    """Classify by the dominant alphabetic script: Latin, Cyrillic, Mixed or Other."""
+    cyrillic = latin = 0
+    for character in text:
+        if not character.isalpha():
+            continue
+        name = unicodedata.name(character, "")
+        if "CYRILLIC" in name:
+            cyrillic += 1
+        elif "LATIN" in name:
+            latin += 1
+
+    if cyrillic == 0 and latin == 0:
+        return "Other"
+    if cyrillic > latin:
+        return "Cyrillic"
+    if latin > cyrillic:
+        return "Latin"
+    return "Mixed"
+
+
+def read_txt(path: Path) -> tuple[str, str]:
+    """Read a TXT file and return its text and the encoding it was decoded with."""
+    data = path.read_bytes()
+    for encoding in ("utf-8-sig", "cp1251", "cp1252"):
+        try:
+            text = data.decode(encoding)
+        except UnicodeDecodeError:
+            continue
+        if encoding == "utf-8-sig" and not data.startswith(codecs.BOM_UTF8):
+            encoding = "utf-8"
+        return text, encoding
+    return data.decode("latin-1"), "latin-1"
+
+
+def split_poems(text: str) -> list[tuple[str, str, int, int]]:
+    """
+    Split text into poems; two or more empty lines delimit blocks.
+    The first non-empty line of a block is its heading, the rest is the poem.
+    Returns (heading, poem, first_line, last_line) with 0-based source line numbers.
+    """
+    lines = text.replace("\r\n", "\n").replace("\r", "\n").split("\n")
+    blocks: list[list[tuple[int, str]]] = []
+    current: list[tuple[int, str]] = []
+    empty_count = 0
+
+    for number, line in enumerate(lines):
+        if not line.strip():
+            empty_count += 1
+            if empty_count >= 2:
+                if current:
+                    blocks.append(current)
+                    current = []
+            elif current:
+                current.append((number, ""))
+        else:
+            empty_count = 0
+            current.append((number, line.rstrip()))
+
+    if current:
+        blocks.append(current)
+
+    poems: list[tuple[str, str, int, int]] = []
+    for block in blocks:
+        while block and not block[0][1]:
+            block.pop(0)
+        while block and not block[-1][1]:
+            block.pop()
+
+        if len(block) < 2:
+            continue
+
+        heading = block[0][1].strip()
+        poem_text = "\n".join(line for _, line in block[1:]).strip()
+        if poem_text:
+            poems.append((heading, poem_text, block[0][0], block[-1][0]))
+
+    return poems
+
+
+def is_generic_heading(heading: str) -> bool:
+    """Treat empty and decorative headings (***, ---) as untitled."""
+    return not any(character.isalnum() for character in heading)
+
+
+def display_title(heading: str, text: str) -> str:
+    """Return the heading, or the first poem line when the poem is untitled."""
+    if not is_generic_heading(heading):
+        return heading
+    return next((line.strip() for line in text.splitlines() if line.strip()), "")
+
+
+def file_stem(heading: str, text: str) -> str:
+    """Return the file name (without extension) a poem is stored under."""
+    return safe_filename(display_title(heading, text), "Poem")
