@@ -8,6 +8,8 @@ from PyQt6.QtGui import QFont, QKeySequence, QTextCharFormat, QTextCursor
 from PyQt6.QtWidgets import QMenu, QTextEdit
 
 from core.text.dashes import LONG_DASH
+from core.text.punctuation import comma_edits
+from core.text.rich_edit import apply_to_text
 from core.text.spelling import WORD_PATTERN, spell_checker
 from settings.config import config
 from ui.library.diacritic_inputs import apply_diacritic, is_diacritic_key
@@ -17,6 +19,7 @@ from ui.library.spell_highlighter import SpellHighlighter
 _WORD_SEPARATORS = " .,!?:;…»”)\"\r"
 _TYPED_DASH = re.compile(r"(?:^|[ \t])-$")
 _MINIMUM_HEIGHT = 200
+_DELETE_KEYS = (Qt.Key.Key_Backspace, Qt.Key.Key_Delete)
 
 
 class SheetTextEdit(QTextEdit):
@@ -75,10 +78,22 @@ class SheetTextEdit(QTextEdit):
             if event.matches(key):
                 toggle()
                 return
-        super().keyPressEvent(event)
         typed = event.text()
-        if typed and typed in _WORD_SEPARATORS:
+        if typed.isalpha() and config.get("auto_comma_space") and self._text_before_cursor().endswith(","):
+            if not self.textCursor().hasSelection():
+                self.textCursor().insertText(" ")
+        super().keyPressEvent(event)
+        if event.key() in _DELETE_KEYS:
+            self._keep_comma_space(forward=event.key() == Qt.Key.Key_Delete)
+        elif typed and typed in _WORD_SEPARATORS:
             self._fix_typing(typed)
+
+    def insertFromMimeData(self, source):
+        """Paste plain text, with the spaces after commas."""
+        if source.hasText() and config.get("auto_comma_space"):
+            self.insertPlainText(apply_to_text(source.text(), comma_edits))
+        else:
+            super().insertFromMimeData(source)
 
     def contextMenuEvent(self, event):
         """Spelling suggestions for the clicked word, then the usual editing actions."""
@@ -127,6 +142,26 @@ class SheetTextEdit(QTextEdit):
     def _replace_word(self, start: int, end: int, replacement: str) -> None:
         cursor = QTextCursor(self.document())
         replace_range(cursor, start, end, replacement)
+
+    def _text_before_cursor(self) -> str:
+        cursor = self.textCursor()
+        return cursor.block().text()[: cursor.positionInBlock()]
+
+    def _keep_comma_space(self, *, forward: bool) -> None:
+        """Put back the space between a comma and a word after it was deleted."""
+        if not config.get("auto_comma_space"):
+            return
+        cursor = self.textCursor()
+        after = cursor.block().text()[cursor.positionInBlock():]
+        if not self._text_before_cursor().endswith(",") or not after[:1].isalpha():
+            return
+        cursor.joinPreviousEditBlock()
+        cursor.insertText(" ")
+        cursor.endEditBlock()
+        if not forward:
+            # leave the cursor at the comma, so the next Backspace removes the comma
+            cursor.movePosition(QTextCursor.MoveOperation.Left)
+        self.setTextCursor(cursor)
 
     def _fix_typing(self, separator: str) -> None:
         position = self.textCursor().position() - 1

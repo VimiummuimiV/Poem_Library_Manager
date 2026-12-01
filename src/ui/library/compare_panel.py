@@ -1,17 +1,24 @@
 """The right half of the editor: every duplicate of the open poem on its own editable sheet."""
+from collections.abc import Callable
 from functools import partial
 from pathlib import Path
 
 from PyQt6.QtCore import pyqtSignal
-from PyQt6.QtWidgets import QHBoxLayout, QLabel, QPushButton, QVBoxLayout, QWidget
+from PyQt6.QtWidgets import QHBoxLayout, QLabel, QMenu, QPushButton, QVBoxLayout, QWidget
 
 from components.icon_button import IconButton
 from ui.library.poem_sheet import PoemSheet
 from ui.library.sheet_area import SheetArea
 
 _SHEET_MINIMUM_HEIGHT = 420
-_SAME_NOTE = "совпадает"
-_DIFFERENT_NOTE = "уже отличается"
+_SCRIPT_NAMES = {"Latin": "Латиница", "Cyrillic": "Кириллица"}
+_BULK_ACTIONS = (
+    ("primary", "Только левый файл"),
+    ("copies", "Все копии справа (оставить левый)"),
+    (None, None),
+    ("Cyrillic", "Всё на кириллице"),
+    ("Latin", "Всё на латинице"),
+)
 
 
 class ComparePanel(QWidget):
@@ -19,21 +26,28 @@ class ComparePanel(QWidget):
 
     close_requested = pyqtSignal()
     delete_requested = pyqtSignal(object)
-    delete_primary_requested = pyqtSignal()
+    bulk_delete_requested = pyqtSignal(str)
     promote_requested = pyqtSignal(object)
 
     def __init__(self, add_sheet, parent=None):
         super().__init__(parent)
         self._connect_sheet = add_sheet
         self._count_label = QLabel()
-        delete_primary_button = QPushButton("Удалить левый файл")
-        delete_primary_button.setToolTip("Левый файл уйдёт в корзину, первый дубликат займёт его место")
+        bulk_button = QPushButton("Удалить копии")
+        bulk_button.setToolTip("Удалить в корзину сразу несколько; хотя бы одна копия всегда остаётся")
+        bulk_menu = QMenu(bulk_button)
+        for kind, label in _BULK_ACTIONS:
+            if kind is None:
+                bulk_menu.addSeparator()
+            else:
+                bulk_menu.addAction(label, partial(self.bulk_delete_requested.emit, kind))
+        bulk_button.setMenu(bulk_menu)
         close_button = IconButton("line/close-line.svg", "Закрыть сравнение (Esc)")
         self.area = SheetArea("compare_zoom")
 
         header_layout = QHBoxLayout()
         header_layout.addWidget(self._count_label, 1)
-        header_layout.addWidget(delete_primary_button)
+        header_layout.addWidget(bulk_button)
         header_layout.addWidget(close_button)
         main_layout = QVBoxLayout(self)
         main_layout.setContentsMargins(0, 0, 0, 0)
@@ -42,7 +56,6 @@ class ComparePanel(QWidget):
         self.hide()
 
         close_button.clicked.connect(self.close_requested)
-        delete_primary_button.clicked.connect(self.delete_primary_requested)
 
     def paths(self) -> list[Path]:
         """The files shown, top to bottom."""
@@ -57,14 +70,14 @@ class ComparePanel(QWidget):
             if not sheet.load(path):
                 continue
             promote_button = QPushButton("Показать слева")
+            promote_button.setObjectName("ghostButton")
             delete_button = IconButton(
-                "line/delete-bin-line.svg", "Удалить этот дубликат в корзину", object_name="sheetButton"
+                "line/delete-bin-line.svg", "Удалить этот дубликат в корзину", object_name="dangerButton"
             )
             promote_button.clicked.connect(partial(self._request, self.promote_requested, sheet))
             delete_button.clicked.connect(partial(self._request, self.delete_requested, sheet))
-            sheet.header_layout.addWidget(promote_button)
-            sheet.header_layout.addWidget(delete_button)
-            sheet.show_name(_SAME_NOTE)
+            sheet.header.add_actions(promote_button, delete_button)
+            sheet.header.show()
             self._connect_sheet(sheet)
             self.area.add_sheet(sheet)
             sheet.fit_height()
@@ -78,10 +91,19 @@ class ComparePanel(QWidget):
                 self.area.remove_sheet(sheet)
         self._update_count()
 
-    def mark_matches(self, is_same) -> None:
-        """Say on every sheet whether it still matches the left poem."""
+    def describe(self, matches: dict[Path, float], language_of: Callable[[Path], str]) -> None:
+        """Say on every sheet its file, script and how alike it is to the left poem."""
         for sheet in self.area.sheets:
-            sheet.show_name(_SAME_NOTE if is_same(sheet.path) else _DIFFERENT_NOTE)
+            similarity = matches.get(sheet.path, 0.0)
+            if similarity == 1.0:
+                match_text = "совпадает"
+            elif similarity:
+                match_text = f"похоже на {min(99, int(similarity * 100))}%"
+            else:
+                match_text = "уже отличается"
+            sheet.header.describe(
+                sheet.path, _SCRIPT_NAMES.get(language_of(sheet.path), ""), match_text, similarity == 1.0
+            )
 
     def clear(self) -> None:
         """Remove every sheet."""

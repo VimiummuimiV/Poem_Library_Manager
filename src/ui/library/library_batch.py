@@ -6,8 +6,8 @@ from PyQt6.QtWidgets import QMessageBox, QProgressDialog
 
 from core.storage.library_files import list_poems
 from core.storage.poem_files import read_poem
-from core.text.dashes import dash_edits
 from core.text.find_replace import replace_finder
+from core.text.punctuation import punctuation_edits
 from core.text.rich_edit import EditFinder
 from core.text.transliteration import cyrillic_edits, latin_edits
 from core.workers.batch_worker import BatchWorker
@@ -16,7 +16,7 @@ from core.workers.batch_worker import BatchWorker
 _BATCH_KINDS = {
     "latin": ("Транслитерация в латиницу", latin_edits, True),
     "cyrillic": ("Транслитерация в кириллицу", cyrillic_edits, True),
-    "dashes": ("Исправление тире и дефисов", dash_edits, False),
+    "punctuation": ("Исправление тире/дефисов и запятых", punctuation_edits, False),
 }
 _LISTED_ERRORS = 10
 

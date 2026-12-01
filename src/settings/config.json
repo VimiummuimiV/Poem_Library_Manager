@@ -5,5 +5,7 @@
   "smart_search": true,
   "spell_check": true,
   "autocorrect": true,
-  "live_dashes": true
+  "live_dashes": true,
+  "auto_comma_space": true,
+  "dark_paper": true
 }

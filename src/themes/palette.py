@@ -15,10 +15,13 @@ PALETTES = {
         "duplicate_soft": "#463a1e",
         "spelling_error": "#e5484d",
         "desk_bg": "#101114",
-        "paper_bg": "#fdfdfb",
-        "paper_border": "#4a4d57",
-        "paper_text": "#1d1f23",
-        "paper_muted": "#6b7280",
+        "paper_bg": "#1d1e23",
+        "paper_border": "#3a3d46",
+        "paper_text": "#e4e6ea",
+        "paper_muted": "#9ba1ad",
+        "selection_bg": "#4a55b5",
+        "selection_text": "#ffffff",
+        "success": "#5fcf8a",
     },
     "light": {
         "accent": "#4f46e5",
@@ -38,5 +41,20 @@ PALETTES = {
         "paper_border": "#b9bdc7",
         "paper_text": "#1d1f23",
         "paper_muted": "#6b7280",
+        "selection_bg": "#b4d3ff",
+        "selection_text": "#101114",
+        "success": "#15803d",
     },
 }
+
+# the paper of the dark theme when the user prefers white sheets
+_WHITE_PAPER_KEYS = ("paper_bg", "paper_text", "paper_muted", "selection_bg", "selection_text")
+
+
+def palette(theme: str, dark_paper: bool) -> dict[str, str]:
+    """Return the tokens of a theme; the dark theme can show white paper instead of dark."""
+    tokens = PALETTES[theme]
+    if theme == "dark" and not dark_paper:
+        return {**tokens, **{key: PALETTES["light"][key] for key in _WHITE_PAPER_KEYS}}
+    return tokens
+

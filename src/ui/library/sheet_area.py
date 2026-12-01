@@ -1,11 +1,12 @@
 """A desk with poem sheets on it: scrolling and zoom of the view, the text keeps its font size."""
-from PyQt6.QtCore import QRectF, Qt, pyqtSignal
+from PyQt6.QtCore import QPoint, QPointF, QRectF, Qt, pyqtSignal
 from PyQt6.QtGui import QPainter, QTransform
 from PyQt6.QtWidgets import (
     QAbstractScrollArea, QGraphicsScene, QGraphicsView, QHBoxLayout, QLabel, QSlider, QToolButton, QVBoxLayout,
     QWidget,
 )
 
+from components.auto_repeat import repeat_while_held
 from components.icon_button import IconButton
 from core.state.ui_state import ui_state
 from ui.library.poem_sheet import SHEET_WIDTH, PoemSheet
@@ -19,13 +20,18 @@ _SLIDER_WIDTH = 140
 _CURSOR_MARGIN = 40
 
 
+def _between(value: float, first: float, second: float) -> float:
+    return min(max(value, min(first, second)), max(first, second))
+
+
 class _SheetView(QGraphicsView):
-    zoom_requested = pyqtSignal(int)
+    zoom_requested = pyqtSignal(int, QPoint)
 
     def wheelEvent(self, event):
-        """Ctrl + wheel zooms, the wheel alone scrolls the desk."""
+        """Ctrl + wheel zooms around the pointer, the wheel alone scrolls the desk."""
         if event.modifiers() & Qt.KeyboardModifier.ControlModifier:
-            self.zoom_requested.emit(_ZOOM_STEP if event.angleDelta().y() > 0 else -_ZOOM_STEP)
+            direction = 1 if event.angleDelta().y() > 0 else -1
+            self.zoom_requested.emit(direction, event.position().toPoint())
             event.accept()
             return
         QAbstractScrollArea.wheelEvent(self, event)
@@ -38,10 +44,14 @@ class SheetArea(QWidget):
         super().__init__(parent)
         self._zoom_key = zoom_key
         self._sheets: dict[PoemSheet, object] = {}
+        self._content = QRectF()
+        # the viewport point that stays put while zooming, the middle when None
+        self._anchor: QPoint | None = None
         self._scene = QGraphicsScene(self)
         self._view = _SheetView(self._scene)
         self._view.setObjectName("sheetDesk")
         self._view.setAlignment(Qt.AlignmentFlag.AlignHCenter | Qt.AlignmentFlag.AlignTop)
+        self._view.setTransformationAnchor(QGraphicsView.ViewportAnchor.NoAnchor)
         self._view.setRenderHints(
             QPainter.RenderHint.Antialiasing | QPainter.RenderHint.TextAntialiasing
             | QPainter.RenderHint.SmoothPixmapTransform
@@ -50,14 +60,15 @@ class SheetArea(QWidget):
         self.state_label.setObjectName("mutedLabel")
         self.state_label.setWordWrap(True)
         fit_button = IconButton("line/expand-width-line.svg", "Масштаб по ширине")
-        smaller_button = IconButton("line/subtract-line.svg", "Уменьшить (Ctrl + колесо)")
-        larger_button = IconButton("line/add-line.svg", "Увеличить (Ctrl + колесо)")
+        smaller_button = IconButton("line/subtract-line.svg", "Уменьшить (Ctrl −, Ctrl + колесо)")
+        larger_button = IconButton("line/add-line.svg", "Увеличить (Ctrl +, Ctrl + колесо)")
+        repeat_while_held(smaller_button, larger_button)
         self._slider = QSlider(Qt.Orientation.Horizontal)
         self._slider.setRange(_MINIMUM_ZOOM, _MAXIMUM_ZOOM)
         self._slider.setFixedWidth(_SLIDER_WIDTH)
         self._percent_button = QToolButton()
         self._percent_button.setObjectName("zoomPercent")
-        self._percent_button.setToolTip("Вернуть 100%")
+        self._percent_button.setToolTip("Вернуть 100% (Ctrl 0)")
 
         zoom_layout = QHBoxLayout()
         zoom_layout.addWidget(self.state_label, 1)
@@ -69,11 +80,11 @@ class SheetArea(QWidget):
         main_layout.addLayout(zoom_layout)
 
         self._slider.valueChanged.connect(self._apply_zoom)
-        self._view.zoom_requested.connect(self._step_zoom)
-        smaller_button.clicked.connect(lambda: self._step_zoom(-_ZOOM_STEP))
-        larger_button.clicked.connect(lambda: self._step_zoom(_ZOOM_STEP))
+        self._view.zoom_requested.connect(self._zoom_at)
+        smaller_button.clicked.connect(lambda: self.step_zoom(-1))
+        larger_button.clicked.connect(lambda: self.step_zoom(1))
         fit_button.clicked.connect(self.fit_width)
-        self._percent_button.clicked.connect(lambda: self._slider.setValue(_DEFAULT_ZOOM))
+        self._percent_button.clicked.connect(self.reset_zoom)
         self._slider.setValue(ui_state.get(zoom_key, _DEFAULT_ZOOM))
         self._apply_zoom(self._slider.value())
 
@@ -85,6 +96,14 @@ class SheetArea(QWidget):
     def set_zoom(self, percent: int) -> None:
         """Change the zoom."""
         self._slider.setValue(percent)
+
+    def step_zoom(self, direction: int) -> None:
+        """Zoom one step in (1) or out (-1)."""
+        self._slider.setValue(self._slider.value() + direction * _ZOOM_STEP)
+
+    def reset_zoom(self) -> None:
+        """Return to 100%."""
+        self._slider.setValue(_DEFAULT_ZOOM)
 
     @property
     def sheets(self) -> list[PoemSheet]:
@@ -111,8 +130,7 @@ class SheetArea(QWidget):
         position = self._sheets[sheet].pos()
         height = self._view.viewport().height() / self._view.transform().m22()
         self._view.ensureVisible(QRectF(position.x() + SHEET_WIDTH / 2, position.y(), 1, height), 0, 0)
-        horizontal = self._view.horizontalScrollBar()
-        horizontal.setValue((horizontal.minimum() + horizontal.maximum()) // 2)
+        self._center_horizontally()
 
     def focus_line(self, sheet: PoemSheet, number: int) -> None:
         """Put the keyboard into a sheet and select a line of it."""
@@ -133,23 +151,55 @@ class SheetArea(QWidget):
         """Zoom so that the sheet fills the width of the view."""
         available = self._view.viewport().width() - 2 * _SHEET_GAP
         self._slider.setValue(int(100 * available / SHEET_WIDTH))
+        self._center_horizontally()
 
     def _follow_cursor(self) -> None:
         for sheet in self._sheets:
             if sheet.body_edit is self.sender() and sheet.body_edit.hasFocus():
                 self.reveal_cursor(sheet)
 
-    def _step_zoom(self, step: int) -> None:
-        self._slider.setValue(self._slider.value() + step)
+    def _zoom_at(self, direction: int, position: QPoint) -> None:
+        self._anchor = position
+        self.step_zoom(direction)
+        self._anchor = None
 
     def _apply_zoom(self, percent: int) -> None:
-        self._view.setTransform(QTransform.fromScale(percent / 100, percent / 100))
+        scale = percent / 100
+        viewport = self._view.viewport()
+        middle = QPointF(viewport.width() / 2, viewport.height() / 2)
+        anchor = QPointF(self._anchor) if self._anchor is not None else middle
+        anchored = self._view.mapToScene(anchor.toPoint())
+        self._view.setTransform(QTransform.fromScale(scale, scale))
         self._percent_button.setText(f"{percent}%")
         ui_state.set(self._zoom_key, percent)
+        if self._content.isNull():
+            return
+        # keep the anchored scene point under the same pixel, but never push the sheets out of sight
+        width, height = viewport.width() / scale, viewport.height() / scale
+        center = anchored + (middle - anchor) / scale
+        center = QPointF(
+            _between(center.x(), self._content.left() + width / 2, self._content.right() - width / 2),
+            _between(center.y(), self._content.top() + height / 2, self._content.bottom() - height / 2),
+        )
+        window = QRectF(center.x() - width / 2, center.y() - height / 2, width, height)
+        self._scene.setSceneRect(self._content.united(window))
+        self._view.centerOn(center)
+
+    def _center_horizontally(self) -> None:
+        self._scene.setSceneRect(self._content)
+        visible = self._view.mapToScene(self._view.viewport().rect().center())
+        self._view.centerOn(self._content.center().x(), visible.y())
 
     def _arrange(self) -> None:
         top = 0
         for sheet, proxy in self._sheets.items():
             proxy.setPos(0, top)
             top += sheet.height() + _SHEET_GAP
-        self._scene.setSceneRect(-_SHEET_GAP, -_SHEET_GAP, SHEET_WIDTH + 2 * _SHEET_GAP, top + _SHEET_GAP)
+        self._content = QRectF(-_SHEET_GAP, -_SHEET_GAP, SHEET_WIDTH + 2 * _SHEET_GAP, top + _SHEET_GAP)
+        # keep the sideways position chosen by zooming while the sheets grow
+        current = self._scene.sceneRect()
+        rectangle = QRectF(self._content)
+        if not current.isNull():
+            rectangle.setLeft(min(current.left(), rectangle.left()))
+            rectangle.setRight(max(current.right(), rectangle.right()))
+        self._scene.setSceneRect(rectangle)

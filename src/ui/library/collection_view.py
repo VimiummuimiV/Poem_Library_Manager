@@ -6,7 +6,9 @@ from PyQt6.QtGui import QDesktopServices
 from PyQt6.QtWidgets import QCheckBox, QHBoxLayout, QListWidget, QPushButton, QSplitter, QVBoxLayout, QWidget
 
 from components.elided_label import ElidedLabel
+from components.auto_repeat import repeat_while_held
 from components.icon_button import IconButton
+from components.zoom_shortcuts import add_zoom_shortcuts
 from core.models import PoemDocument
 from core.state import collection_sources
 from core.state.ui_state import ui_state
@@ -72,6 +74,8 @@ class CollectionView(QWidget):
         self._rebuild_button.clicked.connect(lambda: self.rebuild_requested.emit(self.path))
         word_button.clicked.connect(lambda: QDesktopServices.openUrl(QUrl.fromLocalFile(str(self.path))))
         close_button.clicked.connect(self.close_requested)
+        repeat_while_held(previous_button, next_button)
+        add_zoom_shortcuts(self, self._area.step_zoom, self._area.reset_zoom)
 
     def load(self, path: Path) -> str:
         """Show a collection; returns an error text, empty on success."""

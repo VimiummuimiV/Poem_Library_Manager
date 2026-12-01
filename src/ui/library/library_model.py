@@ -86,9 +86,9 @@ class LibraryModel(QStandardItemModel):
                 yield index
                 yield from self.folder_indexes(index)
 
-    def set_duplicates(self, groups: list[list[Path]]) -> None:
-        """Remember the other copies of every duplicated file."""
-        self._copies = {path: [other for other in group if other != path] for group in groups for path in group}
+    def set_duplicates(self, copies: dict[Path, list[Path]]) -> None:
+        """Remember the duplicates of every file that has them."""
+        self._copies = copies
         self.layoutChanged.emit()
 
     def copies_of(self, path: Path) -> list[Path]:

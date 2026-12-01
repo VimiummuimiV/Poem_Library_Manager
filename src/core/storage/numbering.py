@@ -75,6 +75,15 @@ def numbers_to_insert(path: Path, number: int) -> dict[Path, int]:
     return numbers
 
 
+def numbers_to_exchange(path: Path, number: int) -> dict[Path, int | None]:
+    """Give path the number; the file that had it takes the old number of path (or none)."""
+    numbers: dict[Path, int | None] = {path: number}
+    occupant = taken_numbers(path.parent, path).get(number)
+    if occupant is not None:
+        numbers[occupant] = split_number(path.stem)[0]
+    return numbers
+
+
 def numbers_to_swap(path: Path, step: int) -> dict[Path, int]:
     """Swap the numbers of path and its neighbour above (step -1) or below (step 1)."""
     numbered = [item for item in ordered_poems(path.parent) if split_number(item.stem)[0] is not None]

@@ -6,10 +6,12 @@ from PyQt6.QtGui import QKeySequence, QShortcut
 from PyQt6.QtWidgets import QFileDialog, QHBoxLayout, QSplitter, QToolButton, QVBoxLayout, QWidget
 
 from components.icon_button import IconButton
+from components.zoom_shortcuts import add_zoom_shortcuts
 from core.storage.collection_files import is_collection
 from core.storage.poem_files import POEM_SUFFIX, TEXT_SUFFIX
 from core.text.spelling import spell_checker
 from settings.config import config
+from themes.theme import theme_manager
 from ui.library.compare_panel import ComparePanel
 from ui.library.find_bar import FindBar
 from ui.library.format_bar import FormatBar
@@ -44,6 +46,7 @@ class PoemEditor(QWidget):
         find_button = IconButton("line/find-replace-line.svg", "Найти и заменить (Ctrl+H)")
         self._sync_button = IconButton("line/link-m-line.svg", "", checkable=True)
         self._autosave_button = IconButton("line/timer-line.svg", "", checkable=True)
+        self._paper_button = IconButton("line/contrast-2-line.svg", "Тёмный лист (в тёмной теме)", checkable=True)
         self._copies_button = QToolButton()
         self._copies_button.setObjectName("duplicateBadge")
         self._copies_button.hide()
@@ -57,7 +60,7 @@ class PoemEditor(QWidget):
 
         file_layout = QHBoxLayout()
         for button in (open_button, self._save_button, self._save_as_button, find_button,
-                       self._sync_button, self._autosave_button):
+                       self._sync_button, self._autosave_button, self._paper_button):
             file_layout.addWidget(button)
         file_layout.addStretch()
         file_layout.addWidget(self._copies_button)
@@ -74,6 +77,7 @@ class PoemEditor(QWidget):
         self._autosave_button.setChecked(config.get("autosave"))
         self._update_toggle_tooltips()
         self._update_buttons()
+        self._update_paper_button()
 
         open_button.clicked.connect(self._choose_file)
         self._save_button.clicked.connect(self._save_active)
@@ -84,6 +88,9 @@ class PoemEditor(QWidget):
         self._copies_button.clicked.connect(self.compare_requested)
         self.find_bar.reveal_requested.connect(self._reveal)
         self.compare.close_requested.connect(self.close_compare)
+        self._paper_button.toggled.connect(self._on_paper_toggled)
+        theme_manager.theme_changed.connect(self._update_paper_button)
+        add_zoom_shortcuts(self, self._step_zoom, self._reset_zoom)
         QShortcut(QKeySequence.StandardKey.Save, self, self._save_active)
         QShortcut(QKeySequence.StandardKey.Open, self, self._choose_file)
         QShortcut(QKeySequence("Ctrl+H"), self, self._open_find)
@@ -154,7 +161,6 @@ class PoemEditor(QWidget):
         for sheet in self.sheets():
             if sheet.path is not None:
                 sheet.load(sheet.path)
-        self.compare.mark_matches(lambda path: True)
         self.format_bar.refresh()
 
     def relocate(self, old: Path, new: Path) -> None:
@@ -189,6 +195,30 @@ class PoemEditor(QWidget):
         """Underline again, after the dictionary loaded or the check was switched."""
         for sheet in self.sheets():
             sheet.body_edit.highlighter.rehighlight()
+
+    def _zoomed_area(self) -> SheetArea:
+        """The desk the zoom keys act on: under the mouse, else the one with the active sheet."""
+        if self.compare.isVisible():
+            if self.compare.area.underMouse():
+                return self.compare.area
+            if not self.area.underMouse() and self._active is not self.sheet:
+                return self.compare.area
+        return self.area
+
+    def _step_zoom(self, direction: int) -> None:
+        self._zoomed_area().step_zoom(direction)
+
+    def _reset_zoom(self) -> None:
+        self._zoomed_area().reset_zoom()
+
+    def _on_paper_toggled(self, checked: bool) -> None:
+        if theme_manager.name == "dark" and checked != config.get("dark_paper"):
+            theme_manager.set_dark_paper(checked)
+
+    def _update_paper_button(self) -> None:
+        is_dark = theme_manager.name == "dark"
+        self._paper_button.setEnabled(is_dark)
+        self._paper_button.setChecked(is_dark and config.get("dark_paper"))
 
     def _connect_sheet(self, sheet: PoemSheet) -> None:
         sheet.saved.connect(self.saved)

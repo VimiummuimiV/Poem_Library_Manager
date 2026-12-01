@@ -4,6 +4,7 @@ from pathlib import Path
 from PyQt6.QtCore import Qt
 from PyQt6.QtWidgets import QAbstractItemView, QHBoxLayout, QListWidget, QListWidgetItem, QVBoxLayout, QWidget
 
+from components.auto_repeat import repeat_while_held
 from components.icon_button import IconButton
 
 
@@ -32,6 +33,7 @@ class PoemOrderList(QWidget):
         up_button.clicked.connect(lambda: self._move_selected(-1))
         down_button.clicked.connect(lambda: self._move_selected(1))
         all_button.clicked.connect(self._toggle_all)
+        repeat_while_held(up_button, down_button)
 
     def add_paths(self, paths: list[Path]) -> None:
         """Append the poems that are not listed yet, checked."""

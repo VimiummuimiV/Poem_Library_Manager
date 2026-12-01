@@ -7,7 +7,9 @@ from PyQt6.QtGui import QDesktopServices
 from PyQt6.QtWidgets import QAbstractItemView, QApplication, QInputDialog, QMenu, QMessageBox, QTreeView
 
 from core.storage.library_files import create_folder, create_poem, list_folders, move_entry, rename_entry
-from core.storage.numbering import next_number, numbered_stem, split_number, taken_numbers
+from core.storage.numbering import (
+    next_number, numbered_stem, split_number, stem_keeping_number, taken_numbers,
+)
 from core.storage.poem_files import POEM_SUFFIX
 from helpers.files import move_to_trash
 from ui.library.library_delegate import LibraryDelegate
@@ -17,7 +19,7 @@ _ROOT_FOLDER_LABEL = "(корневая папка)"
 _BATCH_ACTIONS = (
     ("latin", "Транслитерировать в латиницу"),
     ("cyrillic", "Транслитерировать в кириллицу"),
-    ("dashes", "Исправить тире и дефисы"),
+    ("punctuation", "Исправить тире/дефисы и запятые"),
 )
 
 
@@ -30,6 +32,7 @@ class LibraryTree(QTreeView):
     compare_requested = pyqtSignal(object)
     batch_requested = pyqtSignal(object, str)
     number_requested = pyqtSignal(object, str)
+    number_taken = pyqtSignal(object, int, bool)
     order_requested = pyqtSignal(object)
     collection_requested = pyqtSignal(object)
 
@@ -214,16 +217,15 @@ class LibraryTree(QTreeView):
     def _rename(self, path: Path, name: str) -> None:
         if path.is_file() and name.lower().endswith(POEM_SUFFIX):
             name = name[: -len(POEM_SUFFIX)]
+        taken_number = None
+        exchanges = False
         number = split_number(name)[0]
-        if path.is_file() and number != split_number(path.stem)[0]:
-            occupant = taken_numbers(path.parent, path).get(number)
-            if occupant is not None:
-                QMessageBox.warning(
-                    self, "Номер занят",
-                    f"Номер {number} уже у файла «{occupant.stem}».\n"
-                    f"Свободный: {next_number(path.parent, path)}. Вставить со сдвигом можно через меню «Номер».",
-                )
+        if path.is_file() and number != split_number(path.stem)[0] and number in taken_numbers(path.parent, path):
+            exchanges = self._ask_how_to_take(path, number)
+            if exchanges is None:
                 return
+            # the title is renamed first, the number is taken afterwards
+            taken_number, name = number, stem_keeping_number(path, name)
         try:
             new_path = rename_entry(path, name)
         except OSError as error:
@@ -232,6 +234,21 @@ class LibraryTree(QTreeView):
         if new_path.name != path.name:
             self.entry_moved.emit(path, new_path)
             self.select_path(new_path, silent=True)
+        if taken_number is not None:
+            self.number_taken.emit(new_path, taken_number, exchanges)
+
+    def _ask_how_to_take(self, path: Path, number: int) -> bool | None:
+        """Ask how to get a used number: True exchanges, False shifts the others, None gives up."""
+        box = QMessageBox(self)
+        box.setWindowTitle("Номер занят")
+        box.setText(f"Номер {number} уже у файла «{taken_numbers(path.parent, path)[number].stem}».")
+        shift_button = box.addButton("Сдвинуть следующие", QMessageBox.ButtonRole.AcceptRole)
+        exchange_button = box.addButton("Поменяться номерами", QMessageBox.ButtonRole.AcceptRole)
+        box.addButton("Отмена", QMessageBox.ButtonRole.RejectRole)
+        box.exec()
+        if box.clickedButton() not in (shift_button, exchange_button):
+            return None
+        return box.clickedButton() == exchange_button
 
     def _expand_parents(self, index) -> None:
         parent = index.parent()
@@ -268,6 +285,7 @@ class LibraryTree(QTreeView):
                 self._add_number_menu(menu, path)
             if self.library.is_folder(index):
                 menu.addAction("Порядок стихов в папке…", partial(self.order_requested.emit, path))
+                menu.addAction("Сбросить нумерацию", partial(self.number_requested.emit, path, "reset"))
             menu.addAction("Собрать сборник…", partial(self.collection_requested.emit, paths))
             menu.addSeparator()
             for kind, label in _BATCH_ACTIONS:
@@ -293,6 +311,10 @@ class LibraryTree(QTreeView):
             number_menu.addAction("Поменять с верхним", partial(self.number_requested.emit, path, "up"))
             number_menu.addAction("Поменять с нижним", partial(self.number_requested.emit, path, "down"))
             number_menu.addAction("Убрать номер", partial(self.number_requested.emit, path, "remove"))
+        number_menu.addSeparator()
+        number_menu.addAction(
+            "Сбросить нумерацию всей папки", partial(self.number_requested.emit, path.parent, "reset")
+        )
 
     def _show_in_file_manager(self, folder: Path) -> None:
         QDesktopServices.openUrl(QUrl.fromLocalFile(str(folder)))

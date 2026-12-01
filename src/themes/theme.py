@@ -3,7 +3,7 @@ import qdarktheme
 from PyQt6.QtCore import QObject, pyqtSignal
 
 from settings.config import config
-from themes.palette import PALETTES
+from themes.palette import palette
 from themes.stylesheet import build_stylesheet
 
 
@@ -24,16 +24,21 @@ class ThemeManager(QObject):
     @property
     def tokens(self) -> dict[str, str]:
         """The color tokens of the current theme."""
-        return PALETTES[self._name]
+        return palette(self._name, config.get("dark_paper"))
 
     def apply(self) -> None:
         """Apply the current theme to the running application."""
         qdarktheme.setup_theme(
             self._name,
             custom_colors={"primary": self.tokens["accent"]},
-            additional_qss=build_stylesheet(self._name),
+            additional_qss=build_stylesheet(self._name, config.get("dark_paper")),
         )
         self.theme_changed.emit()
+
+    def set_dark_paper(self, dark_paper: bool) -> None:
+        """Choose dark or white sheets for the dark theme and remember it."""
+        config.set("dark_paper", dark_paper)
+        self.apply()
 
     def toggle(self) -> None:
         """Switch between the dark and the light theme and remember the choice."""

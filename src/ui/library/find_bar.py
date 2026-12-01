@@ -3,6 +3,7 @@ from PyQt6.QtCore import Qt, pyqtSignal
 from PyQt6.QtGui import QTextCursor
 from PyQt6.QtWidgets import QCheckBox, QFrame, QGridLayout, QLabel, QLineEdit, QPushButton
 
+from components.auto_repeat import repeat_while_held
 from components.icon_button import IconButton
 from core.text.find_replace import find_matches, replace_finder
 from core.text.rich_edit import apply_to_text
@@ -54,6 +55,7 @@ class FindBar(QFrame):
         previous_button.clicked.connect(lambda: self.find(forward=False))
         next_button.clicked.connect(lambda: self.find(forward=True))
         close_button.clicked.connect(self.hide)
+        repeat_while_held(previous_button, next_button)
         replace_button.clicked.connect(self._replace_current)
         replace_all_button.clicked.connect(self._replace_all)
         everywhere_button.clicked.connect(self._replace_everywhere)

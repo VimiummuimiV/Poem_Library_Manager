@@ -1,44 +1,59 @@
-"""Theme-aware SVG icons and the icon-only button."""
+"""Theme-aware SVG icons (drawn as vectors, sharp at any size) and the icon-only button."""
 from functools import lru_cache
 
-from PyQt6.QtCore import QSize, Qt
-from PyQt6.QtGui import QColor, QIcon, QPainter, QPixmap
+from PyQt6.QtCore import QByteArray, QRect, QRectF, QSize, Qt
+from PyQt6.QtGui import QColor, QIcon, QIconEngine, QPainter, QPixmap
 from PyQt6.QtSvg import QSvgRenderer
-from PyQt6.QtWidgets import QToolButton
+from PyQt6.QtWidgets import QStyle, QStyleOptionToolButton, QStylePainter, QToolButton
 
 from helpers.data import get_resource_dir
 from themes.theme import theme_manager
 
-_ICON_PIXEL_SIZE = 48
 _DEFAULT_BUTTON_SIZE = 32
 _DEFAULT_ICON_SIZE = 20
 
 
-def _tint(renderer: QSvgRenderer, color: QColor) -> QPixmap:
-    pixmap = QPixmap(_ICON_PIXEL_SIZE, _ICON_PIXEL_SIZE)
-    pixmap.fill(Qt.GlobalColor.transparent)
-    painter = QPainter(pixmap)
-    renderer.render(painter)
-    painter.setCompositionMode(QPainter.CompositionMode.CompositionMode_SourceIn)
-    painter.fillRect(pixmap.rect(), color)
-    painter.end()
-    return pixmap
+@lru_cache(maxsize=512)
+def _renderer(name: str, color: int) -> QSvgRenderer:
+    """Return the renderer of an icon drawn in one color."""
+    source = (get_resource_dir("icons") / name).read_bytes()
+    return QSvgRenderer(QByteArray(source.replace(b"currentColor", QColor.fromRgba(color).name().encode())))
 
 
-@lru_cache(maxsize=256)
-def _tinted_icon(path: str, normal: int, disabled: int) -> QIcon:
-    renderer = QSvgRenderer(path)
-    icon = QIcon()
-    icon.addPixmap(_tint(renderer, QColor.fromRgba(normal)), QIcon.Mode.Normal)
-    icon.addPixmap(_tint(renderer, QColor.fromRgba(disabled)), QIcon.Mode.Disabled)
-    return icon
+class _SvgIconEngine(QIconEngine):
+    """Renders the SVG for exactly the size and screen scale asked for."""
+
+    def __init__(self, normal: QSvgRenderer, disabled: QSvgRenderer):
+        super().__init__()
+        self._normal = normal
+        self._disabled = disabled
+
+    def paint(self, painter, rect, mode, state):
+        """Draw the icon into rect."""
+        renderer = self._disabled if mode == QIcon.Mode.Disabled else self._normal
+        renderer.render(painter, QRectF(rect))
+
+    def pixmap(self, size, mode, state):
+        """Return a transparent pixmap of the icon."""
+        pixmap = QPixmap(size)
+        pixmap.fill(Qt.GlobalColor.transparent)
+        painter = QPainter(pixmap)
+        self.paint(painter, QRect(0, 0, size.width(), size.height()), mode, state)
+        painter.end()
+        return pixmap
+
+    def clone(self):
+        """Return a copy sharing the renderers."""
+        return _SvgIconEngine(self._normal, self._disabled)
 
 
 def load_icon(name: str, color: QColor | None = None) -> QIcon:
     """Load an SVG from icons/ (e.g. "line/search-line.svg") recolored for the current theme."""
     tokens = theme_manager.tokens
     normal = color or QColor(tokens["icon"])
-    return _tinted_icon(str(get_resource_dir("icons") / name), normal.rgba(), QColor(tokens["icon_disabled"]).rgba())
+    return QIcon(_SvgIconEngine(
+        _renderer(name, normal.rgba()), _renderer(name, QColor(tokens["icon_disabled"]).rgba())
+    ))
 
 
 class IconButton(QToolButton):
@@ -65,10 +80,19 @@ class IconButton(QToolButton):
         self.setIcon(load_icon(icon_name))
         theme_manager.theme_changed.connect(self._refresh_icon)
 
-    def set_icon_name(self, icon_name: str) -> None:
-        """Change the icon."""
-        self._icon_name = icon_name
-        self.setIcon(load_icon(icon_name))
-
     def _refresh_icon(self) -> None:
         self.setIcon(load_icon(self._icon_name))
+
+    def paintEvent(self, event):
+        """Draw the icon straight onto the button, so it stays sharp on a zoomed sheet."""
+        painter = QStylePainter(self)
+        option = QStyleOptionToolButton()
+        self.initStyleOption(option)
+        option.icon = QIcon()
+        painter.drawComplexControl(QStyle.ComplexControl.CC_ToolButton, option)
+        tokens = theme_manager.tokens
+        color = QColor(tokens["icon" if self.isEnabled() else "icon_disabled"])
+        area = QRectF(0, 0, self.iconSize().width(), self.iconSize().height())
+        area.moveCenter(QRectF(self.rect()).center())
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        _renderer(self._icon_name, color.rgba()).render(painter, area)

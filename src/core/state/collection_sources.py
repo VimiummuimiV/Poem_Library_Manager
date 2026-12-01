@@ -4,6 +4,7 @@ from pathlib import Path
 
 from core.state.json_state import JsonState
 from core.storage.collection_files import CollectionOptions
+from core.storage.library_index import moved_path
 
 _state = JsonState("collections.json")
 _KEY = "collections"
@@ -28,11 +29,7 @@ def relocate(moves: list[tuple[Path, Path]]) -> None:
     """Follow poems, collections and folders that were moved or renamed, all moves at once."""
 
     def moved(stored: str) -> str:
-        path = Path(stored)
-        for old, new in moves:
-            if path == old or old in path.parents:
-                return str(new / path.relative_to(old))
-        return stored
+        return str(moved_path(Path(stored), moves))
 
     collections = _state.get(_KEY) or {}
     _state.set(_KEY, {

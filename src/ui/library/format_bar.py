@@ -6,8 +6,8 @@ from PyQt6.QtGui import QColor, QFont, QTextBlockFormat, QTextCharFormat, QTextC
 from PyQt6.QtWidgets import QColorDialog, QComboBox, QFontComboBox, QMenu, QToolBar, QToolButton
 
 from components.icon_button import IconButton, load_icon
-from core.text.dashes import dash_edits
 from core.text.poem_text import detect_language
+from core.text.punctuation import punctuation_edits
 from core.text.rich_edit import apply_to_text
 from core.text.transliteration import cyrillic_edits, latin_edits
 from settings.config import config
@@ -28,6 +28,7 @@ _TOGGLES = (
     ("spell_check", "line/check-double-line.svg", "Проверка орфографии (латиница)"),
     ("autocorrect", "line/magic-line.svg", "Автоисправление диакритики при наборе (Ctrl+Z отменяет)"),
     ("live_dashes", "line/separator-line.svg", "Тире при наборе: дефис между пробелами становится —"),
+    ("auto_comma_space", "line/space-line.svg", "Пробел после запятой ставится сам и не стирается"),
 )
 
 
@@ -73,7 +74,9 @@ class FormatBar(QToolBar):
         script_button = self._add_button(
             "line/translate-2-line.svg", "Сменить письмо: кириллица ⇄ латиница (выделенное или весь стих)"
         )
-        dash_button = self._add_button("line/text-line.svg", "Исправить тире и дефисы (выделенное или весь стих)")
+        punctuation_button = self._add_button(
+            "line/text-line.svg", "Исправить тире и пробелы после запятых (выделенное или весь стих)"
+        )
         self.addSeparator()
         for key, icon_name, tooltip in _TOGGLES:
             button = self._add_button(icon_name, tooltip, checkable=True)
@@ -84,7 +87,7 @@ class FormatBar(QToolBar):
             self._font_box, self._size_box, self._bold_button, self._italic_button, self._underline_button,
             self._strike_button, color_button, highlight_button, clear_button, *alignment_buttons,
         )
-        self._text_widgets = (script_button, dash_button)
+        self._text_widgets = (script_button, punctuation_button)
         self._font_box.textActivated.connect(self._set_family)
         self._size_box.textActivated.connect(self._set_size)
         self._size_box.lineEdit().returnPressed.connect(lambda: self._set_size(self._size_box.currentText()))
@@ -94,7 +97,7 @@ class FormatBar(QToolBar):
         self._strike_button.clicked.connect(self._set_strike)
         clear_button.clicked.connect(self._clear_formatting)
         script_button.clicked.connect(self._convert_script)
-        dash_button.clicked.connect(self._fix_dashes)
+        punctuation_button.clicked.connect(self._fix_punctuation)
         self.set_sheet(None)
 
     def set_sheet(self, sheet: PoemSheet | None) -> None:
@@ -215,8 +218,8 @@ class FormatBar(QToolBar):
         find_edits = cyrillic_edits if to_cyrillic else latin_edits
         self._apply_to_sheet(find_edits)
 
-    def _fix_dashes(self) -> None:
-        self._apply_to_sheet(dash_edits)
+    def _fix_punctuation(self) -> None:
+        self._apply_to_sheet(punctuation_edits)
 
     def _apply_to_sheet(self, find_edits) -> None:
         """Change the selection, or the title and the whole text."""

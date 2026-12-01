@@ -1,9 +1,10 @@
-"""The library index: similarity keys (to find the same poem written differently) and searchable text."""
+"""The library index: duplicates (the same poem written differently) and searchable text."""
 from dataclasses import dataclass
 from pathlib import Path
 
 from core.models import PoemDocument
 from core.storage.poem_files import read_poem
+from core.text.duplicates import DuplicateFinder
 from core.text.find_replace import find_matches
 from core.text.poem_text import detect_language, display_title
 from core.text.search import SearchableDocument, SearchHit, search_documents
@@ -38,59 +39,62 @@ def read_entry(path: Path) -> IndexEntry | None:
         return None
 
 
+def moved_path(path: Path, moves: list[tuple[Path, Path]]) -> Path:
+    """Return where a path is after the moves, which happen all at once."""
+    for old, new in moves:
+        if path == old or old in path.parents:
+            return new / path.relative_to(old)
+    return path
+
+
+def find_duplicates(entries: dict[Path, IndexEntry]) -> DuplicateFinder:
+    """Compare every entry with the others."""
+    finder = DuplicateFinder()
+    for path, entry in entries.items():
+        finder.add(path, entry.key)
+    return finder
+
+
 class LibraryIndex:
     """Index entries of the library files, the groups of files with the same key, and search."""
 
     def __init__(self):
         self._entries: dict[Path, IndexEntry] = {}
-        self._groups: list[list[Path]] | None = None
+        self._duplicates = DuplicateFinder()
 
-    def replace(self, entries: dict[Path, IndexEntry]) -> None:
-        """Replace every entry."""
+    def replace(self, entries: dict[Path, IndexEntry], duplicates: DuplicateFinder) -> None:
+        """Replace every entry and the comparison of them."""
         self._entries = dict(entries)
-        self._groups = None
+        self._duplicates = duplicates
 
     def set_poem(self, path: Path, poem: PoemDocument) -> None:
         """Index the new content of one file."""
-        self._entries[path] = make_entry(poem)
-        self._groups = None
+        entry = self._entries[path] = make_entry(poem)
+        self._duplicates.add(path, entry.key)
 
     def remove(self, path: Path) -> None:
         """Forget a file or everything below a folder."""
-        self._entries = {item: entry for item, entry in self._entries.items() if item != path and path not in item.parents}
-        self._groups = None
+        for item in [item for item in self._entries if item == path or path in item.parents]:
+            del self._entries[item]
+            self._duplicates.remove(item)
 
-    def move(self, old: Path, new: Path) -> None:
-        """Follow a file or a folder to its new path."""
-        self._entries = {
-            (new / item.relative_to(old) if item == old or old in item.parents else item): entry
-            for item, entry in self._entries.items()
-        }
-        self._groups = None
+    def move(self, moves: list[tuple[Path, Path]]) -> None:
+        """Follow files and folders to their new paths."""
+        self._entries = {moved_path(item, moves): entry for item, entry in self._entries.items()}
+        self._duplicates.move(lambda path: moved_path(path, moves))
 
-    def groups(self) -> list[list[Path]]:
-        """Return the groups of two or more files with the same key, in a stable order."""
-        if self._groups is None:
-            by_key: dict[str, list[Path]] = {}
-            for path, entry in self._entries.items():
-                if entry.key:
-                    by_key.setdefault(entry.key, []).append(path)
-            groups = [sorted(paths, key=lambda path: str(path).casefold()) for paths in by_key.values() if len(paths) > 1]
-            self._groups = sorted(groups, key=lambda paths: str(paths[0]).casefold())
-        return self._groups
+    def matches(self, path: Path) -> dict[Path, float]:
+        """Return the duplicates of a file with their similarity (1 is the same text), the most alike first."""
+        return self._duplicates.matches(path)
 
-    def other_copies(self, path: Path) -> list[Path]:
-        """Return the files that duplicate path, starting with the next one after it."""
-        for group in self.groups():
-            if path in group:
-                position = group.index(path)
-                return group[position + 1:] + group[:position]
-        return []
+    def duplicates(self) -> dict[Path, list[Path]]:
+        """Return every file that has duplicates, with them."""
+        return self._duplicates.all_matches()
 
-    def is_same_poem(self, first: Path, second: Path) -> bool:
-        """True while two files still hold the same poem."""
-        entries = self._entries.get(first), self._entries.get(second)
-        return all(entries) and entries[0].key == entries[1].key
+    def language_of(self, path: Path) -> str:
+        """Return the script of an indexed poem, empty when unknown."""
+        entry = self._entries.get(path)
+        return entry.language if entry else ""
 
     def paths_in_language(self, language: str) -> list[Path]:
         """Return the poems written mostly in the script: Latin or Cyrillic."""

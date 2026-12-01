@@ -15,6 +15,7 @@ from core.state import collection_sources
 from core.state.ui_state import get_library_root, ui_state
 from core.storage.collection_files import is_collection
 from core.storage.library_index import LibraryIndex
+from core.text.duplicates import DuplicateFinder
 from core.text.search import SearchResults
 from core.workers.index_worker import IndexWorker
 from ui.library.collection_view import CollectionView
@@ -92,6 +93,7 @@ class LibraryPage(LibraryCompareMixin, LibraryBatchMixin, LibraryOrderMixin, QWi
         self.tree.compare_requested.connect(self.show_compare)
         self.tree.batch_requested.connect(self.run_batch)
         self.tree.number_requested.connect(self.change_number)
+        self.tree.number_taken.connect(self.take_number)
         self.tree.order_requested.connect(self.order_folder)
         self.tree.collection_requested.connect(self.create_collection)
         self.editor.collection_requested.connect(self.show_collection)
@@ -106,7 +108,7 @@ class LibraryPage(LibraryCompareMixin, LibraryBatchMixin, LibraryOrderMixin, QWi
         self.editor.status_message.connect(self.status_message)
         self.editor.find_bar.replace_everywhere_requested.connect(self.replace_everywhere)
         self.editor.compare.delete_requested.connect(self.delete_copy)
-        self.editor.compare.delete_primary_requested.connect(self.delete_primary)
+        self.editor.compare.bulk_delete_requested.connect(self.delete_group)
         self.editor.compare.promote_requested.connect(self.promote_copy)
         QApplication.instance().applicationStateChanged.connect(self._on_application_state)
 
@@ -141,7 +143,7 @@ class LibraryPage(LibraryCompareMixin, LibraryBatchMixin, LibraryOrderMixin, QWi
         """Search every poem of the library."""
         hits, total = self.index.search(query, smart)
         for hit in hits:
-            hit.copy_count = len(self.index.other_copies(hit.path))
+            hit.copy_count = len(self.index.matches(hit.path))
         return SearchResults(hits, total, self._root)
 
     def is_indexing(self) -> bool:
@@ -176,8 +178,8 @@ class LibraryPage(LibraryCompareMixin, LibraryBatchMixin, LibraryOrderMixin, QWi
         steps = [(old, placeholder) for (old, _), placeholder in zip(moves, placeholders)]
         steps += [(placeholder, new) for (_, new), placeholder in zip(moves, placeholders)]
         for old, new in steps:
-            self.index.move(old, new)
             self.editor.relocate(old, new)
+        self.index.move(moves)
         collection_sources.relocate(moves)
         shown = self.collection_view.path
         for old, new in moves:
@@ -197,14 +199,17 @@ class LibraryPage(LibraryCompareMixin, LibraryBatchMixin, LibraryOrderMixin, QWi
         self.editor.refresh_spelling()
 
     def apply_duplicates(self) -> None:
-        """Show the current duplicate groups everywhere."""
-        groups = self.index.groups()
-        self.tree.library.set_duplicates(groups)
-        self._index_label.setText(f"Стихов с копиями: {len(groups)}" if groups else "Дубликатов не найдено")
+        """Show the current duplicates everywhere."""
+        duplicates = self.index.duplicates()
+        self.tree.library.set_duplicates(duplicates)
+        self._index_label.setText(
+            f"Файлов с дубликатами: {len(duplicates)}" if duplicates else "Дубликатов не найдено"
+        )
         path = self.editor.current_path
-        self.editor.set_copy_count(len(self.index.other_copies(path)) if path else 0)
+        found = self.index.matches(path) if path else {}
+        self.editor.set_copy_count(len(found))
         if path:
-            self.editor.compare.mark_matches(lambda other: self.index.is_same_poem(path, other))
+            self.editor.compare.describe(found, self.index.language_of)
 
     def refresh_open_entries(self) -> None:
         """Index the open files again."""
@@ -252,13 +257,13 @@ class LibraryPage(LibraryCompareMixin, LibraryBatchMixin, LibraryOrderMixin, QWi
     def _on_index_progress(self, done: int, total: int) -> None:
         self._index_label.setText(f"Поиск дубликатов: {done}/{total}")
 
-    def _on_index_ready(self, entries: dict) -> None:
+    def _on_index_ready(self, entries: dict, duplicates: DuplicateFinder) -> None:
         self._index_worker.wait()
         if self._index_stale:
             self._index_stale = False
             self._rebuild_index()
             return
-        self.index.replace(entries)
+        self.index.replace(entries, duplicates)
         self.apply_duplicates()
 
     def _on_saved(self, path: Path, poem: PoemDocument) -> None:

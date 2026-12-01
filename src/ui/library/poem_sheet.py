@@ -7,9 +7,8 @@ from pathlib import Path
 
 from PyQt6.QtCore import QTimer, pyqtSignal
 from PyQt6.QtGui import QTextCursor
-from PyQt6.QtWidgets import QApplication, QFrame, QHBoxLayout, QLabel, QMessageBox, QVBoxLayout
+from PyQt6.QtWidgets import QApplication, QFrame, QMessageBox, QVBoxLayout
 
-from components.elided_label import ElidedLabel
 from core.models import Line, PoemDocument
 from core.storage.library_files import NEW_POEM_NAME, rename_entry
 from core.storage.numbering import split_number, stem_keeping_number
@@ -18,10 +17,11 @@ from core.text.poem_text import display_title, file_stem
 from settings.config import config
 from ui.library.diacritic_inputs import DiacriticLineEdit
 from ui.library.rich_text import load_lines, read_lines
+from ui.library.sheet_header import SheetHeader
 from ui.library.sheet_text import SheetTextEdit
 
 SHEET_WIDTH = 794
-_SHEET_MARGINS = (64, 40, 64, 48)
+_PAPER_MARGINS = (64, 40, 64, 48)
 _AUTOSAVE_DELAY_MS = 2000
 _COPY_NUMBER = re.compile(r" \(\d+\)$")
 _TITLE_HINT = "Заголовок (Enter переименует файл)"
@@ -55,14 +55,8 @@ class PoemSheet(QFrame):
         self._body_lines: list[Line] = []
         self._minimum_height = minimum_height
 
-        self.header_layout = QHBoxLayout()
-        self._note_label = QLabel()
-        self._note_label.setObjectName("sheetNote")
-        self._name_label = ElidedLabel()
-        self._name_label.setObjectName("sheetNote")
-        self.header_layout.addWidget(self._name_label, 1)
-        self.header_layout.addWidget(self._note_label)
-        self._name_label.hide()
+        self.header = SheetHeader()
+        self.header.hide()
         self.title_edit = DiacriticLineEdit()
         self.title_edit.setObjectName("sheetTitle")
         self.title_edit.setPlaceholderText(_TITLE_HINT)
@@ -70,12 +64,18 @@ class PoemSheet(QFrame):
         self._autosave_timer = QTimer(self)
         self._autosave_timer.setSingleShot(True)
 
+        self._paper = QFrame()
+        self._paper.setObjectName("sheetPaper")
+        paper_layout = QVBoxLayout(self._paper)
+        paper_layout.setContentsMargins(*_PAPER_MARGINS)
+        paper_layout.addWidget(self.title_edit)
+        paper_layout.addWidget(self.body_edit)
+        paper_layout.addStretch()
         main_layout = QVBoxLayout(self)
-        main_layout.setContentsMargins(*_SHEET_MARGINS)
-        main_layout.addLayout(self.header_layout)
-        main_layout.addWidget(self.title_edit)
-        main_layout.addWidget(self.body_edit)
-        main_layout.addStretch()
+        main_layout.setContentsMargins(0, 0, 0, 0)
+        main_layout.setSpacing(0)
+        main_layout.addWidget(self.header)
+        main_layout.addWidget(self._paper, 1)
         self.clear()
 
         self.title_edit.textChanged.connect(self._on_title_edited)
@@ -90,12 +90,6 @@ class PoemSheet(QFrame):
     def is_plain_text(self) -> bool:
         """True for a TXT file, which has no title and keeps no formatting."""
         return self.path is not None and is_text_file(self.path)
-
-    def show_name(self, note: str = "") -> None:
-        """Show the file name (and a note) at the top of the sheet."""
-        self._name_label.set_full_text(f"{self.path.parent.name} / {self.path.stem}" if self.path else "")
-        self._name_label.show()
-        self._note_label.setText(note)
 
     def load(self, path: Path) -> bool:
         """Show a file in place of the current one, which must be committed first."""
@@ -244,6 +238,7 @@ class PoemSheet(QFrame):
 
     def fit_height(self) -> None:
         """Make the sheet as tall as its content, at least one page."""
+        self._paper.layout().activate()
         self.layout().activate()
         self.resize(SHEET_WIDTH, max(self._minimum_height, self.layout().sizeHint().height()))
         self.resized.emit()

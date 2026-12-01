@@ -13,6 +13,7 @@ from core.models import (
     COLLECTION_CATEGORY, DEFAULT_FONT_FAMILY, DEFAULT_FONT_SIZE, Line, PoemDocument, Run, TextStyle,
 )
 
+_BLACK = "#000000"
 TITLE_STYLE = "Heading 1"
 _TITLE_FONT_SIZE = Pt(16)
 _STANZA_GAP = Pt(12)
@@ -45,6 +46,7 @@ def _read_style(run, font_family: str, font_size: float) -> TextStyle:
     family = font.name or ""
     size = font.size.pt if font.size else 0.0
     rgb = font.color.rgb if font.color.type is not None else None
+    color = f"#{str(rgb).lower()}" if rgb is not None else ""
     return TextStyle(
         family="" if family == font_family else family,
         size=0.0 if size == font_size else size,
@@ -52,7 +54,8 @@ def _read_style(run, font_family: str, font_size: float) -> TextStyle:
         italic=bool(run.italic),
         underline=bool(run.underline),
         strike=bool(font.strike),
-        color=f"#{str(rgb).lower()}" if rgb is not None else "",
+        # black is the ordinary text color; kept as "default" so it stays readable on dark paper
+        color="" if color == _BLACK else color,
         highlight=_read_highlight(run),
     )
 

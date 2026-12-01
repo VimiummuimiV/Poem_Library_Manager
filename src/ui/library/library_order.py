@@ -9,7 +9,8 @@ from core.storage.collection_files import (
 )
 from core.storage.library_files import list_poems
 from core.storage.numbering import (
-    apply_numbers, next_number, numbers_to_insert, numbers_to_swap, ordered_poems,
+    apply_numbers, next_number, numbers_to_exchange, numbers_to_insert, numbers_to_swap, ordered_poems,
+    split_number, taken_numbers,
 )
 from helpers.files import natural_key
 from ui.dialogs.collection_dialog import CollectionDialog
@@ -21,7 +22,10 @@ class LibraryOrderMixin:
     """The numbering and collection actions of LibraryPage."""
 
     def change_number(self, path: Path, action: str) -> None:
-        """Change the number of a poem: next, choose, up, down or remove."""
+        """Change the number of a poem (next, choose, up, down, remove) or reset those of a folder."""
+        if action == "reset":
+            self.reset_numbering(path)
+            return
         path = self._committed(path)
         if path is None:
             return
@@ -31,12 +35,35 @@ class LibraryOrderMixin:
             dialog = NumberDialog(path, self)
             if not dialog.exec():
                 return
-            numbers = numbers_to_insert(path, dialog.number())
+            self.take_number(path, dialog.number(), dialog.exchanges())
+            return
         elif action == "remove":
             numbers = {path: None}
         else:
             numbers = numbers_to_swap(path, -1 if action == "up" else 1)
         self._renumber(numbers)
+
+    def take_number(self, path: Path, number: int, exchanges: bool) -> None:
+        """Give a poem a used number, shifting the others or exchanging with its owner."""
+        path = self._committed(path)
+        if path is not None:
+            choose = numbers_to_exchange if exchanges else numbers_to_insert
+            self._renumber(choose(path, number))
+
+    def reset_numbering(self, folder: Path) -> None:
+        """Remove the numbers of all poems of a folder, to number them anew."""
+        if not self.editor.commit():
+            return
+        numbered = taken_numbers(folder)
+        if not numbered:
+            QMessageBox.information(self, "Сбросить нумерацию", "В этой папке нет номеров.")
+            return
+        answer = QMessageBox.question(
+            self, "Сбросить нумерацию", f"Убрать номера у стихов в папке «{folder.name}»?",
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No, QMessageBox.StandardButton.No,
+        )
+        if answer == QMessageBox.StandardButton.Yes:
+            self._renumber({path: None for path in ordered_poems(folder) if split_number(path.stem)[0] is not None})
 
     def order_folder(self, folder: Path) -> None:
         """Let the user drag the poems of a folder into order."""

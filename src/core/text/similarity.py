@@ -6,6 +6,9 @@ from core.text.transliteration import cyrillic_to_latin
 
 _MINIMUM_KEY_LENGTH = 20
 _OLD_BE_FORMS = re.compile(r"\bsint(?=(em|eti)?\b)")
+# sounds the two scripts (and older editions) spell differently
+_SPELLING_VARIANTS = (("gh", "g"), ("ch", "c"), ("ea", "ia"), ("ie", "e"))
+_REPEATED_LETTER = re.compile(r"(.)\1+")
 
 
 def fold_text(text: str) -> str:
@@ -18,4 +21,7 @@ def similarity_key(text: str) -> str:
     """Return only the folded letters of a poem, empty when the poem is too short to compare."""
     folded = _OLD_BE_FORMS.sub("sunt", fold_text(text))
     key = "".join(character for character in folded if character.isalpha())
+    for spelling, common in _SPELLING_VARIANTS:
+        key = key.replace(spelling, common)
+    key = _REPEATED_LETTER.sub(r"\1", key)
     return key if len(key) >= _MINIMUM_KEY_LENGTH else ""

@@ -5,6 +5,8 @@ from PyQt6.QtWidgets import QMessageBox
 
 from helpers.files import move_to_trash
 
+_LISTED_FILES = 15
+
 
 class LibraryCompareMixin:
     """The compare actions of LibraryPage."""
@@ -15,7 +17,7 @@ class LibraryCompareMixin:
             return
         self.show_editor()
         self.tree.select_path(path, silent=True)
-        copies = self.index.other_copies(path)
+        copies = list(self.index.matches(path))
         if copies:
             self.editor.show_compare(copies)
             self.apply_duplicates()
@@ -27,37 +29,26 @@ class LibraryCompareMixin:
 
     def delete_copy(self, path: Path) -> None:
         """Move one compared duplicate to the trash; the left file stays."""
-        if self.editor.current_path is None or not self.editor.current_path.exists():
-            return
-        if not self._trash_after_question(path, self.editor.current_path):
-            return
-        self._forget(path)
-        if not self.editor.compare.paths():
-            self.editor.close_compare()
+        self._delete_compared("Удалить дубликат", lambda shown: [path])
 
-    def delete_primary(self) -> None:
-        """Move the left file to the trash while at least one duplicate remains to take its place."""
-        path = self.editor.current_path
-        remaining = [other for other in self.editor.compare.paths() if other.exists()]
-        if path is None or not remaining or not self.editor.commit():
-            return
-        path = self.editor.current_path
-        if not self._trash_after_question(path, remaining[0]):
-            return
-        replacement, others = remaining[0], remaining[1:]
-        self._forget(path)
-        self.editor.open_document(replacement)
-        self.tree.select_path(replacement, silent=True)
-        if others:
-            self.editor.show_compare(others)
-        self.apply_duplicates()
+    def delete_group(self, kind: str) -> None:
+        """Delete the left file, every copy, or every shown poem written in one script."""
+
+        def choose(shown: list[Path]) -> list[Path]:
+            if kind == "primary":
+                return shown[:1]
+            if kind == "copies":
+                return shown[1:]
+            return [path for path in shown if self.index.language_of(path) == kind]
+
+        self._delete_compared("Удалить дубликаты", choose)
 
     def promote_copy(self, path: Path) -> None:
         """Swap a duplicate with the left file."""
         if not self.editor.commit():
             return
         previous = self.editor.current_path
-        # the sheet was committed, so its path is the one after a possible rename
+        # the sheets were committed, so these are the paths after a possible rename
         shown = self.editor.compare.paths()
         if path not in shown:
             return
@@ -67,22 +58,54 @@ class LibraryCompareMixin:
         self.editor.show_compare([other for other in others if other is not None])
         self.apply_duplicates()
 
-    def _trash_after_question(self, path: Path, kept: Path) -> bool:
+    def _delete_compared(self, title: str, choose) -> None:
+        """Trash the files choose picks from the shown ones (the left one first); one always remains."""
+        if not self.editor.commit() or self.editor.current_path is None:
+            return
+        shown = [path for path in (self.editor.current_path, *self.editor.compare.paths()) if path.exists()]
+        victims = [path for path in choose(shown) if path in shown]
+        remaining = [path for path in shown if path not in victims]
+        if not victims:
+            QMessageBox.information(self, title, "Таких файлов среди сравниваемых нет.")
+            return
+        if not remaining:
+            QMessageBox.information(
+                self, title, "Это все копии стиха. Хотя бы одна должна остаться, поэтому ничего не удалено."
+            )
+            return
+        if not self._confirm_trash(title, victims, remaining):
+            return
+        primary = self.editor.current_path
+        for path in victims:
+            if not move_to_trash(path):
+                QMessageBox.critical(self, "Не удалось удалить", str(path))
+                break
+            self.editor.close_path(path)
+            self.index.remove(path)
+        self.tree.refresh()
+        if not primary.exists():
+            replacement = remaining[0]
+            self.editor.open_document(replacement)
+            self.show_editor()
+            self.tree.select_path(replacement, silent=True)
+            others = [path for path in shown if path != replacement and path.exists()]
+            if others:
+                self.editor.show_compare(others)
+        elif not self.editor.compare.paths():
+            self.editor.close_compare()
+        self.apply_duplicates()
+
+    def _confirm_trash(self, title: str, victims: list[Path], remaining: list[Path]) -> bool:
+        def listed(paths: list[Path]) -> str:
+            lines = [f"{path.parent.name} / {path.stem}" for path in paths[:_LISTED_FILES]]
+            if len(paths) > len(lines):
+                lines.append(f"… и ещё {len(paths) - len(lines)}")
+            return "\n".join(lines)
+
         answer = QMessageBox.question(
-            self, "Удалить дубликат",
-            f"Переместить в корзину:\n{path.parent.name} / {path.stem}\n\n"
-            f"Останется:\n{kept.parent.name} / {kept.stem}",
+            self, title,
+            f"Переместить в корзину ({len(victims)}):\n{listed(victims)}\n\n"
+            f"Останется ({len(remaining)}):\n{listed(remaining)}",
             QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No, QMessageBox.StandardButton.No,
         )
-        if answer != QMessageBox.StandardButton.Yes:
-            return False
-        if not move_to_trash(path):
-            QMessageBox.critical(self, "Не удалось удалить", str(path))
-            return False
-        return True
-
-    def _forget(self, path: Path) -> None:
-        self.editor.close_path(path)
-        self.index.remove(path)
-        self.tree.refresh()
-        self.apply_duplicates()
+        return answer == QMessageBox.StandardButton.Yes
