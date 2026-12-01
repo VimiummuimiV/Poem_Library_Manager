@@ -1,245 +1,257 @@
-"""The poem editor: title, text, autosave, file name that follows the title, script conversion."""
-from datetime import datetime
+"""The poem editor: toolbars, the open sheet and, beside it, the duplicates being compared."""
 from pathlib import Path
 
-from PyQt6.QtCore import QTimer, pyqtSignal
-from PyQt6.QtGui import QKeySequence, QShortcut, QTextCursor
-from PyQt6.QtWidgets import QHBoxLayout, QLabel, QMessageBox, QToolButton, QVBoxLayout, QWidget
+from PyQt6.QtCore import Qt, pyqtSignal
+from PyQt6.QtGui import QKeySequence, QShortcut
+from PyQt6.QtWidgets import QFileDialog, QHBoxLayout, QSplitter, QToolButton, QVBoxLayout, QWidget
 
 from components.icon_button import IconButton
-from core.storage.docx_files import PoemDocument, read_poem_document, write_poem_document
-from core.storage.library_files import rename_entry
-from core.text.poem_text import detect_language, display_title, file_stem
-from core.text.transliteration import cyrillic_to_latin, latin_to_cyrillic
+from core.storage.collection_files import is_collection
+from core.storage.poem_files import POEM_SUFFIX, TEXT_SUFFIX
+from core.text.spelling import spell_checker
 from settings.config import config
-from ui.library.diacritic_inputs import DiacriticLineEdit, DiacriticTextEdit
+from ui.library.compare_panel import ComparePanel
+from ui.library.find_bar import FindBar
+from ui.library.format_bar import FormatBar
+from ui.library.poem_sheet import PoemSheet
+from ui.library.sheet_area import SheetArea
 
-_AUTOSAVE_DELAY_MS = 2000
-_NO_DOCUMENT_HINT = "Выбери стихотворение в дереве слева"
-_BODY_HINT = "Текст стихотворения. Диакритика: поставь курсор после буквы a, i, s или t и нажми ` (клавиша слева от 1)"
-_TITLE_HINT = "Заголовок (если пусто, файл называется по первой строке)"
-_SCRIPT_TOOLTIP = "Сменить письмо: кириллица ⇄ латиница (выделенный фрагмент или весь текст)"
+_SHEET_MINIMUM_HEIGHT = 1123
+_OPEN_FILTER = "Стихи (*.docx *.txt);;Word (*.docx);;Текст (*.txt)"
+_SAVE_FILTER = "Word (*.docx);;Текст (*.txt)"
 
 
 class PoemEditor(QWidget):
-    """Edits one poem file; saves by itself and names the file after the title."""
+    """The primary sheet on the left and the optional compare panel on the right."""
 
     saved = pyqtSignal(object, object)
     renamed = pyqtSignal(object, object)
-    duplicate_jump_requested = pyqtSignal()
+    current_changed = pyqtSignal()
+    compare_requested = pyqtSignal()
+    collection_requested = pyqtSignal(object)
     status_message = pyqtSignal(str)
 
     def __init__(self, parent=None):
         super().__init__(parent)
-        self._path: Path | None = None
-        self._dirty = False
-        self._name_stale = False
-        self._loading = False
+        self.root = Path()
+        self.sheet = PoemSheet(_SHEET_MINIMUM_HEIGHT)
+        self._active = self.sheet
+        self._zoom_before_compare = 0
 
-        self._title_edit = DiacriticLineEdit()
-        self._title_edit.setPlaceholderText(_TITLE_HINT)
-        self._body_edit = DiacriticTextEdit()
-        self._duplicate_badge = QToolButton()
-        self._duplicate_badge.setObjectName("duplicateBadge")
-        self._duplicate_badge.hide()
-        self._script_button = IconButton("line/translate-2-line.svg", _SCRIPT_TOOLTIP)
+        open_button = IconButton("line/file-edit-line.svg", "Открыть файл DOCX или TXT (Ctrl+O)")
+        self._save_button = IconButton("line/save-line.svg", "Сохранить (Ctrl+S)")
+        self._save_as_button = IconButton("line/save-3-line.svg", "Сохранить как…")
+        find_button = IconButton("line/find-replace-line.svg", "Найти и заменить (Ctrl+H)")
         self._sync_button = IconButton("line/link-m-line.svg", "", checkable=True)
         self._autosave_button = IconButton("line/timer-line.svg", "", checkable=True)
-        self._save_button = IconButton("line/save-line.svg", "Сохранить (Ctrl+S)")
-        self._state_label = QLabel()
-        self._state_label.setObjectName("mutedLabel")
-        self._autosave_timer = QTimer(self)
-        self._autosave_timer.setSingleShot(True)
+        self._copies_button = QToolButton()
+        self._copies_button.setObjectName("duplicateBadge")
+        self._copies_button.hide()
+        self.format_bar = FormatBar(self.refresh_spelling)
+        self.find_bar = FindBar(self.active_sheet)
+        self.area = SheetArea("editor_zoom")
+        self.compare = ComparePanel(self._connect_sheet)
+        self.splitter = QSplitter(Qt.Orientation.Horizontal)
+        self.splitter.addWidget(self.area)
+        self.splitter.addWidget(self.compare)
 
-        title_layout = QHBoxLayout()
-        title_layout.addWidget(self._title_edit, 1)
-        title_layout.addWidget(self._duplicate_badge)
-        toolbar_layout = QHBoxLayout()
-        for button in (self._script_button, self._sync_button, self._autosave_button, self._save_button):
-            toolbar_layout.addWidget(button)
-        toolbar_layout.addStretch()
-        toolbar_layout.addWidget(self._state_label)
+        file_layout = QHBoxLayout()
+        for button in (open_button, self._save_button, self._save_as_button, find_button,
+                       self._sync_button, self._autosave_button):
+            file_layout.addWidget(button)
+        file_layout.addStretch()
+        file_layout.addWidget(self._copies_button)
         main_layout = QVBoxLayout(self)
-        main_layout.addLayout(title_layout)
-        main_layout.addLayout(toolbar_layout)
-        main_layout.addWidget(self._body_edit, 1)
+        main_layout.addLayout(file_layout)
+        main_layout.addWidget(self.format_bar)
+        main_layout.addWidget(self.find_bar)
+        main_layout.addWidget(self.splitter, 1)
 
+        self._connect_sheet(self.sheet)
+        self.area.add_sheet(self.sheet)
+        self.format_bar.set_sheet(self.sheet)
         self._sync_button.setChecked(config.get("sync_file_name"))
         self._autosave_button.setChecked(config.get("autosave"))
         self._update_toggle_tooltips()
-        self._clear()
+        self._update_buttons()
 
-        self._title_edit.textChanged.connect(self._on_edited)
-        self._body_edit.textChanged.connect(self._on_edited)
-        self._autosave_timer.timeout.connect(self._autosave)
-        self._script_button.clicked.connect(self._convert_script)
+        open_button.clicked.connect(self._choose_file)
+        self._save_button.clicked.connect(self._save_active)
+        self._save_as_button.clicked.connect(self._save_as)
+        find_button.clicked.connect(self._open_find)
         self._sync_button.toggled.connect(self._on_sync_toggled)
         self._autosave_button.toggled.connect(self._on_autosave_toggled)
-        self._save_button.clicked.connect(self._save_with_rename)
-        self._duplicate_badge.clicked.connect(self.duplicate_jump_requested)
-        QShortcut(QKeySequence.StandardKey.Save, self, self._save_with_rename)
+        self._copies_button.clicked.connect(self.compare_requested)
+        self.find_bar.reveal_requested.connect(self._reveal)
+        self.compare.close_requested.connect(self.close_compare)
+        QShortcut(QKeySequence.StandardKey.Save, self, self._save_active)
+        QShortcut(QKeySequence.StandardKey.Open, self, self._choose_file)
+        QShortcut(QKeySequence("Ctrl+H"), self, self._open_find)
+        QShortcut(QKeySequence(Qt.Key.Key_Escape), self, self._escape)
 
     @property
     def current_path(self) -> Path | None:
-        """The file being edited, None when nothing is open."""
-        return self._path
+        """The file on the left sheet, None when nothing is open."""
+        return self.sheet.path
+
+    def sheets(self) -> list[PoemSheet]:
+        """The primary sheet and the compared ones."""
+        return [self.sheet, *self.compare.area.sheets]
+
+    def active_sheet(self) -> PoemSheet:
+        """The sheet the cursor was in last."""
+        return self._active
+
+    def set_root(self, root: Path) -> None:
+        """Set the library folder; files outside it are never renamed."""
+        self.root = self.sheet.root = root
 
     def open_document(self, path: Path) -> bool:
-        """Open a file; returns False when the user cancelled leaving the unsaved current one."""
-        if path == self._path:
+        """Open a poem on the left; False when it is a collection or the user kept an unsaved one."""
+        if path == self.sheet.path:
             return True
+        if is_collection(path):
+            self.collection_requested.emit(path)
+            return False
         if not self.commit():
             return False
-        self._clear()
-        try:
-            poem = read_poem_document(path)
-        except Exception as error:
-            self._state_label.setText(f"Не удалось открыть: {error}")
-            return True
-        self._path = path
-        self._set_text(poem.title, poem.body)
-        self._set_editable(True)
+        self.close_compare()
+        self.sheet.load(path)
+        self.area.show_sheet(self.sheet)
+        self._activate(self.sheet)
+        self.current_changed.emit()
         return True
+
+    def show_compare(self, paths: list[Path]) -> None:
+        """Open the duplicates beside the left sheet."""
+        if not self.commit():
+            return
+        was_hidden = self.compare.isHidden()
+        self.compare.show_files(paths, self.root)
+        self._activate(self.sheet)
+        if was_hidden:
+            self._zoom_before_compare = self.area.zoom
+            half = self.splitter.width() // 2
+            self.splitter.setSizes([half, half])
+            self.area.fit_width()
+            self.compare.area.fit_width()
+
+    def close_compare(self) -> None:
+        """Save the compared sheets and hide the panel."""
+        if self.compare.isHidden() or not all(sheet.commit() for sheet in self.compare.area.sheets):
+            return
+        self._activate(self.sheet)
+        self.compare.clear()
+        self.compare.hide()
+        self.area.set_zoom(self._zoom_before_compare)
 
     def commit(self) -> bool:
-        """Save (or ask about) unsaved changes and sync the file name; returns False when the user cancelled."""
-        if self._path is None:
-            return True
-        if self._dirty and not config.get("autosave"):
-            answer = QMessageBox.question(
-                self, "Несохранённые изменения", f"Сохранить изменения в «{self._path.stem}»?",
-                QMessageBox.StandardButton.Save | QMessageBox.StandardButton.Discard | QMessageBox.StandardButton.Cancel,
-                QMessageBox.StandardButton.Save,
-            )
-            if answer == QMessageBox.StandardButton.Discard:
-                self._dirty = self._name_stale = False
-                return True
-            if answer != QMessageBox.StandardButton.Save:
-                return False
-        if self._dirty or self._name_stale:
-            return self._save(rename=True)
-        return True
+        """Save (or ask about) every unsaved sheet; returns False when the user cancelled."""
+        return all(sheet.commit() for sheet in self.sheets())
 
-    def go_to_line(self, number: int) -> None:
-        """Select a line of the text (0 is the title) and bring it into view."""
-        if number == 0:
-            self._title_edit.setFocus()
-            self._title_edit.selectAll()
-            return
-        block = self._body_edit.document().findBlockByNumber(number - 1)
-        if not block.isValid():
-            return
-        cursor = QTextCursor(block)
-        cursor.movePosition(QTextCursor.MoveOperation.EndOfBlock, QTextCursor.MoveMode.KeepAnchor)
-        self._body_edit.setTextCursor(cursor)
-        self._body_edit.centerCursor()
-        self._body_edit.setFocus()
-
-    def selected_text(self) -> str:
-        """Return the selected text of the poem, empty when nothing is selected."""
-        return self._body_edit.textCursor().selectedText().replace("\u2029", "\n")
+    def reload(self) -> None:
+        """Read every open file again after it was changed on disk."""
+        for sheet in self.sheets():
+            if sheet.path is not None:
+                sheet.load(sheet.path)
+        self.compare.mark_matches(lambda path: True)
+        self.format_bar.refresh()
 
     def relocate(self, old: Path, new: Path) -> None:
-        """Follow the open file when it (or a folder above it) was moved or renamed."""
-        if self._path == old:
-            self._path = new
-        elif self._path is not None and old in self._path.parents:
-            self._path = new / self._path.relative_to(old)
+        """Follow open files that were moved or renamed."""
+        for sheet in self.sheets():
+            sheet.relocate(old, new)
 
     def close_path(self, path: Path) -> None:
-        """Close the editor when the open file (or a folder above it) was deleted."""
-        if self._path is not None and (self._path == path or path in self._path.parents):
-            self._clear()
+        """Close the sheets of a deleted file or folder."""
+        self._activate(self.sheet)
+        self.compare.remove_file(path)
+        if self.sheet.is_inside(path):
+            self.sheet.clear()
+            self.close_compare()
+            self.current_changed.emit()
+        self._update_buttons()
 
-    def set_duplicate(self, number: int, other: Path | None) -> None:
-        """Show the duplicate badge of the open poem; number 0 hides it."""
-        self._duplicate_badge.setVisible(bool(number and other))
-        if number and other:
-            self._duplicate_badge.setText(f"№{number}")
-            self._duplicate_badge.setToolTip(f"Дубликат: {other.parent.name}/{other.stem}. Нажми, чтобы перейти")
+    def set_copy_count(self, count: int) -> None:
+        """Show how many duplicates the left poem has."""
+        self._copies_button.setVisible(bool(count))
+        self._copies_button.setText(f"Дубликаты: {count}  ▸ сравнить")
 
-    def _clear(self) -> None:
-        self._autosave_timer.stop()
-        self._path = None
-        self._dirty = self._name_stale = False
-        self._set_text("", "")
-        self._set_editable(False)
-        self._duplicate_badge.hide()
-        self._state_label.setText("")
+    def go_to_line(self, number: int) -> None:
+        """Select a line of the left poem (0 is the title)."""
+        self.area.focus_line(self.sheet, number)
 
-    def _set_text(self, title: str, body: str) -> None:
-        self._loading = True
-        self._title_edit.setText(title)
-        self._body_edit.setPlainText(body)
-        self._loading = False
+    def selected_text(self) -> str:
+        """Return the selected text of the active sheet."""
+        return self._active.selected_text()
 
-    def _set_editable(self, editable: bool) -> None:
-        for widget in (self._title_edit, self._body_edit, self._script_button, self._save_button):
-            widget.setEnabled(editable)
-        self._body_edit.setPlaceholderText(_BODY_HINT if editable else _NO_DOCUMENT_HINT)
+    def refresh_spelling(self) -> None:
+        """Underline again, after the dictionary loaded or the check was switched."""
+        for sheet in self.sheets():
+            sheet.body_edit.highlighter.rehighlight()
 
-    def _on_edited(self) -> None:
-        if self._loading or self._path is None:
-            return
-        self._dirty = self._name_stale = True
-        self._state_label.setText("Не сохранено")
-        if config.get("autosave"):
-            self._autosave_timer.start(_AUTOSAVE_DELAY_MS)
+    def _connect_sheet(self, sheet: PoemSheet) -> None:
+        sheet.saved.connect(self.saved)
+        sheet.renamed.connect(self.renamed)
+        sheet.status_message.connect(self.status_message)
+        sheet.focused.connect(self._activate)
+        sheet.state_changed.connect(self._show_state)
+        if spell_checker.is_ready:
+            sheet.body_edit.highlighter.rehighlight()
 
-    def _autosave(self) -> None:
-        self._save(rename=False)
-
-    def _save_with_rename(self) -> None:
-        self._save(rename=True)
-
-    def _save(self, *, rename: bool) -> bool:
-        if self._path is None:
-            return True
-        self._autosave_timer.stop()
-        poem = PoemDocument(self._title_edit.text(), self._body_edit.toPlainText())
-        if self._dirty:
-            try:
-                write_poem_document(self._path, poem)
-            except Exception as error:
-                QMessageBox.critical(self, "Не удалось сохранить", str(error))
-                return False
-            self._dirty = False
-            self.saved.emit(self._path, poem)
-        if rename:
-            self._name_stale = False
-            if config.get("sync_file_name"):
-                self._sync_file_name(poem)
-        self._state_label.setText(f"Сохранено {datetime.now():%H:%M}")
-        return True
-
-    def _sync_file_name(self, poem: PoemDocument) -> None:
-        if not display_title(poem.title, poem.body):
-            return
-        try:
-            new_path = rename_entry(self._path, file_stem(poem.title, poem.body))
-        except OSError as error:
-            self.status_message.emit(f"Не удалось переименовать файл: {error}")
-            return
-        if new_path != self._path:
-            old_path, self._path = self._path, new_path
-            self.renamed.emit(old_path, new_path)
-            self.status_message.emit(f"Файл переименован: {new_path.stem}")
-
-    def _convert_script(self) -> None:
-        cursor = self._body_edit.textCursor()
-        selected = cursor.hasSelection()
-        selection = cursor.selectedText().replace("\u2029", "\n")
-        sample = selection if selected else f"{self._title_edit.text()}\n{self._body_edit.toPlainText()}"
-        convert = latin_to_cyrillic if detect_language(sample) == "Latin" else cyrillic_to_latin
-        cursor.beginEditBlock()
-        if selected:
-            cursor.insertText(convert(selection))
+    def _activate(self, sheet: PoemSheet) -> None:
+        if sheet is not self._active:
+            self._active = sheet
+            self.format_bar.set_sheet(sheet)
         else:
-            self._title_edit.setText(convert(self._title_edit.text()))
-            cursor.select(QTextCursor.SelectionType.Document)
-            cursor.insertText(convert(self._body_edit.toPlainText()))
-        cursor.endEditBlock()
-        self._body_edit.setTextCursor(cursor)
+            self.format_bar.refresh()
+        self._show_state()
+        self._update_buttons()
+
+    def _show_state(self) -> None:
+        self.area.state_label.setText(self.sheet.state_text)
+        self.compare.area.state_label.setText("" if self._active is self.sheet else self._active.state_text)
+
+    def _update_buttons(self) -> None:
+        for button in (self._save_button, self._save_as_button):
+            button.setEnabled(self._active.path is not None)
+
+    def _reveal(self, sheet: PoemSheet) -> None:
+        area = self.area if sheet is self.sheet else self.compare.area
+        area.reveal_cursor(sheet)
+
+    def _choose_file(self) -> None:
+        start = str(self.sheet.path.parent if self.sheet.path else self.root)
+        filename, _ = QFileDialog.getOpenFileName(self, "Открыть файл", start, _OPEN_FILTER)
+        if filename:
+            self.open_document(Path(filename))
+
+    def _save_active(self) -> None:
+        self._active.save_with_rename()
+
+    def _save_as(self) -> None:
+        sheet = self._active
+        if sheet.path is None:
+            return
+        filename, _ = QFileDialog.getSaveFileName(self, "Сохранить как", str(sheet.path), _SAVE_FILTER)
+        if not filename:
+            return
+        path = Path(filename)
+        if path.suffix.lower() not in (POEM_SUFFIX, TEXT_SUFFIX):
+            path = path.with_name(path.name + POEM_SUFFIX)
+        if sheet.save_as(path):
+            self.close_compare()
+            self.sheet.load(path)
+            self.current_changed.emit()
+
+    def _open_find(self) -> None:
+        self.find_bar.open_bar(self._active.selected_text())
+
+    def _escape(self) -> None:
+        if self.find_bar.isVisible():
+            self.find_bar.hide()
+        else:
+            self.close_compare()
 
     def _on_sync_toggled(self, checked: bool) -> None:
         config.set("sync_file_name", checked)
@@ -248,10 +260,8 @@ class PoemEditor(QWidget):
     def _on_autosave_toggled(self, checked: bool) -> None:
         config.set("autosave", checked)
         self._update_toggle_tooltips()
-        if checked and self._dirty:
-            self._autosave_timer.start(_AUTOSAVE_DELAY_MS)
-        elif not checked:
-            self._autosave_timer.stop()
+        for sheet in self.sheets():
+            sheet.update_autosave()
 
     def _update_toggle_tooltips(self) -> None:
         self._sync_button.setToolTip(

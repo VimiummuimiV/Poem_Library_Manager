@@ -2,8 +2,10 @@
 from dataclasses import dataclass
 from pathlib import Path
 
-from core.storage.docx_files import PoemDocument, read_poem_document
-from core.text.poem_text import display_title
+from core.models import PoemDocument
+from core.storage.poem_files import read_poem
+from core.text.find_replace import find_matches
+from core.text.poem_text import detect_language, display_title
 from core.text.search import SearchableDocument, SearchHit, search_documents
 from core.text.similarity import similarity_key
 
@@ -14,24 +16,30 @@ class IndexEntry:
 
     key: str
     document: SearchableDocument
+    title: str
+    body: str
+    language: str
 
 
 def make_entry(poem: PoemDocument) -> IndexEntry:
     """Build the index entry of a poem."""
-    document = SearchableDocument(display_title(poem.title, poem.body), poem.title, poem.body)
-    return IndexEntry(similarity_key(poem.body), document)
+    body = poem.body
+    document = SearchableDocument(display_title(poem.title, body), poem.title, body)
+    language = detect_language(f"{poem.title}\n{body}")
+    return IndexEntry(similarity_key(body), document, poem.title, body, language)
 
 
 def read_entry(path: Path) -> IndexEntry | None:
-    """Read a poem file into an index entry, None when it cannot be read."""
+    """Read a poem file into an index entry; None for a collection or a file that cannot be read."""
     try:
-        return make_entry(read_poem_document(path))
+        poem = read_poem(path)
+        return None if poem.is_collection else make_entry(poem)
     except Exception:
         return None
 
 
 class LibraryIndex:
-    """Index entries of the library files, the numbered groups of files with the same key, and search."""
+    """Index entries of the library files, the groups of files with the same key, and search."""
 
     def __init__(self):
         self._entries: dict[Path, IndexEntry] = {}
@@ -71,10 +79,6 @@ class LibraryIndex:
             self._groups = sorted(groups, key=lambda paths: str(paths[0]).casefold())
         return self._groups
 
-    def numbers(self) -> dict[Path, int]:
-        """Return the group number (from 1) of every duplicated file."""
-        return {path: number for number, group in enumerate(self.groups(), 1) for path in group}
-
     def other_copies(self, path: Path) -> list[Path]:
         """Return the files that duplicate path, starting with the next one after it."""
         for group in self.groups():
@@ -82,6 +86,27 @@ class LibraryIndex:
                 position = group.index(path)
                 return group[position + 1:] + group[:position]
         return []
+
+    def is_same_poem(self, first: Path, second: Path) -> bool:
+        """True while two files still hold the same poem."""
+        entries = self._entries.get(first), self._entries.get(second)
+        return all(entries) and entries[0].key == entries[1].key
+
+    def paths_in_language(self, language: str) -> list[Path]:
+        """Return the poems written mostly in the script: Latin or Cyrillic."""
+        return [path for path, entry in self._entries.items() if entry.language == language]
+
+    def count_matches(self, query: str, match_case: bool, whole_word: bool) -> dict[Path, int]:
+        """Return how many times query occurs in the title and text of every poem that has it."""
+        counts = {}
+        for path, entry in self._entries.items():
+            count = sum(
+                len(find_matches(line, query, match_case, whole_word))
+                for line in (entry.title, *entry.body.split("\n"))
+            )
+            if count:
+                counts[path] = count
+        return counts
 
     def search(self, query: str, smart: bool) -> tuple[list[SearchHit], int]:
         """Search every poem; returns the best hits and the total number of matching poems."""

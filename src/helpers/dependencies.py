@@ -1,4 +1,5 @@
-"""Installs missing requirements before the rest of the app is imported."""
+"""Installs missing or damaged requirements before the rest of the app is imported."""
+import csv
 import importlib
 import importlib.metadata
 import re
@@ -14,28 +15,46 @@ _MANUAL_HINT = (
 )
 
 
-def _missing_requirements() -> list[str]:
-    missing = []
+def _is_damaged(distribution: importlib.metadata.Distribution) -> bool:
+    """True when Python files of an installed package are gone (another package removed shared files)."""
+    # distribution.files hides missing files since Python 3.12, so the RECORD list is read directly
+    names = (row[0] for row in csv.reader((distribution.read_text("RECORD") or "").splitlines()) if row)
+    return any(name.endswith(".py") and not Path(distribution.locate_file(name)).exists() for name in names)
+
+
+def _broken_requirements() -> tuple[list[str], list[str]]:
+    """Return the requirements that are not installed and those whose files are damaged."""
+    missing, damaged = [], []
     for line in _REQUIREMENTS_FILE.read_text(encoding="utf-8").splitlines():
         line = line.strip()
         if not line or line.startswith("#"):
             continue
         try:
-            importlib.metadata.version(re.match(r"[A-Za-z0-9._-]+", line).group())
+            distribution = importlib.metadata.distribution(re.match(r"[A-Za-z0-9._-]+", line).group())
         except importlib.metadata.PackageNotFoundError:
             missing.append(line)
-    return missing
+            continue
+        if _is_damaged(distribution):
+            damaged.append(line)
+    return missing, damaged
 
 
-def ensure_dependencies() -> None:
-    """Install every requirement that is not installed yet, or exit with a hint."""
-    missing = _missing_requirements()
-    if not missing:
-        return
-    print("Installing missing packages:", ", ".join(missing))
+def _install(arguments: list[str]) -> None:
     try:
-        subprocess.check_call([sys.executable, "-m", "pip", "install", *missing])
+        subprocess.check_call([sys.executable, "-m", "pip", "install", *arguments])
     except (subprocess.CalledProcessError, OSError):
         print(_MANUAL_HINT)
         raise SystemExit(1)
-    importlib.invalidate_caches()
+
+
+def ensure_dependencies() -> None:
+    """Check every requirement on each start; install or repair what is needed."""
+    missing, damaged = _broken_requirements()
+    if missing:
+        print("Installing missing packages:", ", ".join(missing))
+        _install(missing)
+    if damaged:
+        print("Repairing damaged packages:", ", ".join(damaged))
+        _install(["--force-reinstall", "--no-deps", *damaged])
+    if missing or damaged:
+        importlib.invalidate_caches()

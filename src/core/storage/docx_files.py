@@ -1,75 +1,198 @@
-"""Reading and writing one poem as a DOCX file."""
+"""Reading and writing one poem as a DOCX file, keeping the text formatting."""
 import os
-import re
-from dataclasses import dataclass
 from pathlib import Path
 
 from docx import Document
+from docx.enum.text import WD_ALIGN_PARAGRAPH
+from docx.oxml import OxmlElement
+from docx.oxml.ns import qn
 from docx.shared import Pt, RGBColor
+from docx.text.hyperlink import Hyperlink
 
-from core.models import PoemOccurrence
-from core.text.poem_text import is_generic_heading
+from core.models import (
+    COLLECTION_CATEGORY, DEFAULT_FONT_FAMILY, DEFAULT_FONT_SIZE, Line, PoemDocument, Run, TextStyle,
+)
 
-_TITLE_STYLE = "Heading 1"
+TITLE_STYLE = "Heading 1"
 _TITLE_FONT_SIZE = Pt(16)
-_BODY_FONT_NAME = "Times New Roman"
-_BODY_FONT_SIZE = Pt(13)
 _STANZA_GAP = Pt(12)
-_STANZA_SEPARATOR = re.compile(r"\n(?:[ \t]*\n)+")
-
-
-@dataclass
-class PoemDocument:
-    """A poem: an optional title and a body of lines, stanzas separated by an empty line."""
-
-    title: str
-    body: str
-
-    @classmethod
-    def from_occurrence(cls, occurrence: PoemOccurrence) -> "PoemDocument":
-        """Build the document of a poem found in a TXT file; decorative headings become no title."""
-        title = "" if is_generic_heading(occurrence.heading) else occurrence.heading
-        return cls(title, occurrence.text)
+_ALIGNMENTS = {
+    "left": WD_ALIGN_PARAGRAPH.LEFT,
+    "center": WD_ALIGN_PARAGRAPH.CENTER,
+    "right": WD_ALIGN_PARAGRAPH.RIGHT,
+    "justify": WD_ALIGN_PARAGRAPH.JUSTIFY,
+}
 
 
 def _is_title(paragraph, paragraph_count: int) -> bool:
-    if paragraph.style.name == _TITLE_STYLE:
+    if paragraph.style.name == TITLE_STYLE:
         return True
     runs = paragraph.runs
     return paragraph_count > 1 and bool(runs) and all(run.bold for run in runs) and "\n" not in paragraph.text
 
 
-def read_poem_document(path: Path) -> PoemDocument:
+def _read_highlight(run) -> str:
+    properties = run._element.rPr
+    shading = None if properties is None else properties.find(qn("w:shd"))
+    fill = "" if shading is None else shading.get(qn("w:fill"), "")
+    if fill and fill != "auto":
+        return f"#{fill.lower()}"
+    return "#ffff00" if run.font.highlight_color else ""
+
+
+def _read_style(run, font_family: str, font_size: float) -> TextStyle:
+    font = run.font
+    family = font.name or ""
+    size = font.size.pt if font.size else 0.0
+    rgb = font.color.rgb if font.color.type is not None else None
+    return TextStyle(
+        family="" if family == font_family else family,
+        size=0.0 if size == font_size else size,
+        bold=bool(run.bold),
+        italic=bool(run.italic),
+        underline=bool(run.underline),
+        strike=bool(font.strike),
+        color=f"#{str(rgb).lower()}" if rgb is not None else "",
+        highlight=_read_highlight(run),
+    )
+
+
+def _paragraph_lines(paragraph, font_family: str, font_size: float) -> list[Line]:
+    alignment = next((name for name, value in _ALIGNMENTS.items() if paragraph.alignment == value), "")
+    lines: list[list[Run]] = [[]]
+    for item in paragraph.iter_inner_content():
+        for run in item.runs if isinstance(item, Hyperlink) else [item]:
+            style = _read_style(run, font_family, font_size)
+            for number, text in enumerate(run.text.split("\n")):
+                if number:
+                    lines.append([])
+                if text:
+                    lines[-1].append(Run(text, style))
+    return [Line(_strip_end(runs), alignment) for runs in lines]
+
+
+def _strip_end(runs: list[Run]) -> tuple[Run, ...]:
+    while runs and not runs[-1].text.rstrip():
+        runs.pop()
+    if runs:
+        runs[-1] = Run(runs[-1].text.rstrip(), runs[-1].style)
+    return tuple(runs)
+
+
+def base_font(document) -> tuple[str, float]:
+    """Return the default font family and size of a document."""
+    normal = document.styles["Normal"].font
+    return normal.name or DEFAULT_FONT_FAMILY, normal.size.pt if normal.size else DEFAULT_FONT_SIZE
+
+
+def body_lines(paragraphs, font_family: str, font_size: float) -> list[Line]:
+    """Return the poem lines of body paragraphs, without empty lines at the ends."""
+    lines: list[Line] = []
+    gap_pending = False
+    for paragraph in paragraphs:
+        if gap_pending:
+            lines.append(Line())
+        if paragraph.text.strip():
+            lines.extend(_paragraph_lines(paragraph, font_family, font_size))
+            gap_pending = bool(paragraph.paragraph_format.space_after)
+        else:
+            lines.append(Line())
+            gap_pending = False
+    return _trimmed(lines)
+
+
+def _trimmed(lines: list[Line]) -> list[Line]:
+    lines = list(lines)
+    while lines and not lines[0].text:
+        lines.pop(0)
+    while lines and not lines[-1].text:
+        lines.pop()
+    return lines
+
+
+def read_docx(path: Path) -> PoemDocument:
     """Read a poem from a DOCX file (the first paragraph is the title when it is styled as one)."""
-    paragraphs = Document(str(path)).paragraphs
+    document = Document(str(path))
+    font_family, font_size = base_font(document)
+    paragraphs = document.paragraphs
     title = ""
     if paragraphs and _is_title(paragraphs[0], len(paragraphs)):
         title = paragraphs[0].text.strip()
         paragraphs = paragraphs[1:]
-    stanzas = []
-    for paragraph in paragraphs:
-        lines = [line.rstrip() for line in paragraph.text.split("\n")]
-        if any(lines):
-            stanzas.append("\n".join(lines).strip("\n"))
-    return PoemDocument(title, "\n\n".join(stanzas))
+    return PoemDocument(
+        title, body_lines(paragraphs, font_family, font_size), font_family, font_size,
+        has_unsupported_content=bool(document.tables or document.inline_shapes),
+        is_collection=document.core_properties.category == COLLECTION_CATEGORY,
+    )
 
 
-def write_poem_document(path: Path, poem: PoemDocument) -> None:
-    """Write a poem to a DOCX file; a failure never damages an existing file."""
+def _write_run(paragraph, run: Run):
+    written = paragraph.add_run(run.text)
+    style = run.style
+    if style.family:
+        written.font.name = style.family
+    if style.size:
+        written.font.size = Pt(style.size)
+    written.bold = style.bold or None
+    written.italic = style.italic or None
+    written.underline = style.underline or None
+    written.font.strike = style.strike or None
+    if style.color:
+        written.font.color.rgb = RGBColor.from_string(style.color.lstrip("#").upper())
+    if style.highlight:
+        shading = OxmlElement("w:shd")
+        shading.set(qn("w:val"), "clear")
+        shading.set(qn("w:fill"), style.highlight.lstrip("#").upper())
+        written._element.get_or_add_rPr().append(shading)
+
+
+def _write_paragraph(document, lines: list[Line]):
+    paragraph = document.add_paragraph()
+    if lines[0].alignment:
+        paragraph.alignment = _ALIGNMENTS[lines[0].alignment]
+    for number, line in enumerate(lines):
+        if number:
+            paragraph.add_run().add_break()
+        for run in line.runs:
+            _write_run(paragraph, run)
+    return paragraph
+
+
+def write_body(document, lines: list[Line]) -> None:
+    """One paragraph per stanza, split where the alignment changes; the first empty line is the stanza gap."""
+    group: list[Line] = []
+    gap_used = False
+    for line in _trimmed(lines):
+        if line.text:
+            if group and group[0].alignment != line.alignment:
+                _write_paragraph(document, group)
+                group = []
+            group.append(line)
+            gap_used = False
+        elif group:
+            _write_paragraph(document, group).paragraph_format.space_after = _STANZA_GAP
+            group = []
+            gap_used = True
+        elif gap_used:
+            document.add_paragraph()
+    if group:
+        _write_paragraph(document, group).paragraph_format.space_after = _STANZA_GAP
+
+
+def new_document(font_family: str, font_size: float):
+    """Return an empty document with the base font and the look of poem titles."""
     document = Document()
-    document.styles["Normal"].font.name = _BODY_FONT_NAME
-    document.styles["Normal"].font.size = _BODY_FONT_SIZE
-    title_font = document.styles[_TITLE_STYLE].font
-    title_font.name = _BODY_FONT_NAME
+    document.styles["Normal"].font.name = font_family
+    document.styles["Normal"].font.size = Pt(font_size)
+    title_font = document.styles[TITLE_STYLE].font
+    title_font.name = font_family
     title_font.size = _TITLE_FONT_SIZE
     title_font.color.rgb = RGBColor(0, 0, 0)
+    return document
 
-    if poem.title.strip():
-        document.add_paragraph(poem.title.strip(), style=_TITLE_STYLE)
-    for stanza in _STANZA_SEPARATOR.split(poem.body.strip()):
-        if stanza:
-            document.add_paragraph(stanza).paragraph_format.space_after = _STANZA_GAP
 
+def save_document(document, path: Path) -> None:
+    """Save through a temporary file, so a failure never damages an existing file."""
     temp = path.with_name(path.name + ".tmp")
     try:
         document.save(str(temp))
@@ -77,3 +200,12 @@ def write_poem_document(path: Path, poem: PoemDocument) -> None:
     except Exception:
         temp.unlink(missing_ok=True)
         raise
+
+
+def write_docx(path: Path, poem: PoemDocument) -> None:
+    """Write a poem to a DOCX file."""
+    document = new_document(poem.font_family, poem.font_size)
+    if poem.title.strip():
+        document.add_paragraph(poem.title.strip(), style=TITLE_STYLE)
+    write_body(document, poem.lines)
+    save_document(document, path)

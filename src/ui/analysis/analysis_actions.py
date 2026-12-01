@@ -6,13 +6,14 @@ from PyQt6.QtCore import QUrl
 from PyQt6.QtGui import QDesktopServices
 from PyQt6.QtWidgets import QFileDialog, QMenu, QMessageBox
 
-from core.state.ui_state import get_library_root, ui_state
+from core.state.ui_state import ui_state
 from core.storage.backup import load_backup, save_backup
-from core.storage.docx_files import PoemDocument, write_poem_document
-from core.storage.library_files import POEM_SUFFIX
+from core.models import PoemDocument
+from core.storage.export import export_unique_poems
+from core.storage.poem_files import POEM_SUFFIX, TEXT_SUFFIX, write_poem
 from core.storage.source_files import remove_poem
-from core.text.poem_text import LANGUAGES, file_stem
-from helpers.files import safe_filename, unique_path
+from core.text.poem_text import file_stem
+from ui.dialogs.export_dialog import ExportDialog
 
 _SQLITE_FILTER = "SQLite (*.sqlite3 *.db);;Все файлы (*.*)"
 _SAVE_FILTER = "Word (*.docx);;Текстовые файлы (*.txt)"
@@ -64,45 +65,21 @@ class AnalysisActionsMixin:
         self.status_message.emit(f"Восстановлено из {Path(filename).name}")
 
     def export_unique(self) -> None:
-        """Export one copy of every poem to the library folder as DOCX: language, source file, poem."""
-        library_root = get_library_root()
-        if library_root.is_dir() and any(library_root.iterdir()):
-            answer = QMessageBox.question(
-                self, "Экспорт в библиотеку",
-                f"В папке библиотеки уже есть файлы:\n{library_root}\n\n"
-                "Добавить новые стихи к ним? Совпадающие имена получат номер (2).",
-            )
-            if answer != QMessageBox.StandardButton.Yes:
-                return
-
-        counts = dict.fromkeys(LANGUAGES, 0)
-        errors = []
-        source_folders: dict[tuple[str, Path], Path] = {}
-        for group in self.groups:
-            occurrence = group[0]
-            key = (occurrence.language, occurrence.path)
-            try:
-                if key not in source_folders:
-                    folder = unique_path(
-                        library_root / occurrence.language, safe_filename(occurrence.path.stem, "Без названия")
-                    )
-                    folder.mkdir(parents=True)
-                    source_folders[key] = folder
-                stem = file_stem(occurrence.heading, occurrence.text)
-                write_poem_document(
-                    unique_path(source_folders[key], stem, POEM_SUFFIX), PoemDocument.from_occurrence(occurrence)
-                )
-                counts[occurrence.language] += 1
-            except Exception as error:
-                errors.append(f"{occurrence.path}: {error}")
-
+        """Ask for a folder and export one copy of every poem to it as DOCX."""
+        dialog = ExportDialog(self.root, self)
+        if not dialog.exec():
+            return
+        folder = dialog.folder()
+        try:
+            exported, errors = export_unique_poems(self.groups, folder)
+        except OSError as error:
+            QMessageBox.critical(self, "Не удалось экспортировать", str(error))
+            return
         if errors:
             QMessageBox.warning(self, "Экспорт завершён с ошибками", "\n".join(errors[:10]))
         skipped = sum(len(group) - 1 for group in self.groups)
-        self.status_message.emit(
-            f"Экспортировано: {sum(counts.values())}, пропущено дубликатов: {skipped}. Папка: {library_root}"
-        )
-        self.export_finished.emit()
+        self.status_message.emit(f"Экспортировано: {exported}, пропущено дубликатов: {skipped}. Папка: {folder}")
+        self.export_finished.emit(folder, dialog.open_in_library())
 
     def save_selected(self) -> None:
         """Save the selected poem as a DOCX or TXT file."""
@@ -114,13 +91,10 @@ class AnalysisActionsMixin:
         if not filename:
             return
         destination = Path(filename)
-        if destination.suffix.lower() not in (POEM_SUFFIX, ".txt"):
+        if destination.suffix.lower() not in (POEM_SUFFIX, TEXT_SUFFIX):
             destination = destination.with_suffix(POEM_SUFFIX)
         try:
-            if destination.suffix.lower() == POEM_SUFFIX:
-                write_poem_document(destination, PoemDocument.from_occurrence(occurrence))
-            else:
-                destination.write_text(occurrence.text.rstrip() + "\n", encoding="utf-8")
+            write_poem(destination, PoemDocument.from_occurrence(occurrence))
         except Exception as error:
             QMessageBox.critical(self, "Ошибка сохранения", str(error))
             return

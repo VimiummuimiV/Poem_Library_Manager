@@ -1,79 +1,114 @@
-"""The library screen: a file manager tree of exported poems next to the poem editor."""
+"""The library screen: a file manager tree of poems next to the poem editor."""
+from functools import partial
 from pathlib import Path
 
 from PyQt6.QtCore import Qt, pyqtSignal
-from PyQt6.QtWidgets import QFileDialog, QHBoxLayout, QLabel, QSplitter, QVBoxLayout, QWidget
+from PyQt6.QtWidgets import (
+    QApplication, QFileDialog, QHBoxLayout, QLabel, QMenu, QMessageBox, QSplitter, QStackedWidget, QToolButton,
+    QVBoxLayout, QWidget,
+)
 
 from components.elided_label import ElidedLabel
 from components.icon_button import IconButton
+from core.models import PoemDocument
+from core.state import collection_sources
 from core.state.ui_state import get_library_root, ui_state
-from core.storage.docx_files import PoemDocument
+from core.storage.collection_files import is_collection
 from core.storage.library_index import LibraryIndex
 from core.text.search import SearchResults
 from core.workers.index_worker import IndexWorker
+from ui.library.collection_view import CollectionView
+from ui.library.library_batch import LibraryBatchMixin
+from ui.library.library_compare import LibraryCompareMixin
+from ui.library.library_order import LibraryOrderMixin
 from ui.library.library_tree import LibraryTree
 from ui.library.poem_editor import PoemEditor
 
 _TREE_PANEL_WIDTH = 320
 
-
-class LibraryPage(QWidget):
-    """Browse, edit and tidy up the exported poems; duplicates are numbered in the tree."""
+class LibraryPage(LibraryCompareMixin, LibraryBatchMixin, LibraryOrderMixin, QWidget):
+    """Browse, edit and tidy up the poems; duplicates are counted in the tree and compared side by side."""
 
     status_message = pyqtSignal(str)
 
     def __init__(self, parent=None):
         super().__init__(parent)
-        self._index = LibraryIndex()
+        self.index = LibraryIndex()
         self._index_worker: IndexWorker | None = None
         self._index_stale = False
         self._root = Path()
 
-        self._open_button = IconButton("line/folder-open-line.svg", "Открыть папку библиотеки")
+        open_button = IconButton("line/folder-open-line.svg", "Открыть папку библиотеки")
         self._path_label = ElidedLabel()
-        self._new_folder_button = IconButton("line/folder-add-line.svg", "Новая папка")
-        self._new_poem_button = IconButton("line/file-add-line.svg", "Новое стихотворение")
-        self._collapse_button = IconButton("line/arrow-up-double-line.svg", "Свернуть все папки")
+        new_folder_button = IconButton("line/folder-add-line.svg", "Новая папка")
+        new_poem_button = IconButton("line/file-add-line.svg", "Новое стихотворение")
+        script_button = IconButton("line/translate-line.svg", "Кириллица и латиница: выделить или транслитерировать")
+        collapse_button = IconButton("line/arrow-up-double-line.svg", "Свернуть все папки")
         self._index_label = QLabel()
         self._index_label.setObjectName("mutedLabel")
-        self._tree = LibraryTree()
-        self._editor = PoemEditor()
+        self.tree = LibraryTree()
+        self.editor = PoemEditor()
+        self.collection_view = CollectionView()
+        self._views = QStackedWidget()
+        self._views.addWidget(self.editor)
+        self._views.addWidget(self.collection_view)
+        script_menu = QMenu(script_button)
+        script_menu.addAction("Выделить все на кириллице", partial(self.select_language, "Cyrillic"))
+        script_menu.addAction("Выделить все на латинице", partial(self.select_language, "Latin"))
+        script_menu.addSeparator()
+        script_menu.addAction("Всё с кириллицы → в латиницу", partial(self.convert_language, "Cyrillic"))
+        script_menu.addAction("Всё с латиницы → в кириллицу", partial(self.convert_language, "Latin"))
+        script_button.setMenu(script_menu)
+        script_button.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
 
         header_layout = QHBoxLayout()
-        header_layout.addWidget(self._open_button)
+        header_layout.addWidget(open_button)
         header_layout.addWidget(self._path_label, 1)
-        header_layout.addWidget(self._new_folder_button)
-        header_layout.addWidget(self._new_poem_button)
-        header_layout.addWidget(self._collapse_button)
+        for button in (new_folder_button, new_poem_button, script_button, collapse_button):
+            header_layout.addWidget(button)
         tree_layout = QVBoxLayout()
         tree_layout.setContentsMargins(0, 0, 0, 0)
         tree_layout.addLayout(header_layout)
         tree_layout.addWidget(self._index_label)
-        tree_layout.addWidget(self._tree, 1)
+        tree_layout.addWidget(self.tree, 1)
         tree_panel = QWidget()
         tree_panel.setLayout(tree_layout)
 
         splitter = QSplitter(Qt.Orientation.Horizontal)
         splitter.addWidget(tree_panel)
-        splitter.addWidget(self._editor)
+        splitter.addWidget(self._views)
         splitter.setStretchFactor(1, 1)
         splitter.setSizes([_TREE_PANEL_WIDTH, _TREE_PANEL_WIDTH * 2])
         main_layout = QVBoxLayout(self)
         main_layout.addWidget(splitter)
 
-        self._open_button.clicked.connect(self._choose_root)
-        self._new_folder_button.clicked.connect(self._tree.create_folder_here)
-        self._new_poem_button.clicked.connect(self._tree.create_poem_here)
-        self._collapse_button.clicked.connect(self._tree.collapseAll)
-        self._tree.file_selected.connect(self._open_file)
-        self._tree.entry_moved.connect(self._on_entry_moved)
-        self._tree.entry_renamed.connect(self._on_entry_moved)
-        self._tree.entry_deleted.connect(self._on_entry_deleted)
-        self._tree.duplicate_jump_requested.connect(self._jump_to_duplicate)
-        self._editor.saved.connect(self._on_saved)
-        self._editor.renamed.connect(self._on_editor_renamed)
-        self._editor.duplicate_jump_requested.connect(self._jump_from_editor)
-        self._editor.status_message.connect(self.status_message)
+        open_button.clicked.connect(self._choose_root)
+        new_folder_button.clicked.connect(self.tree.create_folder_here)
+        new_poem_button.clicked.connect(self.tree.create_poem_here)
+        collapse_button.clicked.connect(self.tree.collapseAll)
+        self.tree.file_selected.connect(self._open_file)
+        self.tree.entry_moved.connect(self._on_entry_moved)
+        self.tree.entry_deleted.connect(self._on_entry_deleted)
+        self.tree.compare_requested.connect(self.show_compare)
+        self.tree.batch_requested.connect(self.run_batch)
+        self.tree.number_requested.connect(self.change_number)
+        self.tree.order_requested.connect(self.order_folder)
+        self.tree.collection_requested.connect(self.create_collection)
+        self.editor.collection_requested.connect(self.show_collection)
+        self.collection_view.close_requested.connect(self.show_editor)
+        self.collection_view.edit_requested.connect(self.edit_collection)
+        self.collection_view.rebuild_requested.connect(self.rebuild_collection)
+        self.collection_view.source_requested.connect(self._open_file)
+        self.editor.saved.connect(self._on_saved)
+        self.editor.renamed.connect(self._on_editor_renamed)
+        self.editor.current_changed.connect(self._on_current_changed)
+        self.editor.compare_requested.connect(self.compare_open_poem)
+        self.editor.status_message.connect(self.status_message)
+        self.editor.find_bar.replace_everywhere_requested.connect(self.replace_everywhere)
+        self.editor.compare.delete_requested.connect(self.delete_copy)
+        self.editor.compare.delete_primary_requested.connect(self.delete_primary)
+        self.editor.compare.promote_requested.connect(self.promote_copy)
+        QApplication.instance().applicationStateChanged.connect(self._on_application_state)
 
         self.set_root(get_library_root())
 
@@ -82,40 +117,104 @@ class LibraryPage(QWidget):
         root.mkdir(parents=True, exist_ok=True)
         self._root = root
         self._path_label.set_full_text(str(root))
-        self._tree.set_root(root)
+        self.editor.set_root(root)
+        self.tree.set_root(root)
         self._rebuild_index()
 
+    def show_folder(self, folder: Path) -> None:
+        """Remember and open a folder, unless the user cancels leaving the open poem."""
+        if folder == self._root:
+            self.reload()
+            return
+        if not self.editor.commit():
+            return
+        self.editor.close_path(self._root)
+        ui_state.set("library_root", str(folder))
+        self.set_root(folder)
+
     def reload(self) -> None:
-        """Look for duplicates again, for example after an export."""
+        """Read the folder again and look for duplicates, for example after an export."""
+        self.tree.refresh()
         self._rebuild_index()
 
     def search(self, query: str, smart: bool) -> SearchResults:
         """Search every poem of the library."""
-        hits, total = self._index.search(query, smart)
-        numbers = self._index.numbers()
+        hits, total = self.index.search(query, smart)
         for hit in hits:
-            hit.duplicate_number = numbers.get(hit.path, 0)
+            hit.copy_count = len(self.index.other_copies(hit.path))
         return SearchResults(hits, total, self._root)
 
     def is_indexing(self) -> bool:
         """True while the index is still being built, so search results may be incomplete."""
         return self._index_worker is not None and self._index_worker.isRunning()
 
-    def selected_text(self) -> str:
-        """Return the text selected in the editor."""
-        return self._editor.selected_text()
-
     def open_result(self, path: Path, line: int) -> None:
         """Open a poem found by the search and select the line that matched."""
-        if not self._editor.open_document(path):
+        if not self.editor.open_document(path):
             return
-        self._tree.select_path(path, silent=True)
-        self._update_editor_duplicate()
-        self._editor.go_to_line(line)
+        self.show_editor()
+        self.tree.select_path(path, silent=True)
+        self.editor.go_to_line(line)
+
+    def show_editor(self) -> None:
+        """Show the poem editor and mark its file in the tree."""
+        self._views.setCurrentWidget(self.editor)
+        self.tree.library.set_open_path(self.editor.current_path)
+
+    def show_collection(self, path: Path) -> None:
+        """Show a collection for reading."""
+        error = self.collection_view.load(path)
+        if error:
+            QMessageBox.critical(self, "Не удалось открыть сборник", error)
+            return
+        self._views.setCurrentWidget(self.collection_view)
+        self.tree.library.set_open_path(path)
+
+    def apply_moves(self, moves: list[tuple[Path, Path]]) -> None:
+        """Follow renamed and moved files everywhere; files may have exchanged their names."""
+        placeholders = [old.with_name(f"~moving{number}") for number, (old, _) in enumerate(moves)]
+        steps = [(old, placeholder) for (old, _), placeholder in zip(moves, placeholders)]
+        steps += [(placeholder, new) for (_, new), placeholder in zip(moves, placeholders)]
+        for old, new in steps:
+            self.index.move(old, new)
+            self.editor.relocate(old, new)
+        collection_sources.relocate(moves)
+        shown = self.collection_view.path
+        for old, new in moves:
+            if shown is not None and (shown == old or old in shown.parents):
+                self.collection_view.path = new / shown.relative_to(old)
+        self.tree.refresh(moves)
+        is_reading = self._views.currentWidget() is self.collection_view
+        self.tree.library.set_open_path(self.collection_view.path if is_reading else self.editor.current_path)
+        self.apply_duplicates()
+
+    def selected_text(self) -> str:
+        """Return the text selected in the editor."""
+        return self.editor.selected_text()
+
+    def refresh_spelling(self) -> None:
+        """Underline misspelled words once the dictionary is loaded."""
+        self.editor.refresh_spelling()
+
+    def apply_duplicates(self) -> None:
+        """Show the current duplicate groups everywhere."""
+        groups = self.index.groups()
+        self.tree.library.set_duplicates(groups)
+        self._index_label.setText(f"Стихов с копиями: {len(groups)}" if groups else "Дубликатов не найдено")
+        path = self.editor.current_path
+        self.editor.set_copy_count(len(self.index.other_copies(path)) if path else 0)
+        if path:
+            self.editor.compare.mark_matches(lambda other: self.index.is_same_poem(path, other))
+
+    def refresh_open_entries(self) -> None:
+        """Index the open files again."""
+        for sheet in self.editor.sheets():
+            if sheet.path is not None and sheet.path.is_relative_to(self._root):
+                self.index.set_poem(sheet.path, sheet.current_poem())
 
     def commit(self) -> bool:
         """Save (or ask about) unsaved changes; returns False when the user cancelled."""
-        return self._editor.commit()
+        return self.editor.commit()
 
     def shutdown(self) -> None:
         """Stop the background work."""
@@ -125,20 +224,24 @@ class LibraryPage(QWidget):
 
     def _choose_root(self) -> None:
         folder = QFileDialog.getExistingDirectory(self, "Открыть папку библиотеки", str(self._root))
-        if not folder or Path(folder) == self._root or not self._editor.commit():
-            return
-        self._editor.close_path(self._root)
-        ui_state.set("library_root", folder)
-        self.set_root(Path(folder))
+        if folder:
+            self.show_folder(Path(folder))
 
     def _open_file(self, path: Path) -> None:
-        if self._editor.open_document(path):
-            self._update_editor_duplicate()
+        if is_collection(path):
+            self.show_collection(path)
+        elif self.editor.open_document(path):
+            self.show_editor()
+            self.tree.select_path(path, silent=True)
         else:
-            self._tree.select_path(self._editor.current_path, silent=True)
+            self.tree.select_path(self.editor.current_path, silent=True)
+
+    def _on_current_changed(self) -> None:
+        self.tree.library.set_open_path(self.editor.current_path)
+        self.apply_duplicates()
 
     def _rebuild_index(self) -> None:
-        if self._index_worker is not None and self._index_worker.isRunning():
+        if self.is_indexing():
             self._index_stale = True
             return
         self._index_worker = IndexWorker(self._root)
@@ -155,44 +258,33 @@ class LibraryPage(QWidget):
             self._index_stale = False
             self._rebuild_index()
             return
-        self._index.replace(entries)
-        self._apply_duplicates()
-
-    def _apply_duplicates(self) -> None:
-        self._tree.set_duplicate_numbers(self._index.numbers())
-        groups = len(self._index.groups())
-        self._index_label.setText(f"Групп дубликатов: {groups}" if groups else "Дубликатов не найдено")
-        self._update_editor_duplicate()
-
-    def _update_editor_duplicate(self) -> None:
-        path = self._editor.current_path
-        others = self._index.other_copies(path) if path else []
-        self._editor.set_duplicate(self._index.numbers().get(path, 0) if path else 0, others[0] if others else None)
+        self.index.replace(entries)
+        self.apply_duplicates()
 
     def _on_saved(self, path: Path, poem: PoemDocument) -> None:
-        self._index.set_poem(path, poem)
-        self._apply_duplicates()
+        if path.is_relative_to(self._root):
+            self.index.set_poem(path, poem)
+            self.apply_duplicates()
 
     def _on_entry_moved(self, old: Path, new: Path) -> None:
-        self._index.move(old, new)
-        self._editor.relocate(old, new)
-        self._apply_duplicates()
+        self.apply_moves([(old, new)])
 
     def _on_entry_deleted(self, path: Path) -> None:
-        self._index.remove(path)
-        self._editor.close_path(path)
-        self._apply_duplicates()
+        self.index.remove(path)
+        self.editor.close_path(path)
+        shown = self.collection_view.path
+        if shown is not None and (shown == path or path in shown.parents):
+            self.show_editor()
+        self.tree.refresh()
+        self.apply_duplicates()
 
     def _on_editor_renamed(self, old: Path, new: Path) -> None:
-        self._index.move(old, new)
-        self._apply_duplicates()
-        self._tree.select_path(new, silent=True)
+        was_selected = old in self.tree.selected_paths()
+        self.apply_moves([(old, new)])
+        if was_selected:
+            self.tree.select_path(new, silent=True)
 
-    def _jump_to_duplicate(self, path: Path) -> None:
-        others = self._index.other_copies(path)
-        if others:
-            self._tree.select_path(others[0])
-
-    def _jump_from_editor(self) -> None:
-        if self._editor.current_path is not None:
-            self._jump_to_duplicate(self._editor.current_path)
+    def _on_application_state(self, state: Qt.ApplicationState) -> None:
+        """Pick up files added or removed by other programs when the user comes back."""
+        if state == Qt.ApplicationState.ApplicationActive and self.tree.refresh():
+            self._rebuild_index()

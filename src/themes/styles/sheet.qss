@@ -1,0 +1,9 @@
+QFrame#poemSheet { background: $paper_bg; border: 1px solid $paper_border; border-radius: 2px; }
+QFrame#poemSheet QLineEdit#sheetTitle { background: transparent; border: none; border-bottom: 1px solid transparent; border-radius: 0; color: $paper_text; font-size: 20pt; font-weight: bold; padding: 4px 0; }
+QFrame#poemSheet QLineEdit#sheetTitle:focus { border-bottom: 1px solid $accent; }
+QFrame#poemSheet QTextEdit#sheetText { background: transparent; border: none; color: $paper_text; padding: 0; }
+QFrame#poemSheet QLabel#sheetNote, QFrame#poemSheet QLabel#mutedLabel { background: transparent; color: $paper_muted; }
+QFrame#poemSheet QToolButton#sheetButton { border: 1px solid $card_border; border-radius: 6px; background: $card_bg; }
+QFrame#poemSheet QToolButton#sheetButton:hover { background: $hover_bg; }
+QFrame#poemSheet QPushButton { border: 1px solid $card_border; border-radius: 6px; background: $card_bg; padding: 5px 10px; }
+QFrame#poemSheet QPushButton:hover { background: $hover_bg; }

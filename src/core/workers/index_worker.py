@@ -3,7 +3,7 @@ from pathlib import Path
 
 from PyQt6.QtCore import QThread, pyqtSignal
 
-from core.storage.library_files import POEM_SUFFIX
+from core.storage.library_files import list_poems
 from core.storage.library_index import IndexEntry, read_entry
 
 
@@ -19,7 +19,7 @@ class IndexWorker(QThread):
 
     def run(self):
         """Build the index entry of every DOCX file below the root."""
-        files = [path for path in self._root.rglob(f"*{POEM_SUFFIX}") if not path.name.startswith("~$")]
+        files = list_poems([self._root])
         entries: dict[Path, IndexEntry] = {}
         for index, path in enumerate(files, 1):
             if self.isInterruptionRequested():

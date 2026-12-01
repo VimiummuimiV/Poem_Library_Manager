@@ -1,19 +1,24 @@
-"""The file manager tree of the library: browse, open, create, rename, move and delete."""
+"""The file manager tree of the library: browse, open, create, rename, move, delete and batch actions."""
 from functools import partial
 from pathlib import Path
 
-from PyQt6.QtCore import QFile, Qt, QUrl, pyqtSignal
+from PyQt6.QtCore import QItemSelection, QItemSelectionModel, Qt, QUrl, pyqtSignal
 from PyQt6.QtGui import QDesktopServices
-from PyQt6.QtWidgets import QAbstractItemView, QHeaderView, QInputDialog, QMenu, QMessageBox, QTreeView
+from PyQt6.QtWidgets import QAbstractItemView, QApplication, QInputDialog, QMenu, QMessageBox, QTreeView
 
-from core.storage.library_files import create_folder, create_poem, list_folders, move_entry
-from helpers.lifetime import run_after_delay
+from core.storage.library_files import create_folder, create_poem, list_folders, move_entry, rename_entry
+from core.storage.numbering import next_number, numbered_stem, split_number, taken_numbers
+from core.storage.poem_files import POEM_SUFFIX
+from helpers.files import move_to_trash
+from ui.library.library_delegate import LibraryDelegate
 from ui.library.library_model import LibraryModel
 
-_NUMBER_COLUMN_WIDTH = 44
-_SELECT_RETRY_DELAY_MS = 100
-_SELECT_RETRY_COUNT = 20
 _ROOT_FOLDER_LABEL = "(корневая папка)"
+_BATCH_ACTIONS = (
+    ("latin", "Транслитерировать в латиницу"),
+    ("cyrillic", "Транслитерировать в кириллицу"),
+    ("dashes", "Исправить тире и дефисы"),
+)
 
 
 class LibraryTree(QTreeView):
@@ -21,17 +26,20 @@ class LibraryTree(QTreeView):
 
     file_selected = pyqtSignal(object)
     entry_moved = pyqtSignal(object, object)
-    entry_renamed = pyqtSignal(object, object)
     entry_deleted = pyqtSignal(object)
-    duplicate_jump_requested = pyqtSignal(object)
-    status_message = pyqtSignal(str)
+    compare_requested = pyqtSignal(object)
+    batch_requested = pyqtSignal(object, str)
+    number_requested = pyqtSignal(object, str)
+    order_requested = pyqtSignal(object)
+    collection_requested = pyqtSignal(object)
 
     def __init__(self, parent=None):
         super().__init__(parent)
-        self._root = Path()
         self._user_navigation = False
-        self._model = LibraryModel(self)
-        self.setModel(self._model)
+        self.library = LibraryModel(self)
+        self._delegate = LibraryDelegate(self)
+        self.setModel(self.library)
+        self.setItemDelegate(self._delegate)
         self.setHeaderHidden(True)
         self.setUniformRowHeights(True)
         self.setSelectionMode(QAbstractItemView.SelectionMode.ExtendedSelection)
@@ -41,32 +49,60 @@ class LibraryTree(QTreeView):
         self.setDefaultDropAction(Qt.DropAction.MoveAction)
         self.setDropIndicatorShown(True)
         self.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
-        header = self.header()
-        header.setStretchLastSection(False)
-        header.setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
-        header.setSectionResizeMode(1, QHeaderView.ResizeMode.Fixed)
-        header.resizeSection(1, _NUMBER_COLUMN_WIDTH)
 
-        self._model.entry_moved.connect(self.entry_moved)
-        self._model.fileRenamed.connect(self._on_file_renamed)
+        # queued: the rename must not rebuild the model while the name editor is still closing
+        self.library.rename_requested.connect(self._rename, Qt.ConnectionType.QueuedConnection)
         self.selectionModel().currentChanged.connect(self._on_current_changed)
-        self.clicked.connect(self._on_clicked)
         self.customContextMenuRequested.connect(self._show_context_menu)
 
     def set_root(self, root: Path) -> None:
         """Show the contents of root."""
-        self._root = root
-        self.setRootIndex(self._model.setRootPath(str(root)))
+        self.library.set_root(root)
 
-    def set_duplicate_numbers(self, numbers: dict[Path, int]) -> None:
-        """Show the duplicate group number next to every duplicated file."""
-        self._model.set_duplicate_numbers(numbers)
-        self.viewport().update()
+    def refresh(self, moved: list[tuple[Path, Path]] = ()) -> bool:
+        """Read the disk again, keeping moved folders expanded; returns True when something changed."""
+        expanded = [self.library.path_of(index) for index in self.library.folder_indexes() if self.isExpanded(index)]
+        changed = self.library.refresh()
+        for old, new in moved:
+            expanded = [new / path.relative_to(old) if path.is_relative_to(old) else path for path in expanded]
+        for path in expanded:
+            self.expand(self.library.index_of(path))
+        return changed
 
     def select_path(self, path: Path | None, *, edit: bool = False, silent: bool = False) -> None:
-        """Select (and reveal) a file or folder, waiting for the model to see it; silent skips opening it."""
-        if path is not None:
-            self._select_when_ready(path, edit, silent, _SELECT_RETRY_COUNT)
+        """Select a file or folder and scroll it to the middle; silent skips opening it."""
+        if path is None:
+            return
+        index = self.library.index_of(path)
+        if not index.isValid():
+            return
+        self._expand_parents(index)
+        self._user_navigation = not silent
+        self.setCurrentIndex(index)
+        self._user_navigation = False
+        self.scrollTo(index, QAbstractItemView.ScrollHint.PositionAtCenter)
+        if edit:
+            self.edit(index)
+
+    def select_files(self, paths: list[Path]) -> None:
+        """Select several files at once, expanding their folders."""
+        selection = QItemSelection()
+        first = None
+        for path in paths:
+            index = self.library.index_of(path)
+            if index.isValid():
+                self._expand_parents(index)
+                selection.select(index, index)
+                first = first or index
+        self.selectionModel().select(selection, QItemSelectionModel.SelectionFlag.ClearAndSelect)
+        if first is not None:
+            self.scrollTo(first)
+        self.setFocus()
+
+    def selected_paths(self) -> list[Path]:
+        """The selected files and folders, without those inside a selected folder."""
+        paths = {self.library.path_of(index) for index in self.selectionModel().selectedRows()}
+        return sorted(path for path in paths if not any(parent in paths for parent in path.parents))
 
     def create_folder(self, parent: Path) -> None:
         """Create a folder in parent and let the user name it."""
@@ -75,16 +111,21 @@ class LibraryTree(QTreeView):
         except OSError as error:
             QMessageBox.critical(self, "Не удалось создать папку", str(error))
             return
+        self.refresh()
         self.select_path(folder, edit=True, silent=True)
 
     def create_poem(self, parent: Path) -> None:
-        """Create an empty poem in parent and open it."""
+        """Create an empty poem in parent, open it and let the user name it."""
         try:
             path = create_poem(parent)
+            if taken_numbers(parent):
+                path = rename_entry(path, numbered_stem(next_number(parent), path.stem))
         except OSError as error:
             QMessageBox.critical(self, "Не удалось создать стихотворение", str(error))
             return
+        self.refresh()
         self.select_path(path)
+        self.edit(self.library.index_of(path))
 
     def create_folder_here(self) -> None:
         """Create a folder in the selected folder (or next to the selected poem)."""
@@ -95,7 +136,14 @@ class LibraryTree(QTreeView):
         self.create_poem(self._target_folder(self.currentIndex()))
 
     def mousePressEvent(self, event):
-        """A click selects, and a selected poem is opened."""
+        """The duplicate badge opens the comparison, anywhere else a click opens the poem."""
+        position = event.position().toPoint()
+        index = self.indexAt(position)
+        if (event.button() == Qt.MouseButton.LeftButton and index.isValid()
+                and self.library.copies_of(self.library.path_of(index))
+                and self._delegate.badge_rect(self.visualRect(index)).contains(position)):
+            self.compare_requested.emit(self.library.path_of(index))
+            return
         self._user_navigation = True
         super().mousePressEvent(event)
         self._user_navigation = False
@@ -109,9 +157,20 @@ class LibraryTree(QTreeView):
         super().keyPressEvent(event)
         self._user_navigation = False
 
+    def dropEvent(self, event):
+        """Move the dragged files and folders into the folder dropped on."""
+        if event.source() is not self:
+            event.ignore()
+            return
+        target = self._target_folder(self.indexAt(event.position().toPoint()))
+        paths = self.selected_paths()
+        event.setDropAction(Qt.DropAction.IgnoreAction)
+        event.accept()
+        self._move(paths, target)
+
     def delete_selected(self) -> None:
         """Move the selected files and folders to the trash after a confirmation."""
-        paths = self._selected_paths()
+        paths = self.selected_paths()
         if not paths:
             return
         names = ", ".join(path.name for path in paths[:3]) + ("…" if len(paths) > 3 else "")
@@ -122,86 +181,118 @@ class LibraryTree(QTreeView):
         if answer != QMessageBox.StandardButton.Yes:
             return
         for path in paths:
-            if QFile.moveToTrash(str(path)):
+            if move_to_trash(path):
                 self.entry_deleted.emit(path)
             else:
                 QMessageBox.critical(self, "Не удалось удалить", str(path))
 
     def move_selected(self) -> None:
         """Ask for a folder and move the selection into it."""
-        paths = self._selected_paths()
+        paths = self.selected_paths()
         if not paths:
             return
+        root = self.library.root
         labels = {
-            _ROOT_FOLDER_LABEL if folder == self._root else str(folder.relative_to(self._root)): folder
-            for folder in list_folders(self._root)
+            _ROOT_FOLDER_LABEL if folder == root else str(folder.relative_to(root)): folder
+            for folder in list_folders(root)
             if not any(folder == path or path in folder.parents for path in paths)
         }
         label, accepted = QInputDialog.getItem(self, "Переместить в…", "Папка:", list(labels), 0, False)
-        if not accepted:
-            return
+        if accepted:
+            self._move(paths, labels[label])
+
+    def _move(self, paths: list[Path], target: Path) -> None:
         for path in paths:
             try:
-                destination = move_entry(path, labels[label])
+                destination = move_entry(path, target)
             except (OSError, ValueError) as error:
                 QMessageBox.critical(self, "Не удалось переместить", str(error))
                 return
             if destination != path:
                 self.entry_moved.emit(path, destination)
 
-    def _select_when_ready(self, path: Path, edit: bool, silent: bool, attempts: int) -> None:
-        index = self._model.index(str(path))
-        if not index.isValid():
-            if attempts:
-                run_after_delay(self, _SELECT_RETRY_DELAY_MS, partial(self._select_when_ready, path, edit, silent, attempts - 1))
+    def _rename(self, path: Path, name: str) -> None:
+        if path.is_file() and name.lower().endswith(POEM_SUFFIX):
+            name = name[: -len(POEM_SUFFIX)]
+        number = split_number(name)[0]
+        if path.is_file() and number != split_number(path.stem)[0]:
+            occupant = taken_numbers(path.parent, path).get(number)
+            if occupant is not None:
+                QMessageBox.warning(
+                    self, "Номер занят",
+                    f"Номер {number} уже у файла «{occupant.stem}».\n"
+                    f"Свободный: {next_number(path.parent, path)}. Вставить со сдвигом можно через меню «Номер».",
+                )
+                return
+        try:
+            new_path = rename_entry(path, name)
+        except OSError as error:
+            QMessageBox.critical(self, "Не удалось переименовать", str(error))
             return
-        self._user_navigation = not silent
-        self.setCurrentIndex(index)
-        self._user_navigation = False
-        self.scrollTo(index)
-        if edit:
-            self.edit(index)
+        if new_path.name != path.name:
+            self.entry_moved.emit(path, new_path)
+            self.select_path(new_path, silent=True)
 
-    def _selected_paths(self) -> list[Path]:
-        paths = {Path(self._model.filePath(index)) for index in self.selectionModel().selectedRows(0)}
-        return sorted(path for path in paths if not any(parent in paths for parent in path.parents))
+    def _expand_parents(self, index) -> None:
+        parent = index.parent()
+        while parent.isValid():
+            self.expand(parent)
+            parent = parent.parent()
 
     def _target_folder(self, index) -> Path:
-        if not index.isValid():
-            return self._root
-        path = Path(self._model.filePath(index))
-        return path if self._model.isDir(index) else path.parent
+        path = self.library.path_of(index)
+        return path if self.library.is_folder(index) else path.parent
 
     def _on_current_changed(self, current, previous) -> None:
-        if self._user_navigation and current.isValid() and not self._model.isDir(current):
-            self.file_selected.emit(Path(self._model.filePath(current)))
-
-    def _on_clicked(self, index) -> None:
-        if index.column() == 1 and self._model.duplicate_number(index):
-            self.duplicate_jump_requested.emit(Path(self._model.filePath(index)))
-
-    def _on_file_renamed(self, directory: str, old_name: str, new_name: str) -> None:
-        self.entry_renamed.emit(Path(directory) / old_name, Path(directory) / new_name)
+        multiple = QApplication.keyboardModifiers() & (
+            Qt.KeyboardModifier.ControlModifier | Qt.KeyboardModifier.ShiftModifier
+        )
+        if self._user_navigation and not multiple and not self.library.is_folder(current):
+            self.file_selected.emit(self.library.path_of(current))
 
     def _show_context_menu(self, position) -> None:
         index = self.indexAt(position)
-        if index.isValid() and index not in self.selectionModel().selectedIndexes():
+        if index.isValid() and not self.selectionModel().isSelected(index):
             self.setCurrentIndex(index)
         folder = self._target_folder(index)
         menu = QMenu(self)
         menu.addAction("Новая папка", partial(self.create_folder, folder))
         menu.addAction("Новое стихотворение", partial(self.create_poem, folder))
         if index.isValid():
+            path = self.library.path_of(index)
+            paths = self.selected_paths()
             menu.addSeparator()
-            if self._model.duplicate_number(index):
-                path = Path(self._model.filePath(index))
-                menu.addAction("Перейти к дубликату", partial(self.duplicate_jump_requested.emit, path))
-            menu.addAction("Переименовать (F2)", partial(self.edit, index.siblingAtColumn(0)))
+            if self.library.copies_of(path):
+                menu.addAction("Сравнить с дубликатами", partial(self.compare_requested.emit, path))
+            if not self.library.is_folder(index) and len(paths) == 1:
+                self._add_number_menu(menu, path)
+            if self.library.is_folder(index):
+                menu.addAction("Порядок стихов в папке…", partial(self.order_requested.emit, path))
+            menu.addAction("Собрать сборник…", partial(self.collection_requested.emit, paths))
+            menu.addSeparator()
+            for kind, label in _BATCH_ACTIONS:
+                menu.addAction(label, partial(self.batch_requested.emit, paths, kind))
+            menu.addSeparator()
+            menu.addAction("Переименовать (F2)", partial(self.edit, index))
             menu.addAction("Переместить в…", self.move_selected)
-            menu.addAction("Показать в папке", partial(self._show_in_file_manager, folder if self._model.isDir(index) else Path(self._model.filePath(index)).parent))
+            menu.addAction("Показать в папке", partial(self._show_in_file_manager, path.parent))
             menu.addSeparator()
             menu.addAction("Удалить", self.delete_selected)
         menu.exec(self.viewport().mapToGlobal(position))
+
+    def _add_number_menu(self, menu: QMenu, path: Path) -> None:
+        number_menu = menu.addMenu("Номер в папке")
+        current = split_number(path.stem)[0]
+        following = next_number(path.parent, path)
+        if current is None or current != following - 1:
+            number_menu.addAction(
+                f"Дать следующий: {following}", partial(self.number_requested.emit, path, "next")
+            )
+        number_menu.addAction("Выбрать номер…", partial(self.number_requested.emit, path, "choose"))
+        if current is not None:
+            number_menu.addAction("Поменять с верхним", partial(self.number_requested.emit, path, "up"))
+            number_menu.addAction("Поменять с нижним", partial(self.number_requested.emit, path, "down"))
+            number_menu.addAction("Убрать номер", partial(self.number_requested.emit, path, "remove"))
 
     def _show_in_file_manager(self, folder: Path) -> None:
         QDesktopServices.openUrl(QUrl.fromLocalFile(str(folder)))

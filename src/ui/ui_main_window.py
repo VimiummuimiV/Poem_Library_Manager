@@ -5,8 +5,10 @@ from PyQt6.QtWidgets import QButtonGroup, QFrame, QHBoxLayout, QMainWindow, QSta
 
 from components.icon_button import IconButton
 from core.state.ui_state import ui_state
+from core.workers.dictionary_worker import DictionaryWorker
 from themes.theme import theme_manager
 from ui.analysis.ui_analysis import AnalysisPage
+from ui.dialogs.guide_dialog import show_guide
 from ui.library.ui_library import LibraryPage
 from ui.search.ui_search import SearchPanel
 
@@ -56,6 +58,11 @@ class MainWindow(QMainWindow):
             group.addButton(button, page_index)
             sidebar_layout.addWidget(button)
         sidebar_layout.addStretch()
+        guide_button = IconButton(
+            "line/information-line.svg", "Справка по текущему разделу (F1)", size=_SIDEBAR_BUTTON_SIZE,
+            icon_size=_SIDEBAR_ICON_SIZE, object_name="sidebarButton",
+        )
+        sidebar_layout.addWidget(guide_button)
         theme_button = IconButton(
             "line/contrast-2-line.svg", "Тема: светлая / тёмная", size=_SIDEBAR_BUTTON_SIZE,
             icon_size=_SIDEBAR_ICON_SIZE, object_name="sidebarButton",
@@ -79,7 +86,15 @@ class MainWindow(QMainWindow):
         theme_button.clicked.connect(theme_manager.toggle)
         self._analysis_page.status_message.connect(self._show_status)
         self._library_page.status_message.connect(self._show_status)
-        self._analysis_page.export_finished.connect(self._library_page.reload)
+        self._analysis_page.export_finished.connect(self._on_export_finished)
+        self._analysis_page.guide_requested.connect(self._show_guide)
+        guide_button.clicked.connect(self._show_guide)
+        QShortcut(QKeySequence.StandardKey.HelpContents, self, self._show_guide)
+
+        self._dictionary_worker = DictionaryWorker()
+        self._dictionary_worker.finished.connect(self._library_page.refresh_spelling)
+        self._dictionary_worker.failed.connect(self._on_dictionary_failed)
+        self._dictionary_worker.start()
 
         page_index = ui_state.get("page", 0)
         group.button(page_index).setChecked(True)
@@ -95,6 +110,7 @@ class MainWindow(QMainWindow):
             return
         self._analysis_page.shutdown()
         self._library_page.shutdown()
+        self._dictionary_worker.wait()
         ui_state.set("window_geometry", bytes(self.saveGeometry().toBase64()).decode())
         super().closeEvent(event)
 
@@ -111,6 +127,20 @@ class MainWindow(QMainWindow):
     def _open_search_result(self, path, line: int) -> None:
         self._modules.button(1).click()
         self._library_page.open_result(path, line)
+
+    def _show_guide(self) -> None:
+        view = "analysis" if self._pages.currentWidget() is self._analysis_page else "library"
+        show_guide(self, view)
+
+    def _on_export_finished(self, folder, open_in_library: bool) -> None:
+        if not open_in_library:
+            self._library_page.reload()
+            return
+        self._library_page.show_folder(folder)
+        self._modules.button(1).click()
+
+    def _on_dictionary_failed(self, error: str) -> None:
+        self._show_status(f"Словарь орфографии не загрузился: {error}")
 
     def _show_page(self, page_index: int) -> None:
         self._pages.setCurrentIndex(page_index)

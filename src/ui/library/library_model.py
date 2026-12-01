@@ -1,111 +1,157 @@
-"""The file model of the library: DOCX files and folders, duplicate numbers, moves by drag and drop."""
+"""The tree model of the library: folders and poems in natural order, duplicates and the open file."""
 from pathlib import Path
 
-from PyQt6.QtCore import QFileInfo, QModelIndex, Qt, pyqtSignal
-from PyQt6.QtGui import QBrush, QColor, QFileSystemModel
-from PyQt6.QtWidgets import QFileIconProvider
+from PyQt6.QtCore import QModelIndex, Qt, pyqtSignal
+from PyQt6.QtGui import QStandardItem, QStandardItemModel
 
 from components.icon_button import load_icon
-from core.storage.library_files import POEM_SUFFIX, move_entry
+from core.storage.collection_files import COLLECTION_PREFIX, COLLECTIONS_FOLDER
+from core.storage.library_files import is_poem_file
+from helpers.files import natural_key
 from themes.theme import theme_manager
 
-_DUPLICATE_TINT = QColor("#40d29922")
-_COLUMN_NAMES = ("Имя", "№")
-_NUMBER_COLUMN = 1
+_PATH_ROLE = Qt.ItemDataRole.UserRole + 1
+_FOLDER_ROLE = Qt.ItemDataRole.UserRole + 2
+_FOLDER_ICON = "line/folder-line.svg"
+_POEM_ICON = "line/file-word-line.svg"
+_COLLECTION_ICON = "line/file-list-3-line.svg"
+_MAXIMUM_TOOLTIP_COPIES = 12
 
 
-class _LibraryIconProvider(QFileIconProvider):
-    def icon(self, source):
-        """Return the themed folder or poem icon."""
-        is_folder = source.isDir() if isinstance(source, QFileInfo) else source == QFileIconProvider.IconType.Folder
-        return load_icon("line/folder-line.svg" if is_folder else "line/file-word-line.svg")
+def _entries(folder: Path) -> list[tuple[Path, bool]]:
+    """Folders first, then poems, each in natural order."""
+    try:
+        found = [(path, path.is_dir()) for path in folder.iterdir() if not path.name.startswith(".")]
+    except OSError:
+        return []
+    shown = [(path, is_folder) for path, is_folder in found if is_folder or is_poem_file(path)]
+    return sorted(shown, key=lambda entry: (not entry[1], natural_key(entry[0].name)))
 
 
-class LibraryModel(QFileSystemModel):
-    """Shows poems without the extension, marks duplicates with a number and moves dropped entries."""
+def _icon_name(path: Path, is_folder: bool) -> str:
+    if is_folder:
+        return _FOLDER_ICON
+    is_collection = path.parent.name == COLLECTIONS_FOLDER or path.name.startswith(COLLECTION_PREFIX)
+    return _COLLECTION_ICON if is_collection else _POEM_ICON
 
-    entry_moved = pyqtSignal(object, object)
+
+class LibraryModel(QStandardItemModel):
+    """Mirrors the library folder; renaming is only requested here and done by the tree."""
+
+    rename_requested = pyqtSignal(object, str)
 
     def __init__(self, parent=None):
         super().__init__(parent)
-        self._duplicate_numbers: dict[Path, int] = {}
-        self._icon_provider = _LibraryIconProvider()
-        self.setReadOnly(False)
-        self.setNameFilters([f"*{POEM_SUFFIX}"])
-        self.setNameFilterDisables(False)
-        self.setIconProvider(self._icon_provider)
+        self.root = Path()
+        self.open_path: Path | None = None
+        self._copies: dict[Path, list[Path]] = {}
         theme_manager.theme_changed.connect(self._reset_icons)
 
-    def set_duplicate_numbers(self, numbers: dict[Path, int]) -> None:
-        """Set the group number of every duplicated file."""
-        self._duplicate_numbers = numbers
+    def set_root(self, root: Path) -> None:
+        """Show another folder."""
+        self.root = root
+        self.clear()
+        self.refresh()
 
-    def duplicate_number(self, index: QModelIndex) -> int:
-        """Return the duplicate group number of the file at index, 0 for none."""
-        return self._duplicate_numbers.get(Path(self.filePath(index)), 0)
+    def refresh(self) -> bool:
+        """Bring the tree in line with the disk; returns True when something changed."""
+        return self._sync(self.invisibleRootItem(), self.root)
 
-    def columnCount(self, parent=QModelIndex()) -> int:
-        """Name and duplicate number."""
-        return len(_COLUMN_NAMES)
+    def path_of(self, index: QModelIndex) -> Path:
+        """Return the file or folder of an index, the root for an invalid one."""
+        return Path(index.data(_PATH_ROLE)) if index.isValid() else self.root
 
-    def headerData(self, section, orientation, role=Qt.ItemDataRole.DisplayRole):
-        """Return the column titles."""
-        if orientation == Qt.Orientation.Horizontal and role == Qt.ItemDataRole.DisplayRole:
-            return _COLUMN_NAMES[section]
-        return None
+    def is_folder(self, index: QModelIndex) -> bool:
+        """True for a folder (and for the root)."""
+        return not index.isValid() or bool(index.data(_FOLDER_ROLE))
+
+    def index_of(self, path: Path) -> QModelIndex:
+        """Return the index of a path, invalid when it is not in the tree."""
+        if not path.is_relative_to(self.root):
+            return QModelIndex()
+        item = self.invisibleRootItem()
+        current = self.root
+        for part in path.relative_to(self.root).parts:
+            current /= part
+            item = next((item.child(row) for row in range(item.rowCount()) if item.child(row).data(_PATH_ROLE) == str(current)), None)
+            if item is None:
+                return QModelIndex()
+        return item.index() if item is not self.invisibleRootItem() else QModelIndex()
+
+    def folder_indexes(self, parent: QModelIndex = QModelIndex()):
+        """Yield the index of every folder in the tree."""
+        for row in range(self.rowCount(parent)):
+            index = self.index(row, 0, parent)
+            if self.is_folder(index):
+                yield index
+                yield from self.folder_indexes(index)
+
+    def set_duplicates(self, groups: list[list[Path]]) -> None:
+        """Remember the other copies of every duplicated file."""
+        self._copies = {path: [other for other in group if other != path] for group in groups for path in group}
+        self.layoutChanged.emit()
+
+    def copies_of(self, path: Path) -> list[Path]:
+        """Return the other files with the same poem."""
+        return self._copies.get(path, [])
+
+    def set_open_path(self, path: Path | None) -> None:
+        """Mark the file shown in the editor."""
+        self.open_path = path
+        self.layoutChanged.emit()
 
     def data(self, index, role=Qt.ItemDataRole.DisplayRole):
-        """Hide the extension, show the duplicate number and tint duplicated rows."""
-        number = self.duplicate_number(index)
-        if role == Qt.ItemDataRole.BackgroundRole and number:
-            return QBrush(_DUPLICATE_TINT)
-        if index.column() == _NUMBER_COLUMN:
-            return self._number_data(number, role)
-        value = super().data(index, role)
-        is_name = role in (Qt.ItemDataRole.DisplayRole, Qt.ItemDataRole.EditRole)
-        if is_name and isinstance(value, str) and not self.isDir(index) and value.lower().endswith(POEM_SUFFIX):
-            return value[: -len(POEM_SUFFIX)]
-        return value
+        """List the duplicates in the tooltip."""
+        if role == Qt.ItemDataRole.ToolTipRole and index.isValid() and not self.is_folder(index):
+            copies = self.copies_of(self.path_of(index))
+            if copies:
+                listed = [f"{path.parent.name} / {path.stem}" for path in copies[:_MAXIMUM_TOOLTIP_COPIES]]
+                if len(copies) > len(listed):
+                    listed.append("…")
+                return "\n".join([f"Дубликаты: {len(copies)}. Нажми на значок, чтобы сравнить", *listed])
+            return None
+        return super().data(index, role)
 
     def setData(self, index, value, role=Qt.ItemDataRole.EditRole):
-        """Rename a file keeping its extension."""
-        if role == Qt.ItemDataRole.EditRole and isinstance(value, str) and not self.isDir(index):
-            value = value.strip()
-            if value and not value.lower().endswith(POEM_SUFFIX):
-                value += POEM_SUFFIX
-        return super().setData(index, value, role)
+        """Turn an edit of the name into a rename request."""
+        if role != Qt.ItemDataRole.EditRole:
+            return super().setData(index, value, role)
+        name = value.strip()
+        if name and name != index.data():
+            self.rename_requested.emit(self.path_of(index), name)
+        return False
 
-    def supportedDropActions(self):
-        """Dropped entries are moved."""
-        return Qt.DropAction.MoveAction
+    def _create_item(self, path: Path, is_folder: bool) -> QStandardItem:
+        item = QStandardItem(load_icon(_icon_name(path, is_folder)), path.name if is_folder else path.stem)
+        item.setData(str(path), _PATH_ROLE)
+        item.setData(is_folder, _FOLDER_ROLE)
+        flags = Qt.ItemFlag.ItemIsEnabled | Qt.ItemFlag.ItemIsSelectable | Qt.ItemFlag.ItemIsEditable | Qt.ItemFlag.ItemIsDragEnabled
+        item.setFlags(flags | Qt.ItemFlag.ItemIsDropEnabled if is_folder else flags)
+        return item
 
-    def dropMimeData(self, data, action, row, column, parent):
-        """Move the dropped files and folders into the folder dropped on."""
-        target = Path(self.filePath(parent)) if parent.isValid() else Path(self.rootPath())
-        target_folder = target if target.is_dir() else target.parent
-        moved = False
-        for url in data.urls():
-            source = Path(url.toLocalFile())
-            try:
-                destination = move_entry(source, target_folder)
-            except (OSError, ValueError):
-                continue
-            moved = True
-            if destination != source:
-                self.entry_moved.emit(source, destination)
-        return moved
-
-    def _number_data(self, number: int, role):
-        if role == Qt.ItemDataRole.DisplayRole:
-            return str(number) if number else ""
-        if role == Qt.ItemDataRole.TextAlignmentRole:
-            return Qt.AlignmentFlag.AlignCenter
-        if role == Qt.ItemDataRole.ForegroundRole and number:
-            return QBrush(QColor(theme_manager.tokens["accent"]))
-        if role == Qt.ItemDataRole.ToolTipRole and number:
-            return f"Дубликат №{number}. Нажми, чтобы перейти к другому экземпляру"
-        return None
+    def _sync(self, parent: QStandardItem, folder: Path) -> bool:
+        entries = _entries(folder)
+        wanted = {str(path) for path, _ in entries}
+        changed = False
+        for row in range(parent.rowCount() - 1, -1, -1):
+            if parent.child(row).data(_PATH_ROLE) not in wanted:
+                parent.removeRow(row)
+                changed = True
+        for row, (path, is_folder) in enumerate(entries):
+            item = parent.child(row)
+            if item is None or item.data(_PATH_ROLE) != str(path):
+                item = self._create_item(path, is_folder)
+                parent.insertRow(row, item)
+                changed = True
+            if is_folder:
+                changed = self._sync(item, path) or changed
+        return changed
 
     def _reset_icons(self) -> None:
-        self._icon_provider = _LibraryIconProvider()
-        self.setIconProvider(self._icon_provider)
+        def reset(parent: QStandardItem) -> None:
+            for row in range(parent.rowCount()):
+                item = parent.child(row)
+                item.setIcon(load_icon(_icon_name(Path(item.data(_PATH_ROLE)), item.data(_FOLDER_ROLE))))
+                reset(item)
+
+        reset(self.invisibleRootItem())

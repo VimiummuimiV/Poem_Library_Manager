@@ -4,7 +4,7 @@ from html import escape
 from pathlib import Path
 
 from PyQt6.QtCore import QEvent, Qt, QTimer, pyqtSignal
-from PyQt6.QtGui import QColor, QKeySequence, QShortcut
+from PyQt6.QtGui import QColor
 from PyQt6.QtWidgets import (
     QAbstractItemView, QFrame, QGraphicsDropShadowEffect, QHBoxLayout, QLabel, QLineEdit, QTreeWidget,
     QTreeWidgetItem, QVBoxLayout,
@@ -109,7 +109,6 @@ class SearchPanel(QFrame):
         close_button.clicked.connect(self.hide)
         self._results.itemClicked.connect(self._choose)
         self._results.itemActivated.connect(self._choose)
-        QShortcut(QKeySequence(Qt.Key.Key_Escape), self, self.hide, context=Qt.ShortcutContext.WidgetWithChildrenShortcut)
 
     def open_panel(self, prefill: str = "") -> None:
         """Show the panel with the cursor in the search box; selected text becomes the query."""
@@ -133,8 +132,15 @@ class SearchPanel(QFrame):
         self.move((parent.width() - self.width()) // 2, _TOP_OFFSET)
 
     def eventFilter(self, watched, event):
-        """Down moves from the box into the results, Up from the first result back to the box."""
+        """Esc closes; Down moves from the box into the results, Up from the first result back to the box."""
+        if event.type() == QEvent.Type.ShortcutOverride and event.key() == Qt.Key.Key_Escape:
+            # claim the key, otherwise the Esc shortcut of the editor competes for it
+            event.accept()
+            return True
         if event.type() == QEvent.Type.KeyPress:
+            if event.key() == Qt.Key.Key_Escape:
+                self.hide()
+                return True
             if watched is self._input and event.key() == Qt.Key.Key_Down and self._results.topLevelItemCount():
                 self._results.setFocus()
                 self._results.setCurrentItem(self._results.topLevelItem(0))
@@ -143,6 +149,13 @@ class SearchPanel(QFrame):
                 self._input.setFocus()
                 return True
         return super().eventFilter(watched, event)
+
+    def keyPressEvent(self, event):
+        """Esc closes the panel from its buttons too."""
+        if event.key() == Qt.Key.Key_Escape:
+            self.hide()
+        else:
+            super().keyPressEvent(event)
 
     def _rows_height(self) -> int:
         model = self._results.model()
@@ -181,7 +194,9 @@ class SearchPanel(QFrame):
     def _build_item(self, hit: SearchHit, root: Path) -> QTreeWidgetItem:
         tokens = theme_manager.tokens
         muted, accent, soft = tokens["text_muted"], tokens["accent"], tokens["accent_soft"]
-        badge = f'&nbsp;&nbsp;<b style="color:{accent}">№{hit.duplicate_number}</b>' if hit.duplicate_number else ""
+        badge = (
+            f'&nbsp;&nbsp;<b style="color:{tokens["duplicate"]}">дубликатов: {hit.copy_count}</b>' if hit.copy_count else ""
+        )
         matching_lines = len(hit.lines) + hit.hidden_lines
         parent = QTreeWidgetItem()
         parent.setData(0, HTML_ROLE, (

@@ -18,11 +18,6 @@ from core.workers.scan_worker import ScanWorker
 from themes.theme import theme_manager
 from ui.analysis.analysis_actions import AnalysisActionsMixin
 
-_RULES_TOOLTIP = (
-    "Сканируются все TXT-файлы во всех подпапках. Две и более пустые строки разделяют блоки: "
-    "первая строка — заголовок, дальше стих. Исходные файлы не меняются, "
-    "в экспорт попадает одна копия каждого стиха."
-)
 _EXPORT_COLOR = QColor("#3fb950")
 _DUPLICATE_COLOR = QColor("#d29922")
 _GROUP_TINT = QColor(255, 190, 0, 45)
@@ -35,7 +30,8 @@ class AnalysisPage(AnalysisActionsMixin, QWidget):
     """Finds duplicate poems in TXT files, backs them up and exports the unique ones to DOCX."""
 
     status_message = pyqtSignal(str)
-    export_finished = pyqtSignal()
+    export_finished = pyqtSignal(object, bool)
+    guide_requested = pyqtSignal()
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -55,7 +51,7 @@ class AnalysisPage(AnalysisActionsMixin, QWidget):
         self.save_button = IconButton("line/save-line.svg", "Сохранить выбранный стих как…")
         self.delete_button = IconButton("line/delete-bin-line.svg", "Удалить дубликат из файла")
         self.folder_button = IconButton("line/external-link-line.svg", "Открыть папку исходного файла")
-        info_button = IconButton("line/information-line.svg", _RULES_TOOLTIP)
+        info_button = IconButton("line/information-line.svg", "Справка по этому разделу (F1)")
         self.progress_bar = QProgressBar()
         self.progress_bar.setTextVisible(False)
         self.progress_bar.setFixedHeight(4)
@@ -105,6 +101,7 @@ class AnalysisPage(AnalysisActionsMixin, QWidget):
         main_layout.addWidget(splitter, 1)
 
         self.open_button.clicked.connect(self.choose_root)
+        info_button.clicked.connect(self.guide_requested)
         self.scan_button.clicked.connect(self.start_scan)
         self.backup_button.clicked.connect(self.backup_library)
         self.restore_button.clicked.connect(self.restore_library)

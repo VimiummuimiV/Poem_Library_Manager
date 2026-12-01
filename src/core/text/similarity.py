@@ -1,9 +1,11 @@
 """Script- and diacritics-insensitive folding, used to find the same poem written differently."""
+import re
 import unicodedata
 
 from core.text.transliteration import cyrillic_to_latin
 
 _MINIMUM_KEY_LENGTH = 20
+_OLD_BE_FORMS = re.compile(r"\bsint(?=(em|eti)?\b)")
 
 
 def fold_text(text: str) -> str:
@@ -13,6 +15,7 @@ def fold_text(text: str) -> str:
 
 
 def similarity_key(text: str) -> str:
-    """Return the folded letters and digits of a poem, empty when the poem is too short to compare."""
-    key = "".join(character for character in fold_text(text) if character.isalnum())
+    """Return only the folded letters of a poem, empty when the poem is too short to compare."""
+    folded = _OLD_BE_FORMS.sub("sunt", fold_text(text))
+    key = "".join(character for character in folded if character.isalpha())
     return key if len(key) >= _MINIMUM_KEY_LENGTH else ""

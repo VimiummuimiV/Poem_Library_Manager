@@ -1,0 +1,233 @@
+"""The toolbar over the sheets: font, size, style, colors, alignment and text fixes."""
+from functools import partial
+
+from PyQt6.QtCore import Qt
+from PyQt6.QtGui import QColor, QFont, QTextBlockFormat, QTextCharFormat, QTextCursor
+from PyQt6.QtWidgets import QColorDialog, QComboBox, QFontComboBox, QMenu, QToolBar, QToolButton
+
+from components.icon_button import IconButton, load_icon
+from core.text.dashes import dash_edits
+from core.text.poem_text import detect_language
+from core.text.rich_edit import apply_to_text
+from core.text.transliteration import cyrillic_edits, latin_edits
+from settings.config import config
+from ui.library.poem_sheet import PoemSheet
+from ui.library.rich_text import replace_in_edit
+
+_FONT_SIZES = (8, 9, 10, 11, 12, 13, 14, 16, 18, 20, 22, 24, 28, 32, 36, 48, 72)
+_FONT_BOX_WIDTH = 180
+_SIZE_BOX_WIDTH = 64
+_SIZE_LIMITS = (4.0, 200.0)
+_ALIGNMENT_BUTTONS = (
+    ("line/align-left-line.svg", "По левому краю", Qt.AlignmentFlag.AlignLeft),
+    ("line/align-center-line.svg", "По центру", Qt.AlignmentFlag.AlignHCenter),
+    ("line/align-right-line.svg", "По правому краю", Qt.AlignmentFlag.AlignRight),
+    ("line/align-justify-line.svg", "По ширине", Qt.AlignmentFlag.AlignJustify),
+)
+_TOGGLES = (
+    ("spell_check", "line/check-double-line.svg", "Проверка орфографии (латиница)"),
+    ("autocorrect", "line/magic-line.svg", "Автоисправление диакритики при наборе (Ctrl+Z отменяет)"),
+    ("live_dashes", "line/separator-line.svg", "Тире при наборе: дефис между пробелами становится —"),
+)
+
+
+class FormatBar(QToolBar):
+    """Acts on the sheet the cursor was in last."""
+
+    def __init__(self, on_spelling_toggled, parent=None):
+        super().__init__(parent)
+        self._sheet: PoemSheet | None = None
+        self._on_spelling_toggled = on_spelling_toggled
+        self._font_box = QFontComboBox()
+        self._font_box.setFixedWidth(_FONT_BOX_WIDTH)
+        self._font_box.setToolTip("Шрифт")
+        self._size_box = QComboBox()
+        self._size_box.setEditable(True)
+        self._size_box.setInsertPolicy(QComboBox.InsertPolicy.NoInsert)
+        self._size_box.addItems([str(size) for size in _FONT_SIZES])
+        self._size_box.setFixedWidth(_SIZE_BOX_WIDTH)
+        self._size_box.setToolTip("Размер шрифта")
+        self.addWidget(self._font_box)
+        self.addWidget(self._size_box)
+
+        self._bold_button = self._add_button("line/bold-line.svg", "Жирный (Ctrl+B)", checkable=True)
+        self._italic_button = self._add_button("line/italic-line.svg", "Курсив (Ctrl+I)", checkable=True)
+        self._underline_button = self._add_button("line/underline-line.svg", "Подчёркнутый (Ctrl+U)", checkable=True)
+        self._strike_button = self._add_button("line/strikethrough-line.svg", "Зачёркнутый", checkable=True)
+        color_button = self._add_color_button(
+            "line/font-color-line.svg", "Цвет текста", QTextCharFormat.setForeground,
+            QTextCharFormat.Property.ForegroundBrush,
+        )
+        highlight_button = self._add_color_button(
+            "line/mark-pen-line.svg", "Цвет выделения", QTextCharFormat.setBackground,
+            QTextCharFormat.Property.BackgroundBrush,
+        )
+        clear_button = self._add_button("line/format-clear-line.svg", "Очистить форматирование (выделение или весь стих)")
+        self.addSeparator()
+        alignment_buttons = []
+        for icon_name, tooltip, alignment in _ALIGNMENT_BUTTONS:
+            button = self._add_button(icon_name, tooltip)
+            button.clicked.connect(partial(self._align, alignment))
+            alignment_buttons.append(button)
+        self.addSeparator()
+        script_button = self._add_button(
+            "line/translate-2-line.svg", "Сменить письмо: кириллица ⇄ латиница (выделенное или весь стих)"
+        )
+        dash_button = self._add_button("line/text-line.svg", "Исправить тире и дефисы (выделенное или весь стих)")
+        self.addSeparator()
+        for key, icon_name, tooltip in _TOGGLES:
+            button = self._add_button(icon_name, tooltip, checkable=True)
+            button.setChecked(config.get(key))
+            button.toggled.connect(partial(self._on_option_toggled, key))
+
+        self._formatting_widgets = (
+            self._font_box, self._size_box, self._bold_button, self._italic_button, self._underline_button,
+            self._strike_button, color_button, highlight_button, clear_button, *alignment_buttons,
+        )
+        self._text_widgets = (script_button, dash_button)
+        self._font_box.textActivated.connect(self._set_family)
+        self._size_box.textActivated.connect(self._set_size)
+        self._size_box.lineEdit().returnPressed.connect(lambda: self._set_size(self._size_box.currentText()))
+        self._bold_button.clicked.connect(lambda: self._sheet.body_edit.toggle_bold())
+        self._italic_button.clicked.connect(lambda: self._sheet.body_edit.toggle_italic())
+        self._underline_button.clicked.connect(lambda: self._sheet.body_edit.toggle_underline())
+        self._strike_button.clicked.connect(self._set_strike)
+        clear_button.clicked.connect(self._clear_formatting)
+        script_button.clicked.connect(self._convert_script)
+        dash_button.clicked.connect(self._fix_dashes)
+        self.set_sheet(None)
+
+    def set_sheet(self, sheet: PoemSheet | None) -> None:
+        """Act on another sheet."""
+        if self._sheet is not None:
+            self._sheet.body_edit.currentCharFormatChanged.disconnect(self.refresh)
+            self._sheet.body_edit.cursorPositionChanged.disconnect(self.refresh)
+        self._sheet = sheet
+        if sheet is not None:
+            sheet.body_edit.currentCharFormatChanged.connect(self.refresh)
+            sheet.body_edit.cursorPositionChanged.connect(self.refresh)
+        self.refresh()
+
+    def refresh(self, *_) -> None:
+        """Show the formatting at the cursor."""
+        has_text = self._sheet is not None and self._sheet.path is not None
+        for widget in self._formatting_widgets:
+            widget.setEnabled(has_text and not self._sheet.is_plain_text)
+        for widget in self._text_widgets:
+            widget.setEnabled(has_text)
+        if not has_text:
+            return
+        edit = self._sheet.body_edit
+        text_format = edit.currentCharFormat()
+        font = text_format.font().resolve(edit.document().defaultFont())
+        self._font_box.setCurrentFont(QFont(font.family()))
+        self._size_box.setEditText(f"{font.pointSizeF():g}")
+        self._bold_button.setChecked(edit.fontWeight() >= QFont.Weight.DemiBold)
+        self._italic_button.setChecked(edit.fontItalic())
+        self._underline_button.setChecked(edit.fontUnderline())
+        self._strike_button.setChecked(text_format.fontStrikeOut())
+
+    def _add_button(self, icon_name: str, tooltip: str, *, checkable: bool = False) -> IconButton:
+        button = IconButton(icon_name, tooltip, checkable=checkable)
+        self.addWidget(button)
+        return button
+
+    def _add_color_button(self, icon_name: str, tooltip: str, apply_brush, brush_property) -> IconButton:
+        button = self._add_button(icon_name, tooltip)
+        menu = QMenu(button)
+        menu.addAction(load_icon(icon_name), "Выбрать цвет…", partial(self._choose_color, apply_brush))
+        menu.addAction("Убрать цвет", partial(self._reset_color, brush_property))
+        button.setMenu(menu)
+        button.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
+        return button
+
+    def _merge_format(self, text_format: QTextCharFormat) -> None:
+        self._sheet.body_edit.mergeCurrentCharFormat(text_format)
+        self._sheet.body_edit.setFocus()
+
+    def _set_family(self, family: str) -> None:
+        text_format = QTextCharFormat()
+        text_format.setFontFamilies([family])
+        self._merge_format(text_format)
+
+    def _set_size(self, text: str) -> None:
+        try:
+            size = float(text.replace(",", "."))
+        except ValueError:
+            return
+        if _SIZE_LIMITS[0] <= size <= _SIZE_LIMITS[1]:
+            text_format = QTextCharFormat()
+            text_format.setFontPointSize(size)
+            self._merge_format(text_format)
+
+    def _set_strike(self, checked: bool) -> None:
+        text_format = QTextCharFormat()
+        text_format.setFontStrikeOut(checked)
+        self._merge_format(text_format)
+
+    def _choose_color(self, apply_brush) -> None:
+        color = QColorDialog.getColor(QColor("#c00000"), self.window(), "Цвет")
+        if color.isValid():
+            text_format = QTextCharFormat()
+            apply_brush(text_format, color)
+            self._merge_format(text_format)
+
+    def _reset_color(self, brush_property) -> None:
+        """Remove the color property from every selected character."""
+        edit = self._sheet.body_edit
+        cursor = edit.textCursor()
+        if not cursor.hasSelection():
+            text_format = edit.currentCharFormat()
+            text_format.clearProperty(brush_property)
+            edit.setCurrentCharFormat(text_format)
+            return
+        cursor.beginEditBlock()
+        piece = QTextCursor(edit.document())
+        for position in range(cursor.selectionStart(), cursor.selectionEnd()):
+            piece.setPosition(position)
+            piece.setPosition(position + 1, QTextCursor.MoveMode.KeepAnchor)
+            text_format = piece.charFormat()
+            if text_format.hasProperty(brush_property):
+                text_format.clearProperty(brush_property)
+                piece.setCharFormat(text_format)
+        cursor.endEditBlock()
+
+    def _clear_formatting(self) -> None:
+        edit = self._sheet.body_edit
+        cursor = edit.textCursor()
+        if not cursor.hasSelection():
+            cursor.select(QTextCursor.SelectionType.Document)
+        cursor.beginEditBlock()
+        cursor.setCharFormat(QTextCharFormat())
+        cursor.setBlockFormat(QTextBlockFormat())
+        cursor.endEditBlock()
+        edit.setCurrentCharFormat(QTextCharFormat())
+
+    def _align(self, alignment) -> None:
+        self._sheet.body_edit.setAlignment(alignment)
+        self._sheet.body_edit.setFocus()
+
+    def _convert_script(self) -> None:
+        sheet = self._sheet
+        selected = sheet.selected_text()
+        sample = selected or f"{sheet.title_edit.text()}\n{sheet.body_edit.toPlainText()}"
+        to_cyrillic = detect_language(sample) == "Latin"
+        find_edits = cyrillic_edits if to_cyrillic else latin_edits
+        self._apply_to_sheet(find_edits)
+
+    def _fix_dashes(self) -> None:
+        self._apply_to_sheet(dash_edits)
+
+    def _apply_to_sheet(self, find_edits) -> None:
+        """Change the selection, or the title and the whole text."""
+        sheet = self._sheet
+        if not sheet.selected_text():
+            title = apply_to_text(sheet.title_edit.text(), find_edits)
+            if title != sheet.title_edit.text():
+                sheet.title_edit.setText(title)
+        replace_in_edit(sheet.body_edit, find_edits, selection_only=True)
+
+    def _on_option_toggled(self, key: str, checked: bool) -> None:
+        config.set(key, checked)
+        if key == "spell_check":
+            self._on_spelling_toggled()

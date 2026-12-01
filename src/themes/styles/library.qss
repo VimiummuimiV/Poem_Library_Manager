@@ -1,0 +1,5 @@
+QToolButton#duplicateBadge { border: 1px solid $duplicate; border-radius: 6px; padding: 4px 10px; color: $duplicate; font-weight: bold; }
+QToolButton#duplicateBadge:hover { background: $duplicate_soft; }
+QToolButton#zoomPercent { border: none; border-radius: 6px; padding: 2px 6px; min-width: 42px; background: transparent; }
+QToolButton#zoomPercent:hover { background: $hover_bg; }
+QGraphicsView#sheetDesk { background: $desk_bg; border: 1px solid $card_border; border-radius: 6px; }

@@ -45,7 +45,7 @@ class SearchHit:
     lines: list[LineHit]
     hidden_lines: int
     score: int
-    duplicate_number: int = 0
+    copy_count: int = 0
 
 
 @dataclass

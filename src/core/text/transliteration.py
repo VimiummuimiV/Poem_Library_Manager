@@ -1,6 +1,8 @@
 """Romanian transliteration between Moldovan Cyrillic and Latin."""
 import re
 
+from core.text.rich_edit import Edit, apply_to_text
+
 _CYRILLIC_WORD = re.compile(r"[а-яёӂъ]+", re.IGNORECASE)
 _LATIN_WORD = re.compile(r"[a-zăâîșț]+", re.IGNORECASE)
 _CEDILLA_TO_COMMA = str.maketrans("şţŞŢ", "șțȘȚ")
@@ -49,8 +51,12 @@ def _cyrillic_letter(letter: str, before: str, after: str) -> str:
     if letter == "г" and after in _SOFT_CYRILLIC_VOWELS:
         return "gh"
     if letter == "ӂ":
+        if after == "а":
+            return "ge"
         return "g" if after in _SOFT_CYRILLIC_VOWELS else "gi"
-    if letter == "ч" and after in ("а", "о", "у"):
+    if letter == "ч" and after == "а":
+        return "ce"
+    if letter == "ч" and after in ("о", "у"):
         return "ci"
     if letter == "я" and (not before or before in _CYRILLIC_VOWELS):
         return "ia"
@@ -69,9 +75,14 @@ def _convert_cyrillic_word(word: str) -> str:
     return "".join(converted)
 
 
+def latin_edits(text: str) -> list[Edit]:
+    """Edits that turn Moldovan Cyrillic words into modern Romanian Latin (â inside words, î at the edges)."""
+    return [(*match.span(), _convert_cyrillic_word(match.group())) for match in _CYRILLIC_WORD.finditer(text)]
+
+
 def cyrillic_to_latin(text: str) -> str:
-    """Convert Moldovan Cyrillic words to modern Romanian Latin (â inside words, î at the edges)."""
-    return _CYRILLIC_WORD.sub(lambda match: _convert_cyrillic_word(match.group()), text)
+    """Convert the Cyrillic words of a text to Latin."""
+    return apply_to_text(text, latin_edits)
 
 
 def _is_latin_vowel(character: str) -> bool:
@@ -129,6 +140,7 @@ def _convert_latin_word(word: str) -> str:
     return "".join(converted)
 
 
-def latin_to_cyrillic(text: str) -> str:
-    """Convert Romanian Latin words to Moldovan Cyrillic; the final i and sunt-forms are heuristic."""
-    return _LATIN_WORD.sub(lambda match: _convert_latin_word(match.group()), text.translate(_CEDILLA_TO_COMMA))
+def cyrillic_edits(text: str) -> list[Edit]:
+    """Edits that turn Romanian Latin words into Moldovan Cyrillic; the final i and sunt-forms are heuristic."""
+    words = _LATIN_WORD.finditer(text.translate(_CEDILLA_TO_COMMA))
+    return [(*match.span(), _convert_latin_word(match.group())) for match in words]
