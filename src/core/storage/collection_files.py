@@ -1,6 +1,8 @@
 """A collection: one DOCX file compiled from several poems, each under its own heading."""
+import zipfile
 from dataclasses import dataclass, replace
 from pathlib import Path
+from xml.etree import ElementTree
 
 from docx import Document
 from docx.shared import Pt
@@ -14,6 +16,8 @@ from core.text.poem_text import display_title
 COLLECTIONS_FOLDER = "Сборники"
 COLLECTION_PREFIX = "Сборник"
 _CONTENTS_HEADING = "Содержание"
+_CORE_PROPERTIES = "docProps/core.xml"
+_CATEGORY_TAG = "{http://schemas.openxmlformats.org/package/2006/metadata/core-properties}category"
 
 
 @dataclass
@@ -30,9 +34,11 @@ def is_collection(path: Path) -> bool:
     if path.suffix.lower() != POEM_SUFFIX:
         return False
     try:
-        return Document(str(path)).core_properties.category == COLLECTION_CATEGORY
-    except Exception:
+        with zipfile.ZipFile(path) as archive:
+            properties = ElementTree.fromstring(archive.read(_CORE_PROPERTIES))
+    except (OSError, KeyError, zipfile.BadZipFile, ElementTree.ParseError):
         return False
+    return properties.findtext(_CATEGORY_TAG) == COLLECTION_CATEGORY
 
 
 def free_collection_path(folder: Path, name: str) -> Path:

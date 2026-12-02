@@ -7,7 +7,7 @@ from PyQt6.QtCore import Qt, pyqtSignal
 from PyQt6.QtGui import QFont, QKeySequence, QTextCharFormat, QTextCursor
 from PyQt6.QtWidgets import QMenu, QTextEdit
 
-from core.text.dashes import LONG_DASH
+from core.text.dashes import DASH
 from core.text.punctuation import comma_edits
 from core.text.rich_edit import apply_to_text
 from core.text.spelling import WORD_PATTERN, spell_checker
@@ -168,7 +168,7 @@ class SheetTextEdit(QTextEdit):
         block = self.document().findBlock(position)
         before = block.text()[: position - block.position()]
         if separator == " " and config.get("live_dashes") and _TYPED_DASH.search(before):
-            self._replace_word(position - 1, position, LONG_DASH)
+            self._replace_word(position - 1, position, DASH)
             return
         if not config.get("autocorrect"):
             return

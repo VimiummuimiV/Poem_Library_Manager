@@ -7,6 +7,7 @@ from PyQt6.QtWidgets import (
 )
 
 from components.auto_repeat import repeat_while_held
+from components.auto_scroll import AutoScroller
 from components.icon_button import IconButton
 from core.state.ui_state import ui_state
 from ui.library.poem_sheet import SHEET_WIDTH, PoemSheet
@@ -26,6 +27,42 @@ def _between(value: float, first: float, second: float) -> float:
 
 class _SheetView(QGraphicsView):
     zoom_requested = pyqtSignal(int, QPoint)
+
+    def __init__(self, scene: QGraphicsScene):
+        super().__init__(scene)
+        self._pan_position: QPoint | None = None
+        self._auto_scroller = AutoScroller(self)
+
+    def mousePressEvent(self, event):
+        """Shift + middle button grabs the desk anywhere, over a sheet too; the sheets never see it."""
+        grabbed = event.button() == Qt.MouseButton.MiddleButton and event.modifiers() & Qt.KeyboardModifier.ShiftModifier
+        if not grabbed:
+            super().mousePressEvent(event)
+            return
+        self._pan_position = event.position().toPoint()
+        self.viewport().setCursor(Qt.CursorShape.ClosedHandCursor)
+        event.accept()
+
+    def mouseMoveEvent(self, event):
+        """Drag the desk with the grabbed point."""
+        if self._pan_position is None:
+            super().mouseMoveEvent(event)
+            return
+        position = event.position().toPoint()
+        shift = position - self._pan_position
+        self._pan_position = position
+        self.horizontalScrollBar().setValue(self.horizontalScrollBar().value() - shift.x())
+        self.verticalScrollBar().setValue(self.verticalScrollBar().value() - shift.y())
+        event.accept()
+
+    def mouseReleaseEvent(self, event):
+        """Let the desk go."""
+        if self._pan_position is None or event.button() != Qt.MouseButton.MiddleButton:
+            super().mouseReleaseEvent(event)
+            return
+        self._pan_position = None
+        self.viewport().unsetCursor()
+        event.accept()
 
     def wheelEvent(self, event):
         """Ctrl + wheel zooms around the pointer, the wheel alone scrolls the desk."""

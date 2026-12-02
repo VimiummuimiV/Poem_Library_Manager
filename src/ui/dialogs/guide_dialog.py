@@ -7,7 +7,9 @@ from components.zoom_shortcuts import add_zoom_shortcuts
 from core.state.ui_state import ui_state
 from ui.dialogs.guide_content import GUIDE_PAGES
 
-_SIZE = (720, 560)
+_SIZE = (720, 560)  # at 100% text size
+_MINIMUM_HEIGHT = 360
+_SCREEN_SHARE = 0.9
 _ZOOM_KEY = "guide_zoom"
 _DEFAULT_ZOOM = 100
 _ZOOM_LIMITS = (70, 250)
@@ -32,30 +34,30 @@ class GuideDialog(QDialog):
     def __init__(self, view: str, parent=None):
         super().__init__(parent)
         self.setWindowTitle("Справка")
-        self.resize(*_SIZE)
         self._browsers: list[_GuideBrowser] = []
         self._zoom = ui_state.get(_ZOOM_KEY, _DEFAULT_ZOOM)
-        tabs = QTabWidget()
+        self._tabs = QTabWidget()
         for key, title, html in GUIDE_PAGES:
             browser = _GuideBrowser()
             browser.setHtml(html)
             browser.zoom_requested.connect(self._step_zoom)
             self._browsers.append(browser)
-            tabs.addTab(browser, title)
+            self._tabs.addTab(browser, title)
             if key == view:
-                tabs.setCurrentWidget(browser)
+                self._tabs.setCurrentWidget(browser)
         self._zoom_label = QLabel()
         self._zoom_label.setObjectName("mutedLabel")
         buttons = QDialogButtonBox()
         buttons.addButton("Закрыть", QDialogButtonBox.ButtonRole.RejectRole)
 
         main_layout = QVBoxLayout(self)
-        main_layout.addWidget(tabs)
+        main_layout.addWidget(self._tabs)
         main_layout.addWidget(self._zoom_label)
         main_layout.addWidget(buttons)
         buttons.rejected.connect(self.reject)
         add_zoom_shortcuts(self, self._step_zoom, self._reset_zoom)
         self._apply_zoom()
+        self._fit_window()
 
     def showEvent(self, event):
         """Apply the size again once the stylesheet has set the fonts."""
@@ -72,6 +74,26 @@ class GuideDialog(QDialog):
         self._zoom = max(_ZOOM_LIMITS[0], min(_ZOOM_LIMITS[1], percent))
         ui_state.set(_ZOOM_KEY, self._zoom)
         self._apply_zoom()
+        self._fit_window()
+
+    def _fit_window(self) -> None:
+        """Size the window with the text: the tabs always fit, the screen limits the growth."""
+        area = self.screen().availableGeometry()
+        margins = self.layout().contentsMargins()
+        minimum_width = self._tabs.tabBar().sizeHint().width() + margins.left() + margins.right()
+        scale = self._zoom / 100
+        width = min(max(int(_SIZE[0] * scale), minimum_width), int(area.width() * _SCREEN_SHARE))
+        height = min(max(int(_SIZE[1] * scale), _MINIMUM_HEIGHT), int(area.height() * _SCREEN_SHARE))
+        frame = self.frameGeometry()
+        center = frame.center()
+        self.resize(width, height)
+        if self.isVisible():
+            # grow and shrink around the middle, and stay on the screen
+            frame = self.frameGeometry()
+            frame.moveCenter(center)
+            left = max(area.left(), min(frame.left(), area.right() + 1 - frame.width()))
+            top = max(area.top(), min(frame.top(), area.bottom() + 1 - frame.height()))
+            self.move(left, top)
 
     def _apply_zoom(self) -> None:
         for browser in self._browsers:

@@ -6,6 +6,7 @@ from PyQt6.QtCore import QItemSelection, QItemSelectionModel, Qt, QUrl, pyqtSign
 from PyQt6.QtGui import QDesktopServices
 from PyQt6.QtWidgets import QAbstractItemView, QApplication, QInputDialog, QMenu, QMessageBox, QTreeView
 
+from components.auto_scroll import AutoScroller
 from core.storage.library_files import create_folder, create_poem, list_folders, move_entry, rename_entry
 from core.storage.numbering import (
     next_number, numbered_stem, split_number, stem_keeping_number, taken_numbers,
@@ -45,6 +46,8 @@ class LibraryTree(QTreeView):
         self.setItemDelegate(self._delegate)
         self.setHeaderHidden(True)
         self.setUniformRowHeights(True)
+        self.setVerticalScrollMode(QAbstractItemView.ScrollMode.ScrollPerPixel)
+        self._auto_scroller = AutoScroller(self)
         self.setSelectionMode(QAbstractItemView.SelectionMode.ExtendedSelection)
         self.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
         self.setEditTriggers(QAbstractItemView.EditTrigger.EditKeyPressed)

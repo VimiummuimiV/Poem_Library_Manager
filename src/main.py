@@ -9,6 +9,7 @@ from PyQt6.QtGui import QIcon  # noqa: E402
 from PyQt6.QtWidgets import QApplication  # noqa: E402
 
 from helpers.data import get_resource_dir  # noqa: E402
+from helpers.fonts import load_bundled_fonts  # noqa: E402
 from themes.theme import theme_manager  # noqa: E402
 from ui.ui_main_window import MainWindow  # noqa: E402
 
@@ -22,6 +23,7 @@ def main() -> None:
 
         ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID(_APP_ID)
     application = QApplication(sys.argv)
+    load_bundled_fonts()
     application.setWindowIcon(QIcon(str(get_resource_dir("icons") / "app" / "app.svg")))
     theme_manager.apply()
     window = MainWindow()

@@ -44,6 +44,7 @@ class LibraryPage(LibraryCompareMixin, LibraryBatchMixin, LibraryOrderMixin, QWi
         new_folder_button = IconButton("line/folder-add-line.svg", "Новая папка")
         new_poem_button = IconButton("line/file-add-line.svg", "Новое стихотворение")
         script_button = IconButton("line/translate-line.svg", "Кириллица и латиница: выделить или транслитерировать")
+        expand_button = IconButton("line/arrow-down-double-line.svg", "Развернуть все папки")
         collapse_button = IconButton("line/arrow-up-double-line.svg", "Свернуть все папки")
         self._index_label = QLabel()
         self._index_label.setObjectName("mutedLabel")
@@ -65,7 +66,7 @@ class LibraryPage(LibraryCompareMixin, LibraryBatchMixin, LibraryOrderMixin, QWi
         header_layout = QHBoxLayout()
         header_layout.addWidget(open_button)
         header_layout.addWidget(self._path_label, 1)
-        for button in (new_folder_button, new_poem_button, script_button, collapse_button):
+        for button in (new_folder_button, new_poem_button, script_button, expand_button, collapse_button):
             header_layout.addWidget(button)
         tree_layout = QVBoxLayout()
         tree_layout.setContentsMargins(0, 0, 0, 0)
@@ -86,6 +87,7 @@ class LibraryPage(LibraryCompareMixin, LibraryBatchMixin, LibraryOrderMixin, QWi
         open_button.clicked.connect(self._choose_root)
         new_folder_button.clicked.connect(self.tree.create_folder_here)
         new_poem_button.clicked.connect(self.tree.create_poem_here)
+        expand_button.clicked.connect(self.tree.expandAll)
         collapse_button.clicked.connect(self.tree.collapseAll)
         self.tree.file_selected.connect(self._open_file)
         self.tree.entry_moved.connect(self._on_entry_moved)

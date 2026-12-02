@@ -1,9 +1,9 @@
 QFrame#poemSheet { background: transparent; border: none; }
-QFrame#sheetPaper { background: $paper_bg; border: 1px solid $paper_border; border-radius: 2px; }
+QFrame#sheetPaper { background: $paper_bg; border: 1px solid $paper_border; border-radius: 2px; border-top-left-radius: 0; border-top-right-radius: 0; }
 QFrame#sheetPaper QLineEdit#sheetTitle { background: transparent; border: none; border-bottom: 1px solid transparent; border-radius: 0; color: $paper_text; font-size: 20pt; font-weight: bold; padding: 4px 0; selection-background-color: $selection_bg; selection-color: $selection_text; }
 QFrame#sheetPaper QLineEdit#sheetTitle:focus { border-bottom: 1px solid $accent; }
 QFrame#sheetPaper QTextEdit#sheetText { background: transparent; border: none; color: $paper_text; padding: 0; selection-background-color: $selection_bg; selection-color: $selection_text; }
-QFrame#sheetHeader { background: $card_bg; border: 1px solid $card_border; border-top-left-radius: 10px; border-top-right-radius: 10px; }
+QFrame#sheetHeader { background: $card_bg; border: 1px solid $card_border; border-bottom: none; border-radius: 0; border-top-left-radius: 10px; border-top-right-radius: 10px; }
 QFrame#sheetHeader QLabel { background: transparent; border: none; }
 QFrame#sheetHeader QLabel#sheetFileName { font-weight: bold; }
 QFrame#sheetHeader QLabel#matchBadge { border: 1px solid $duplicate; border-radius: 10px; color: $duplicate; padding: 2px 10px; }

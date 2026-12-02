@@ -27,7 +27,7 @@ _ALIGNMENT_BUTTONS = (
 _TOGGLES = (
     ("spell_check", "line/check-double-line.svg", "Проверка орфографии (латиница)"),
     ("autocorrect", "line/magic-line.svg", "Автоисправление диакритики при наборе (Ctrl+Z отменяет)"),
-    ("live_dashes", "line/separator-line.svg", "Тире при наборе: дефис между пробелами становится —"),
+    ("live_dashes", "line/separator-line.svg", "Тире при наборе: дефис между пробелами становится –"),
     ("auto_comma_space", "line/space-line.svg", "Пробел после запятой ставится сам и не стирается"),
 )
 

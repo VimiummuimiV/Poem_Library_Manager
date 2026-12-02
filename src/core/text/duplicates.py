@@ -5,8 +5,9 @@ from difflib import SequenceMatcher
 from pathlib import Path
 
 MINIMUM_SIMILARITY = 0.85
-_PIECE_LENGTH = 7
-_MINIMUM_SHARED_PIECES = 0.4
+# short pieces and a low share: poems written in the other script share few long pieces, yet still are alike
+_PIECE_LENGTH = 4
+_MINIMUM_SHARED_PIECES = 0.3
 # a piece found in more poems than this says nothing about which of them are alike
 _COMMON_PIECE_LIMIT = 100
 

@@ -4,6 +4,7 @@ from pathlib import Path
 from PyQt6.QtCore import QThread, pyqtSignal
 
 from core.storage.batch_edit import create_backup_folder, edit_file
+from core.storage.docx_files import free_parsed_documents
 from core.text.rich_edit import EditFinder
 
 
@@ -38,4 +39,5 @@ class BatchWorker(QThread):
                     self.changed.append((path, new_path))
             except Exception as error:
                 self.errors.append(f"{path.name}: {error}")
+            free_parsed_documents(number)
             self.progress.emit(number)

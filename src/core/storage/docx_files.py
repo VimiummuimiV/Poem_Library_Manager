@@ -1,4 +1,5 @@
 """Reading and writing one poem as a DOCX file, keeping the text formatting."""
+import gc
 import os
 from pathlib import Path
 
@@ -16,6 +17,7 @@ from core.models import (
 _BLACK = "#000000"
 TITLE_STYLE = "Heading 1"
 _TITLE_FONT_SIZE = Pt(16)
+_COLLECT_EVERY = 10
 _STANZA_GAP = Pt(12)
 _ALIGNMENTS = {
     "left": WD_ALIGN_PARAGRAPH.LEFT,
@@ -23,6 +25,15 @@ _ALIGNMENTS = {
     "right": WD_ALIGN_PARAGRAPH.RIGHT,
     "justify": WD_ALIGN_PARAGRAPH.JUSTIFY,
 }
+
+
+def free_parsed_documents(count: int) -> None:
+    """Call after each file of a long run: every few files free the DOCX trees that wait in reference cycles.
+
+    Their memory is lxml's, which the garbage collector does not count, so alone it frees them too late.
+    """
+    if count % _COLLECT_EVERY == 0:
+        gc.collect()
 
 
 def _is_title(paragraph, paragraph_count: int) -> bool:

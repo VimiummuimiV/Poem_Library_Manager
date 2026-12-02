@@ -3,6 +3,7 @@ from pathlib import Path
 
 from PyQt6.QtCore import QThread, pyqtSignal
 
+from core.storage.docx_files import free_parsed_documents
 from core.storage.library_files import list_poems
 from core.storage.library_index import IndexEntry, find_duplicates, read_entry
 
@@ -26,5 +27,6 @@ class IndexWorker(QThread):
                 return
             if (entry := read_entry(path)) is not None:
                 entries[path] = entry
+            free_parsed_documents(index)
             self.progress.emit(index, len(files))
         self.index_ready.emit(entries, find_duplicates(entries))

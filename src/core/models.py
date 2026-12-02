@@ -4,7 +4,7 @@ from pathlib import Path
 
 from core.text.poem_text import is_generic_heading
 
-DEFAULT_FONT_FAMILY = "Times New Roman"
+DEFAULT_FONT_FAMILY = "Fira Sans"
 DEFAULT_FONT_SIZE = 13.0
 # the DOCX "category" property that marks a compiled collection
 COLLECTION_CATEGORY = "PoemLibraryCollection"
