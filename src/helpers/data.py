@@ -6,8 +6,13 @@ from pathlib import Path
 from PyQt6.QtCore import QStandardPaths
 
 _SOURCE_ROOT = Path(__file__).resolve().parents[1]
-_DATA_DIRECTORY_NAME = "PoemLibrary_Data"
-LEGACY_DATA_DIRECTORY = Path.home() / _DATA_DIRECTORY_NAME
+_DATA_DIRECTORY_NAME = "Poem_Library_Manager_Data"
+LEGACY_DATA_DIRECTORY = Path.home() / "PoemLibrary_Data"
+
+
+def get_app_dir() -> Path:
+    """Return the source folder of the application: the files an update replaces."""
+    return _SOURCE_ROOT
 
 
 def get_resource_dir(name: str) -> Path:

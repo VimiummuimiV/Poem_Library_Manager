@@ -1,11 +1,12 @@
 """Background change of many poem files."""
+from collections.abc import Callable
 from pathlib import Path
 
 from PyQt6.QtCore import QThread, pyqtSignal
 
+from core.models import PoemDocument
 from core.storage.batch_edit import create_backup_folder, edit_file
 from core.storage.docx_files import free_parsed_documents
-from core.text.rich_edit import EditFinder
 
 
 class BatchWorker(QThread):
@@ -13,10 +14,13 @@ class BatchWorker(QThread):
 
     progress = pyqtSignal(int)
 
-    def __init__(self, paths: list[Path], find_edits: EditFinder, rename: bool, root: Path):
+    def __init__(
+        self, paths: list[Path], change: Callable[[PoemDocument], PoemDocument], rename: Callable[[str], str] | None,
+        root: Path,
+    ):
         super().__init__()
         self._paths = paths
-        self._find_edits = find_edits
+        self._change = change
         self._rename = rename
         self._root = root
         self.changed: list[tuple[Path, Path]] = []
@@ -34,7 +38,7 @@ class BatchWorker(QThread):
             if self.isInterruptionRequested():
                 return
             try:
-                new_path = edit_file(path, self._find_edits, self._rename, self._root, self.backup_folder)
+                new_path = edit_file(path, self._change, self._rename, self._root, self.backup_folder)
                 if new_path is not None:
                     self.changed.append((path, new_path))
             except Exception as error:

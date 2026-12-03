@@ -3,7 +3,7 @@ from pathlib import Path
 
 from PyQt6.QtCore import Qt, QUrl, pyqtSignal
 from PyQt6.QtGui import QDesktopServices
-from PyQt6.QtWidgets import QCheckBox, QHBoxLayout, QListWidget, QPushButton, QSplitter, QVBoxLayout, QWidget
+from PyQt6.QtWidgets import QCheckBox, QHBoxLayout, QListWidget, QSplitter, QVBoxLayout, QWidget
 
 from components.elided_label import ElidedLabel
 from components.auto_repeat import repeat_while_held
@@ -38,10 +38,9 @@ class CollectionView(QWidget):
         next_button = IconButton("line/arrow-down-s-line.svg", "Следующий стих (Page Down)")
         self._titles_box = QCheckBox("Названия")
         self._titles_box.setChecked(ui_state.get("collection_titles", True))
-        self._source_button = QPushButton("Править этот стих")
-        self._edit_button = QPushButton("Изменить состав…")
-        self._rebuild_button = QPushButton("Пересобрать")
-        self._rebuild_button.setToolTip("Собрать заново из тех же файлов, с их нынешним текстом")
+        self._source_button = IconButton("line/file-edit-line.svg", "Править этот стих в редакторе")
+        self._edit_button = IconButton("line/file-list-3-line.svg", "Изменить состав сборника…")
+        self._rebuild_button = IconButton("line/refresh-line.svg", "Пересобрать из тех же файлов, с их нынешним текстом")
         word_button = IconButton("line/external-link-line.svg", "Открыть файл в Word")
         close_button = IconButton("line/close-line.svg", "Вернуться к редактору")
         self._list = QListWidget()

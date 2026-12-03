@@ -1,10 +1,12 @@
 """The poem editor: toolbars, the open sheet and, beside it, the duplicates being compared."""
+from functools import partial
 from pathlib import Path
 
 from PyQt6.QtCore import Qt, pyqtSignal
 from PyQt6.QtGui import QKeySequence, QShortcut
-from PyQt6.QtWidgets import QFileDialog, QHBoxLayout, QSplitter, QToolButton, QVBoxLayout, QWidget
+from PyQt6.QtWidgets import QFileDialog, QHBoxLayout, QSplitter, QVBoxLayout, QWidget
 
+from components.badge_button import BadgeButton
 from components.icon_button import IconButton
 from components.zoom_shortcuts import add_zoom_shortcuts
 from core.storage.collection_files import is_collection
@@ -17,6 +19,7 @@ from ui.library.find_bar import FindBar
 from ui.library.format_bar import FormatBar
 from ui.library.poem_sheet import PoemSheet
 from ui.library.sheet_area import SheetArea
+from ui.library.spelling_panel import SpellingPanel
 
 _SHEET_MINIMUM_HEIGHT = 1123
 _OPEN_FILTER = "Стихи (*.docx *.txt);;Word (*.docx);;Текст (*.txt)"
@@ -32,6 +35,7 @@ class PoemEditor(QWidget):
     compare_requested = pyqtSignal()
     collection_requested = pyqtSignal(object)
     status_message = pyqtSignal(str)
+    errors_changed = pyqtSignal(object, int)
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -47,9 +51,9 @@ class PoemEditor(QWidget):
         self._sync_button = IconButton("line/link-m-line.svg", "", checkable=True)
         self._autosave_button = IconButton("line/timer-line.svg", "", checkable=True)
         self._paper_button = IconButton("line/contrast-2-line.svg", "Тёмный лист (в тёмной теме)", checkable=True)
-        self._copies_button = QToolButton()
-        self._copies_button.setObjectName("duplicateBadge")
-        self._copies_button.hide()
+        self._copies_button = BadgeButton(
+            "line/file-copy-line.svg", "Дубликатов: {count}. Сравнить", "duplicateBadge", "duplicate"
+        )
         self.format_bar = FormatBar(self.refresh_spelling)
         self.find_bar = FindBar(self.active_sheet)
         self.area = SheetArea("editor_zoom")
@@ -57,6 +61,7 @@ class PoemEditor(QWidget):
         self.splitter = QSplitter(Qt.Orientation.Horizontal)
         self.splitter.addWidget(self.area)
         self.splitter.addWidget(self.compare)
+        self.spelling = SpellingPanel()
 
         file_layout = QHBoxLayout()
         for button in (open_button, self._save_button, self._save_as_button, find_button,
@@ -68,7 +73,10 @@ class PoemEditor(QWidget):
         main_layout.addLayout(file_layout)
         main_layout.addWidget(self.format_bar)
         main_layout.addWidget(self.find_bar)
-        main_layout.addWidget(self.splitter, 1)
+        desk_layout = QHBoxLayout()
+        desk_layout.addWidget(self.splitter, 1)
+        desk_layout.addWidget(self.spelling)
+        main_layout.addLayout(desk_layout, 1)
 
         self._connect_sheet(self.sheet)
         self.area.add_sheet(self.sheet)
@@ -88,12 +96,17 @@ class PoemEditor(QWidget):
         self._copies_button.clicked.connect(self.compare_requested)
         self.find_bar.reveal_requested.connect(self._reveal)
         self.compare.close_requested.connect(self.close_compare)
+        self.compare.spelling_requested.connect(self.open_spelling)
+        self.area.error_badge.clicked.connect(lambda: self.open_spelling(self.sheet))
+        self.spelling.reveal_requested.connect(self._reveal)
+        self.spelling.dictionary_changed.connect(self.refresh_spelling)
         self._paper_button.toggled.connect(self._on_paper_toggled)
         theme_manager.theme_changed.connect(self._update_paper_button)
         add_zoom_shortcuts(self, self._step_zoom, self._reset_zoom)
         QShortcut(QKeySequence.StandardKey.Save, self, self._save_active)
         QShortcut(QKeySequence.StandardKey.Open, self, self._choose_file)
         QShortcut(QKeySequence("Ctrl+H"), self, self._open_find)
+        QShortcut(QKeySequence(Qt.Key.Key_F7), self, self.open_spelling)
         QShortcut(QKeySequence(Qt.Key.Key_Escape), self, self._escape)
 
     @property
@@ -168,6 +181,12 @@ class PoemEditor(QWidget):
         for sheet in self.sheets():
             sheet.relocate(old, new)
 
+    def show_title(self, path: Path, title: str) -> None:
+        """Show the new title of an open file whose name changed."""
+        for sheet in self.sheets():
+            if sheet.path == path:
+                sheet.show_new_title(title)
+
     def close_path(self, path: Path) -> None:
         """Close the sheets of a deleted file or folder."""
         self._activate(self.sheet)
@@ -180,8 +199,11 @@ class PoemEditor(QWidget):
 
     def set_copy_count(self, count: int) -> None:
         """Show how many duplicates the left poem has."""
-        self._copies_button.setVisible(bool(count))
-        self._copies_button.setText(f"Дубликаты: {count}  ▸ сравнить")
+        self._copies_button.set_count(count)
+
+    def open_spelling(self, sheet: PoemSheet | None = None) -> None:
+        """Go through the misspelled words of a sheet (the active one by default)."""
+        self.spelling.start(sheet or self._active)
 
     def go_to_line(self, number: int) -> None:
         """Select a line of the left poem (0 is the title)."""
@@ -195,6 +217,7 @@ class PoemEditor(QWidget):
         """Underline again, after the dictionary loaded or the check was switched."""
         for sheet in self.sheets():
             sheet.body_edit.highlighter.rehighlight()
+            sheet.refresh_errors()
 
     def _zoomed_area(self) -> SheetArea:
         """The desk the zoom keys act on: under the mouse, else the one with the active sheet."""
@@ -225,9 +248,18 @@ class PoemEditor(QWidget):
         sheet.renamed.connect(self.renamed)
         sheet.status_message.connect(self.status_message)
         sheet.focused.connect(self._activate)
+        sheet.errors_changed.connect(partial(self._on_errors, sheet))
         sheet.state_changed.connect(self._show_state)
         if spell_checker.is_ready:
             sheet.body_edit.highlighter.rehighlight()
+
+    def _on_errors(self, sheet: PoemSheet, count: int) -> None:
+        sheet.header.error_badge.set_count(count)
+        if sheet is self.sheet:
+            self.area.error_badge.set_count(count)
+            self.errors_changed.emit(sheet.path, count)
+        if self.spelling.isVisible():
+            self.spelling.refresh()
 
     def _activate(self, sheet: PoemSheet) -> None:
         if sheet is not self._active:
@@ -278,7 +310,9 @@ class PoemEditor(QWidget):
         self.find_bar.open_bar(self._active.selected_text())
 
     def _escape(self) -> None:
-        if self.find_bar.isVisible():
+        if self.spelling.isVisible():
+            self.spelling.close_panel()
+        elif self.find_bar.isVisible():
             self.find_bar.hide()
         else:
             self.close_compare()

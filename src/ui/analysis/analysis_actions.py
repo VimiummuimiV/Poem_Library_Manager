@@ -39,7 +39,7 @@ class AnalysisActionsMixin:
 
     def backup_library(self) -> None:
         """Save every found poem and its copies to a SQLite file."""
-        suggested = Path(self._start_dir()) / f"PoemLibrary_Backup_{datetime.now():%Y%m%d_%H%M%S}.sqlite3"
+        suggested = Path(self._start_dir()) / f"Poem_Library_Manager_Backup_{datetime.now():%Y%m%d_%H%M%S}.sqlite3"
         filename, _ = QFileDialog.getSaveFileName(self, "Сохранить резервную копию", str(suggested), _SQLITE_FILTER)
         if not filename:
             return

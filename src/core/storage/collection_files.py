@@ -11,7 +11,9 @@ from core.models import COLLECTION_CATEGORY, DEFAULT_FONT_FAMILY, DEFAULT_FONT_S
 from core.storage.docx_files import TITLE_STYLE, base_font, body_lines, new_document, save_document, write_body
 from core.storage.numbering import split_number
 from core.storage.poem_files import POEM_SUFFIX, read_poem
+from core.text.batch_plan import SCRIPT_FINDERS
 from core.text.poem_text import display_title
+from core.text.rich_edit import apply_to_poem, apply_to_text
 
 COLLECTIONS_FOLDER = "Сборники"
 COLLECTION_PREFIX = "Сборник"
@@ -27,6 +29,7 @@ class CollectionOptions:
     titles: bool = True
     contents: bool = True
     page_breaks: bool = True
+    script: str = ""  # "Latin" or "Cyrillic" writes every poem in it; empty keeps the script of each
 
 
 def is_collection(path: Path) -> bool:
@@ -49,8 +52,9 @@ def free_collection_path(folder: Path, name: str) -> Path:
     return path
 
 
-def _heading_text(poem: PoemDocument, path: Path) -> str:
-    return poem.title.strip() or display_title("", poem.body) or split_number(path.stem)[1]
+def _heading_text(poem: PoemDocument, path: Path, script: str = "") -> str:
+    text = poem.title.strip() or display_title("", poem.body) or split_number(path.stem)[1]
+    return apply_to_text(text, SCRIPT_FINDERS[script]) if script and not poem.title.strip() else text
 
 
 def _in_own_font(poem: PoemDocument) -> list[Line]:
@@ -71,6 +75,8 @@ def _in_own_font(poem: PoemDocument) -> list[Line]:
 def write_collection(path: Path, name: str, sources: list[Path], options: CollectionOptions) -> None:
     """Compile the poems, in the given order, into the collection file."""
     poems = [(source, read_poem(source)) for source in sources]
+    if options.script:
+        poems = [(source, apply_to_poem(poem, SCRIPT_FINDERS[options.script])) for source, poem in poems]
     document = new_document(DEFAULT_FONT_FAMILY, DEFAULT_FONT_SIZE)
     document.core_properties.category = COLLECTION_CATEGORY
     document.core_properties.title = name
@@ -78,12 +84,12 @@ def write_collection(path: Path, name: str, sources: list[Path], options: Collec
     if options.contents:
         document.add_paragraph().add_run(_CONTENTS_HEADING).bold = True
         for number, (source, poem) in enumerate(poems, 1):
-            entry = document.add_paragraph(f"{number}. {_heading_text(poem, source)}")
+            entry = document.add_paragraph(f"{number}. {_heading_text(poem, source, options.script)}")
             entry.paragraph_format.space_after = Pt(0)
     for number, (source, poem) in enumerate(poems):
         heading = document.add_paragraph(style=TITLE_STYLE)
         # a hidden heading still tells the poems apart
-        heading.add_run(_heading_text(poem, source)).font.hidden = not options.titles or None
+        heading.add_run(_heading_text(poem, source, options.script)).font.hidden = not options.titles or None
         starts_page = options.page_breaks and (number > 0 or options.contents)
         heading.paragraph_format.page_break_before = starts_page or None
         write_body(document, _in_own_font(poem))

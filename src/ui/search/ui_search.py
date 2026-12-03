@@ -122,6 +122,13 @@ class SearchPanel(QFrame):
         self._input.selectAll()
         self._run_search()
 
+    def toggle_panel(self, prefill: str = "") -> None:
+        """Hide the panel when it is shown, show it otherwise."""
+        if self.isVisible():
+            self.hide()
+        else:
+            self.open_panel(prefill)
+
     def reposition(self) -> None:
         """Center the panel at the top of its parent."""
         parent = self.parentWidget()

@@ -1,8 +1,12 @@
 """The order of the poems in a folder, kept as a number in front of the file name: "3. Title"."""
 import re
+from dataclasses import replace
 from pathlib import Path
 
+from core.models import PoemDocument
 from core.storage.library_files import is_poem_file
+from core.storage.poem_files import read_poem, write_poem
+from core.text.poem_text import file_stem
 from helpers.files import natural_key, unique_path
 
 _NUMBERED = re.compile(r"^(\d{1,4})[.)]\s*(.*)$")
@@ -22,6 +26,23 @@ def split_number(stem: str) -> tuple[int | None, str]:
 def numbered_stem(number: int | None, name: str) -> str:
     """Return the file name with the number in front, without one for None."""
     return name if number is None else f"{number}. {name}"
+
+
+def title_for_name(title: str, stem: str) -> str:
+    """Return the title that goes with a file name: the name, with a number only where the title had one."""
+    number, name = split_number(stem)
+    return name if split_number(title)[0] is None else numbered_stem(number, name)
+
+
+def retitle_to_name(path: Path) -> PoemDocument | None:
+    """Give the poem the title of its file name; returns the poem, None when its title already fits."""
+    poem = read_poem(path)
+    title = title_for_name(poem.title, path.stem)
+    if title == poem.title or file_stem(poem.title, poem.body) == path.stem:
+        return None
+    poem = replace(poem, title=title)
+    write_poem(path, poem)
+    return poem
 
 
 def ordered_poems(folder: Path) -> list[Path]:

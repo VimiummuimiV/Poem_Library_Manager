@@ -1,10 +1,12 @@
-"""Punctuation fixes: the space after a comma, together with the dash rules."""
+"""Punctuation fixes: the dash rules, the space after a comma and the ellipsis character."""
 import re
 
 from core.text.dashes import dash_edits
-from core.text.rich_edit import Edit
+from core.text.rich_edit import Edit, EditFinder
 
 _COMMA_BEFORE_LETTER = re.compile(r",(?=[^\W\d_])")
+_THREE_DOTS = re.compile(r"\.{3,}")
+ELLIPSIS = "…"
 
 
 def comma_edits(text: str) -> list[Edit]:
@@ -12,11 +14,25 @@ def comma_edits(text: str) -> list[Edit]:
     return [(match.start(), match.end(), ", ") for match in _COMMA_BEFORE_LETTER.finditer(text)]
 
 
-def punctuation_edits(text: str) -> list[Edit]:
-    """The dash fixes and the missing spaces after commas."""
-    edits = dash_edits(text)
-    edits.extend(
-        (start, end, replacement) for start, end, replacement in comma_edits(text)
-        if not any(start < other_end and other_start < end for other_start, other_end, _ in edits)
-    )
-    return sorted(edits)
+def ellipsis_edits(text: str) -> list[Edit]:
+    """Edits that turn three or more dots into the ellipsis character."""
+    return [(match.start(), match.end(), ELLIPSIS) for match in _THREE_DOTS.finditer(text)]
+
+
+def punctuation_finder(dashes: bool = True, commas: bool = True, ellipsis: bool = True) -> EditFinder:
+    """Return a finder of the chosen fixes; an earlier fix wins where two of them touch the same text."""
+    steps = [step for step, wanted in ((dash_edits, dashes), (comma_edits, commas), (ellipsis_edits, ellipsis)) if wanted]
+
+    def find_edits(text: str) -> list[Edit]:
+        edits: list[Edit] = []
+        for step in steps:
+            edits.extend(
+                edit for edit in step(text)
+                if not any(edit[0] < other_end and other_start < edit[1] for other_start, other_end, _ in edits)
+            )
+        return sorted(edits)
+
+    return find_edits
+
+
+punctuation_edits = punctuation_finder()

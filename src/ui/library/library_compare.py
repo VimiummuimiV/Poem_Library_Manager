@@ -37,9 +37,12 @@ class LibraryCompareMixin:
         def choose(shown: list[Path]) -> list[Path]:
             if kind == "primary":
                 return shown[:1]
+            # a file that only contains the left poem, or is inside it, has other text: never deleted in bulk
+            parts = {path for path, match in self.index.matches(shown[0]).items() if match.relation}
+            whole = [path for path in shown if path not in parts]
             if kind == "copies":
-                return shown[1:]
-            return [path for path in shown if self.index.language_of(path) == kind]
+                return whole[1:]
+            return [path for path in whole if self.index.language_of(path) == kind]
 
         self._delete_compared("Удалить дубликаты", choose)
 

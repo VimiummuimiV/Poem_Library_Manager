@@ -2,7 +2,7 @@
 from pathlib import Path
 
 from PyQt6.QtWidgets import (
-    QCheckBox, QDialog, QDialogButtonBox, QFileDialog, QHBoxLayout, QLabel, QLineEdit, QPushButton, QVBoxLayout,
+    QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFileDialog, QHBoxLayout, QLabel, QLineEdit, QPushButton, QVBoxLayout,
 )
 
 from components.elided_label import ElidedLabel
@@ -11,6 +11,7 @@ from core.storage.collection_files import CollectionOptions, free_collection_pat
 from helpers.files import safe_filename
 from ui.dialogs.poem_order_list import PoemOrderList
 
+_SCRIPTS = (("", "Письмо: как в стихах"), ("Latin", "Всё в латиницу"), ("Cyrillic", "Всё в кириллицу"))
 _SIZE = (680, 640)
 
 
@@ -39,6 +40,10 @@ class CollectionDialog(QDialog):
         self._titles_box.setChecked(options.titles)
         self._contents_box.setChecked(options.contents)
         self._breaks_box.setChecked(options.page_breaks)
+        self._script_box = QComboBox()
+        for key, label in _SCRIPTS:
+            self._script_box.addItem(label, key)
+        self._script_box.setCurrentIndex(self._script_box.findData(options.script))
         folder_button = IconButton("line/folder-open-line.svg", "Другая папка для сборника")
         folder_button.setEnabled(existing is None)
         self._path_label = ElidedLabel()
@@ -59,6 +64,7 @@ class CollectionDialog(QDialog):
         main_layout.addWidget(self._count_label)
         for box in (self._titles_box, self._contents_box, self._breaks_box):
             main_layout.addWidget(box)
+        main_layout.addWidget(self._script_box)
         main_layout.addLayout(folder_layout)
         main_layout.addWidget(buttons)
 
@@ -88,7 +94,8 @@ class CollectionDialog(QDialog):
     def options(self) -> CollectionOptions:
         """The chosen look."""
         return CollectionOptions(
-            self._titles_box.isChecked(), self._contents_box.isChecked(), self._breaks_box.isChecked()
+            self._titles_box.isChecked(), self._contents_box.isChecked(), self._breaks_box.isChecked(),
+            self._script_box.currentData(),
         )
 
     def _add_files(self) -> None:

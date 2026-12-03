@@ -4,14 +4,17 @@ from functools import partial
 from pathlib import Path
 
 from PyQt6.QtCore import pyqtSignal
-from PyQt6.QtWidgets import QHBoxLayout, QLabel, QMenu, QPushButton, QVBoxLayout, QWidget
+from PyQt6.QtWidgets import QHBoxLayout, QLabel, QMenu, QToolButton, QVBoxLayout, QWidget
 
 from components.icon_button import IconButton
+from core.text.duplicates import CONTAINS, INSIDE, Match
+from helpers.files import show_in_file_manager
 from ui.library.poem_sheet import PoemSheet
 from ui.library.sheet_area import SheetArea
 
 _SHEET_MINIMUM_HEIGHT = 420
 _SCRIPT_NAMES = {"Latin": "Латиница", "Cyrillic": "Кириллица"}
+_RELATION_TEXTS = {CONTAINS: "содержит левый стих", INSIDE: "входит в левый файл"}
 _BULK_ACTIONS = (
     ("primary", "Только левый файл"),
     ("copies", "Все копии справа (оставить левый)"),
@@ -28,13 +31,13 @@ class ComparePanel(QWidget):
     delete_requested = pyqtSignal(object)
     bulk_delete_requested = pyqtSignal(str)
     promote_requested = pyqtSignal(object)
+    spelling_requested = pyqtSignal(object)
 
     def __init__(self, add_sheet, parent=None):
         super().__init__(parent)
         self._connect_sheet = add_sheet
         self._count_label = QLabel()
-        bulk_button = QPushButton("Удалить копии")
-        bulk_button.setToolTip("Удалить в корзину сразу несколько; хотя бы одна копия всегда остаётся")
+        bulk_button = IconButton("line/delete-bin-line.svg", "Удалить копии в корзину сразу несколько; хотя бы одна всегда остаётся")
         bulk_menu = QMenu(bulk_button)
         for kind, label in _BULK_ACTIONS:
             if kind is None:
@@ -42,6 +45,7 @@ class ComparePanel(QWidget):
             else:
                 bulk_menu.addAction(label, partial(self.bulk_delete_requested.emit, kind))
         bulk_button.setMenu(bulk_menu)
+        bulk_button.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
         close_button = IconButton("line/close-line.svg", "Закрыть сравнение (Esc)")
         self.area = SheetArea("compare_zoom")
 
@@ -69,14 +73,16 @@ class ComparePanel(QWidget):
             sheet.root = root
             if not sheet.load(path):
                 continue
-            promote_button = QPushButton("Показать слева")
-            promote_button.setObjectName("ghostButton")
+            promote_button = IconButton("line/arrow-left-line.svg", "Показать слева: поменять местами с левым файлом")
+            folder_button = IconButton("line/folder-open-line.svg", "Показать в папке")
             delete_button = IconButton(
                 "line/delete-bin-line.svg", "Удалить этот дубликат в корзину", object_name="dangerButton"
             )
             promote_button.clicked.connect(partial(self._request, self.promote_requested, sheet))
+            folder_button.clicked.connect(partial(self._show_in_folder, sheet))
+            sheet.header.error_badge.clicked.connect(partial(self._request, self.spelling_requested, sheet))
             delete_button.clicked.connect(partial(self._request, self.delete_requested, sheet))
-            sheet.header.add_actions(promote_button, delete_button)
+            sheet.header.add_actions(promote_button, folder_button, delete_button)
             sheet.header.show()
             self._connect_sheet(sheet)
             self.area.add_sheet(sheet)
@@ -91,19 +97,20 @@ class ComparePanel(QWidget):
                 self.area.remove_sheet(sheet)
         self._update_count()
 
-    def describe(self, matches: dict[Path, float], language_of: Callable[[Path], str]) -> None:
+    def describe(self, matches: dict[Path, Match], language_of: Callable[[Path], str]) -> None:
         """Say on every sheet its file, script and how alike it is to the left poem."""
         for sheet in self.area.sheets:
-            similarity = matches.get(sheet.path, 0.0)
-            if similarity == 1.0:
-                match_text = "совпадает"
-            elif similarity:
-                match_text = f"похоже на {min(99, int(similarity * 100))}%"
-            else:
+            match = matches.get(sheet.path)
+            if match is None:
                 match_text = "уже отличается"
-            sheet.header.describe(
-                sheet.path, _SCRIPT_NAMES.get(language_of(sheet.path), ""), match_text, similarity == 1.0
-            )
+            elif match.relation:
+                match_text = _RELATION_TEXTS[match.relation]
+            elif match.similarity == 1.0:
+                match_text = "совпадает"
+            else:
+                match_text = f"похоже на {min(99, int(match.similarity * 100))}%"
+            is_exact = match is not None and not match.relation and match.similarity == 1.0
+            sheet.header.describe(sheet.path, _SCRIPT_NAMES.get(language_of(sheet.path), ""), match_text, is_exact)
 
     def clear(self) -> None:
         """Remove every sheet."""
@@ -112,6 +119,9 @@ class ComparePanel(QWidget):
 
     def _request(self, signal, sheet: PoemSheet) -> None:
         signal.emit(sheet.path)
+
+    def _show_in_folder(self, sheet: PoemSheet) -> None:
+        show_in_file_manager(sheet.path.parent)
 
     def _update_count(self) -> None:
         self._count_label.setText(f"Дубликаты: {len(self.area.sheets)}")

@@ -45,6 +45,7 @@ class LibraryModel(QStandardItemModel):
         self.root = Path()
         self.open_path: Path | None = None
         self._copies: dict[Path, list[Path]] = {}
+        self._errors: dict[Path, int] = {}
         theme_manager.theme_changed.connect(self._reset_icons)
 
     def set_root(self, root: Path) -> None:
@@ -94,6 +95,15 @@ class LibraryModel(QStandardItemModel):
     def copies_of(self, path: Path) -> list[Path]:
         """Return the other files with the same poem."""
         return self._copies.get(path, [])
+
+    def set_errors(self, path: Path | None, count: int) -> None:
+        """Remember how many misspelled words the open file has (only the open file is checked)."""
+        self._errors = {path: count} if path is not None and count else {}
+        self.layoutChanged.emit()
+
+    def errors_of(self, path: Path) -> int:
+        """Return the number of misspelled words of the open file, 0 for any other."""
+        return self._errors.get(path, 0)
 
     def set_open_path(self, path: Path | None) -> None:
         """Mark the file shown in the editor."""

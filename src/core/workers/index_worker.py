@@ -1,18 +1,18 @@
-"""Background build of the library similarity index."""
+"""Background build of the library index."""
 from pathlib import Path
 
 from PyQt6.QtCore import QThread, pyqtSignal
 
 from core.storage.docx_files import free_parsed_documents
 from core.storage.library_files import list_poems
-from core.storage.library_index import IndexEntry, find_duplicates, read_entry
+from core.storage.library_index import IndexEntry, read_entry
 
 
 class IndexWorker(QThread):
-    """Reads every poem file of the library and emits the index entries and their comparison."""
+    """Reads every poem file of the library and emits the index entries."""
 
     progress = pyqtSignal(int, int)
-    index_ready = pyqtSignal(object, object)
+    index_ready = pyqtSignal(object)
 
     def __init__(self, root: Path):
         super().__init__()
@@ -29,4 +29,4 @@ class IndexWorker(QThread):
                 entries[path] = entry
             free_parsed_documents(index)
             self.progress.emit(index, len(files))
-        self.index_ready.emit(entries, find_duplicates(entries))
+        self.index_ready.emit(entries)

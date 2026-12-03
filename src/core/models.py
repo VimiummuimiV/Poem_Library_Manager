@@ -64,6 +64,7 @@ class PoemDocument:
     lines: list[Line] = field(default_factory=list)
     font_family: str = DEFAULT_FONT_FAMILY
     font_size: float = DEFAULT_FONT_SIZE
+    title_font_family: str = DEFAULT_FONT_FAMILY
     has_unsupported_content: bool = False
     encoding: str = "utf-8"
     newline: str = "\n"

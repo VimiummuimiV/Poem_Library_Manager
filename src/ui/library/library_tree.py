@@ -2,8 +2,7 @@
 from functools import partial
 from pathlib import Path
 
-from PyQt6.QtCore import QItemSelection, QItemSelectionModel, Qt, QUrl, pyqtSignal
-from PyQt6.QtGui import QDesktopServices
+from PyQt6.QtCore import QItemSelection, QItemSelectionModel, Qt, pyqtSignal
 from PyQt6.QtWidgets import QAbstractItemView, QApplication, QInputDialog, QMenu, QMessageBox, QTreeView
 
 from components.auto_scroll import AutoScroller
@@ -12,15 +11,20 @@ from core.storage.numbering import (
     next_number, numbered_stem, split_number, stem_keeping_number, taken_numbers,
 )
 from core.storage.poem_files import POEM_SUFFIX
-from helpers.files import move_to_trash
+from core.text.rich_edit import apply_to_text
+from core.text.spelling import restore_edits
+from helpers.files import move_to_trash, show_in_file_manager
 from ui.library.library_delegate import LibraryDelegate
 from ui.library.library_model import LibraryModel
 
 _ROOT_FOLDER_LABEL = "(корневая папка)"
 _BATCH_ACTIONS = (
-    ("latin", "Транслитерировать в латиницу"),
-    ("cyrillic", "Транслитерировать в кириллицу"),
-    ("punctuation", "Исправить тире/дефисы и запятые"),
+    ("latin", "В латиницу…"),
+    ("cyrillic", "В кириллицу…"),
+    ("letters", "Румынские буквы ș ț ă â î…"),
+    ("punctuation", "Тире, запятые и многоточие…"),
+    ("font", "Шрифт…"),
+    ("custom", "Всё сразу…"),
 )
 
 
@@ -29,6 +33,7 @@ class LibraryTree(QTreeView):
 
     file_selected = pyqtSignal(object)
     entry_moved = pyqtSignal(object, object)
+    spelling_requested = pyqtSignal()
     entry_deleted = pyqtSignal(object)
     compare_requested = pyqtSignal(object)
     batch_requested = pyqtSignal(object, str)
@@ -150,6 +155,13 @@ class LibraryTree(QTreeView):
                 and self._delegate.badge_rect(self.visualRect(index)).contains(position)):
             self.compare_requested.emit(self.library.path_of(index))
             return
+        if (event.button() == Qt.MouseButton.LeftButton and index.isValid()
+                and self.library.errors_of(self.library.path_of(index))
+                and self._delegate.error_badge_rect(
+                    self.visualRect(index), bool(self.library.copies_of(self.library.path_of(index)))
+                ).contains(position)):
+            self.spelling_requested.emit()
+            return
         self._user_navigation = True
         super().mousePressEvent(event)
         self._user_navigation = False
@@ -220,6 +232,7 @@ class LibraryTree(QTreeView):
     def _rename(self, path: Path, name: str) -> None:
         if path.is_file() and name.lower().endswith(POEM_SUFFIX):
             name = name[: -len(POEM_SUFFIX)]
+        name = apply_to_text(name, restore_edits)  # a Latin name typed without ș ț ă â î gets them
         taken_number = None
         exchanges = False
         number = split_number(name)[0]
@@ -291,12 +304,13 @@ class LibraryTree(QTreeView):
                 menu.addAction("Сбросить нумерацию", partial(self.number_requested.emit, path, "reset"))
             menu.addAction("Собрать сборник…", partial(self.collection_requested.emit, paths))
             menu.addSeparator()
+            batch_menu = menu.addMenu("Пакетная обработка")
             for kind, label in _BATCH_ACTIONS:
-                menu.addAction(label, partial(self.batch_requested.emit, paths, kind))
+                batch_menu.addAction(label, partial(self.batch_requested.emit, paths, kind))
             menu.addSeparator()
             menu.addAction("Переименовать (F2)", partial(self.edit, index))
             menu.addAction("Переместить в…", self.move_selected)
-            menu.addAction("Показать в папке", partial(self._show_in_file_manager, path.parent))
+            menu.addAction("Показать в папке", partial(show_in_file_manager, path.parent))
             menu.addSeparator()
             menu.addAction("Удалить", self.delete_selected)
         menu.exec(self.viewport().mapToGlobal(position))
@@ -318,6 +332,3 @@ class LibraryTree(QTreeView):
         number_menu.addAction(
             "Сбросить нумерацию всей папки", partial(self.number_requested.emit, path.parent, "reset")
         )
-
-    def _show_in_file_manager(self, folder: Path) -> None:
-        QDesktopServices.openUrl(QUrl.fromLocalFile(str(folder)))

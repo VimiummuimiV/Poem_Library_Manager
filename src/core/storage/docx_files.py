@@ -18,6 +18,7 @@ _BLACK = "#000000"
 TITLE_STYLE = "Heading 1"
 _TITLE_FONT_SIZE = Pt(16)
 _COLLECT_EVERY = 10
+_THEME_FONT_ATTRIBUTES = ("asciiTheme", "hAnsiTheme", "eastAsiaTheme", "cstheme")
 _STANZA_GAP = Pt(12)
 _ALIGNMENTS = {
     "left": WD_ALIGN_PARAGRAPH.LEFT,
@@ -93,6 +94,14 @@ def _strip_end(runs: list[Run]) -> tuple[Run, ...]:
     return tuple(runs)
 
 
+def _name_style_font(style, family: str) -> None:
+    """Name the font of a style; the theme font of a heading style would win over the name in Word."""
+    style.font.name = family
+    fonts = style.element.rPr.rFonts
+    for attribute in _THEME_FONT_ATTRIBUTES:
+        fonts.attrib.pop(qn(f"w:{attribute}"), None)
+
+
 def base_font(document) -> tuple[str, float]:
     """Return the default font family and size of a document."""
     normal = document.styles["Normal"].font
@@ -129,12 +138,13 @@ def read_docx(path: Path) -> PoemDocument:
     document = Document(str(path))
     font_family, font_size = base_font(document)
     paragraphs = document.paragraphs
+    title_font_family = document.styles[TITLE_STYLE].font.name or font_family
     title = ""
     if paragraphs and _is_title(paragraphs[0], len(paragraphs)):
         title = paragraphs[0].text.strip()
         paragraphs = paragraphs[1:]
     return PoemDocument(
-        title, body_lines(paragraphs, font_family, font_size), font_family, font_size,
+        title, body_lines(paragraphs, font_family, font_size), font_family, font_size, title_font_family,
         has_unsupported_content=bool(document.tables or document.inline_shapes),
         is_collection=document.core_properties.category == COLLECTION_CATEGORY,
     )
@@ -193,13 +203,13 @@ def write_body(document, lines: list[Line]) -> None:
         _write_paragraph(document, group).paragraph_format.space_after = _STANZA_GAP
 
 
-def new_document(font_family: str, font_size: float):
-    """Return an empty document with the base font and the look of poem titles."""
+def new_document(font_family: str, font_size: float, title_font_family: str | None = None):
+    """Return an empty document with the base font and the look of poem titles (bold, in the base font by default)."""
     document = Document()
-    document.styles["Normal"].font.name = font_family
+    _name_style_font(document.styles["Normal"], font_family)
     document.styles["Normal"].font.size = Pt(font_size)
+    _name_style_font(document.styles[TITLE_STYLE], title_font_family or font_family)
     title_font = document.styles[TITLE_STYLE].font
-    title_font.name = font_family
     title_font.size = _TITLE_FONT_SIZE
     title_font.color.rgb = RGBColor(0, 0, 0)
     return document
@@ -218,7 +228,7 @@ def save_document(document, path: Path) -> None:
 
 def write_docx(path: Path, poem: PoemDocument) -> None:
     """Write a poem to a DOCX file."""
-    document = new_document(poem.font_family, poem.font_size)
+    document = new_document(poem.font_family, poem.font_size, poem.title_font_family)
     if poem.title.strip():
         document.add_paragraph(poem.title.strip(), style=TITLE_STYLE)
     write_body(document, poem.lines)

@@ -7,6 +7,7 @@ from PyQt6.QtWidgets import (
 )
 
 from components.auto_repeat import repeat_while_held
+from components.badge_button import BadgeButton
 from components.auto_scroll import AutoScroller
 from components.icon_button import IconButton
 from core.state.ui_state import ui_state
@@ -19,6 +20,11 @@ _DEFAULT_ZOOM = 100
 _ZOOM_STEP = 10
 _SLIDER_WIDTH = 140
 _CURSOR_MARGIN = 40
+_PAN = "pan"
+_ZOOM = "zoom"
+_DRAG_MODIFIERS = Qt.KeyboardModifier.ShiftModifier | Qt.KeyboardModifier.ControlModifier
+_DRAG_CURSORS = {_PAN: Qt.CursorShape.ClosedHandCursor, _ZOOM: Qt.CursorShape.SizeVerCursor}
+_ZOOM_DRAG_DISTANCE = 24  # pixels of the drag for one zoom step
 
 
 def _between(value: float, first: float, second: float) -> float:
@@ -30,37 +36,50 @@ class _SheetView(QGraphicsView):
 
     def __init__(self, scene: QGraphicsScene):
         super().__init__(scene)
-        self._pan_position: QPoint | None = None
+        self._drag_mode = ""  # _PAN or _ZOOM while the middle button is held with a modifier key
+        self._drag_position = QPoint()
+        self._zoom_anchor = QPoint()
+        self._zoom_distance = 0
         self._auto_scroller = AutoScroller(self)
 
     def mousePressEvent(self, event):
-        """Shift + middle button grabs the desk anywhere, over a sheet too; the sheets never see it."""
-        grabbed = event.button() == Qt.MouseButton.MiddleButton and event.modifiers() & Qt.KeyboardModifier.ShiftModifier
-        if not grabbed:
+        """Shift + middle button drags the desk, Ctrl + middle button zooms; anywhere, over a sheet too."""
+        modifiers = event.modifiers()
+        if event.button() != Qt.MouseButton.MiddleButton or not modifiers & _DRAG_MODIFIERS:
             super().mousePressEvent(event)
             return
-        self._pan_position = event.position().toPoint()
-        self.viewport().setCursor(Qt.CursorShape.ClosedHandCursor)
+        self._drag_mode = _ZOOM if modifiers & Qt.KeyboardModifier.ControlModifier else _PAN
+        self._drag_position = self._zoom_anchor = event.position().toPoint()
+        self._zoom_distance = 0
+        self.viewport().setCursor(_DRAG_CURSORS[self._drag_mode])
         event.accept()
 
     def mouseMoveEvent(self, event):
-        """Drag the desk with the grabbed point."""
-        if self._pan_position is None:
+        """Move the desk with the pointer, or zoom by the distance it went up or down."""
+        if not self._drag_mode:
             super().mouseMoveEvent(event)
             return
         position = event.position().toPoint()
-        shift = position - self._pan_position
-        self._pan_position = position
-        self.horizontalScrollBar().setValue(self.horizontalScrollBar().value() - shift.x())
-        self.verticalScrollBar().setValue(self.verticalScrollBar().value() - shift.y())
+        shift = position - self._drag_position
+        self._drag_position = position
+        if self._drag_mode == _PAN:
+            self.horizontalScrollBar().setValue(self.horizontalScrollBar().value() - shift.x())
+            self.verticalScrollBar().setValue(self.verticalScrollBar().value() - shift.y())
+        else:
+            self._zoom_distance -= shift.y()
+            steps = int(self._zoom_distance / _ZOOM_DRAG_DISTANCE)
+            if steps:
+                self._zoom_distance -= steps * _ZOOM_DRAG_DISTANCE
+                for _ in range(abs(steps)):
+                    self.zoom_requested.emit(1 if steps > 0 else -1, self._zoom_anchor)
         event.accept()
 
     def mouseReleaseEvent(self, event):
         """Let the desk go."""
-        if self._pan_position is None or event.button() != Qt.MouseButton.MiddleButton:
+        if not self._drag_mode or event.button() != Qt.MouseButton.MiddleButton:
             super().mouseReleaseEvent(event)
             return
-        self._pan_position = None
+        self._drag_mode = ""
         self.viewport().unsetCursor()
         event.accept()
 
@@ -96,6 +115,7 @@ class SheetArea(QWidget):
         self.state_label = QLabel()
         self.state_label.setObjectName("mutedLabel")
         self.state_label.setWordWrap(True)
+        self.error_badge = BadgeButton("line/error-warning-line.svg", "Ошибок: {count}. Проверить орфографию (F7)", "errorBadge", "spelling_error")
         fit_button = IconButton("line/expand-width-line.svg", "Масштаб по ширине")
         smaller_button = IconButton("line/subtract-line.svg", "Уменьшить (Ctrl −, Ctrl + колесо)")
         larger_button = IconButton("line/add-line.svg", "Увеличить (Ctrl +, Ctrl + колесо)")
@@ -109,6 +129,7 @@ class SheetArea(QWidget):
 
         zoom_layout = QHBoxLayout()
         zoom_layout.addWidget(self.state_label, 1)
+        zoom_layout.addWidget(self.error_badge)
         for widget in (fit_button, smaller_button, self._slider, larger_button, self._percent_button):
             zoom_layout.addWidget(widget)
         main_layout = QVBoxLayout(self)

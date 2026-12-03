@@ -3,10 +3,16 @@ import re
 import unicodedata
 from pathlib import Path
 
-from PyQt6.QtCore import QFile
+from PyQt6.QtCore import QFile, QUrl
+from PyQt6.QtGui import QDesktopServices
 
 _FORBIDDEN_NAME_CHARACTERS = r'[<>:"/\\|?*\x00-\x1f]'
 _MAXIMUM_NAME_LENGTH = 100
+
+
+def show_in_file_manager(folder: Path) -> None:
+    """Open a folder in the system file manager."""
+    QDesktopServices.openUrl(QUrl.fromLocalFile(str(folder)))
 
 
 def safe_filename(text: str, fallback: str) -> str:

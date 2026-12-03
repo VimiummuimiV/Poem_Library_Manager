@@ -1,4 +1,4 @@
-"""Draws the marks of the library tree: the open file and the duplicate counter."""
+"""Draws the marks of the library tree: the open file, its misspelled words and the duplicate counter."""
 from PyQt6.QtCore import QRect, Qt
 from PyQt6.QtGui import QColor, QFont, QPainter
 from PyQt6.QtWidgets import QStyledItemDelegate, QStyleOptionViewItem
@@ -21,12 +21,19 @@ class LibraryDelegate(QStyledItemDelegate):
         """Return where the duplicate badge of a row is."""
         return QRect(row.right() - _BADGE_WIDTH - _BADGE_MARGIN, row.top() + 2, _BADGE_WIDTH, row.height() - 4)
 
+    def error_badge_rect(self, row: QRect, has_copies: bool) -> QRect:
+        """Return where the badge of the misspelled words of a row is: left of the duplicate badge."""
+        right = self.badge_rect(row).left() - _BADGE_MARGIN if has_copies else row.right() - _BADGE_MARGIN
+        return QRect(right - _BADGE_WIDTH, row.top() + 2, _BADGE_WIDTH, row.height() - 4)
+
     def initStyleOption(self, option, index):
         """Bold the open file and keep the name clear of the marks."""
         super().initStyleOption(option, index)
         model = index.model()
         path = model.path_of(index)
         reserved = _BADGE_WIDTH + 2 * _BADGE_MARGIN if model.copies_of(path) else 0
+        if model.errors_of(path):
+            reserved += _BADGE_WIDTH + _BADGE_MARGIN
         if path == model.open_path:
             reserved += _MARK_SPACE
             option.font.setWeight(QFont.Weight.Bold)
@@ -34,6 +41,15 @@ class LibraryDelegate(QStyledItemDelegate):
         if reserved:
             available = option.rect.width() - reserved - option.decorationSize.width() - 3 * _BADGE_MARGIN
             option.text = option.fontMetrics.elidedText(option.text, Qt.TextElideMode.ElideRight, max(available, 0))
+
+    def _draw_badge(self, painter: QPainter, badge: QRect, icon_name: str, color: str, count: int) -> None:
+        painter.setPen(QColor(color))
+        painter.setBrush(QColor(theme_manager.tokens["card_bg"]))
+        painter.drawRoundedRect(badge, _RADIUS, _RADIUS)
+        load_icon(icon_name, QColor(color)).paint(
+            painter, badge.left() + _BADGE_MARGIN, badge.center().y() - _ICON_SIZE // 2, _ICON_SIZE, _ICON_SIZE
+        )
+        painter.drawText(badge.adjusted(_ICON_SIZE, 0, 0, 0), Qt.AlignmentFlag.AlignCenter, str(count))
 
     def paint(self, painter, option, index):
         """Draw the tint under the row and the marks over it."""
@@ -52,14 +68,11 @@ class LibraryDelegate(QStyledItemDelegate):
         right = option.rect.right() - _BADGE_MARGIN
         if copies:
             badge = self.badge_rect(option.rect)
-            painter.setPen(QColor(tokens["duplicate"]))
-            painter.setBrush(QColor(tokens["card_bg"]))
-            painter.drawRoundedRect(badge, _RADIUS, _RADIUS)
-            icon_top = badge.center().y() - _ICON_SIZE // 2
-            load_icon("line/file-copy-line.svg", QColor(tokens["duplicate"])).paint(
-                painter, badge.left() + _BADGE_MARGIN, icon_top, _ICON_SIZE, _ICON_SIZE
-            )
-            painter.drawText(badge.adjusted(_ICON_SIZE, 0, 0, 0), Qt.AlignmentFlag.AlignCenter, str(len(copies)))
+            self._draw_badge(painter, badge, "line/file-copy-line.svg", tokens["duplicate"], len(copies))
+            right = badge.left() - _BADGE_MARGIN
+        if errors := model.errors_of(path):
+            badge = self.error_badge_rect(option.rect, bool(copies))
+            self._draw_badge(painter, badge, "line/error-warning-line.svg", tokens["spelling_error"], errors)
             right = badge.left() - _BADGE_MARGIN
         if is_open:
             painter.fillRect(option.rect.left(), option.rect.top(), _MARK_WIDTH, option.rect.height(), QColor(tokens["accent"]))

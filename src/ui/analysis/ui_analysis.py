@@ -31,7 +31,6 @@ class AnalysisPage(AnalysisActionsMixin, QWidget):
 
     status_message = pyqtSignal(str)
     export_finished = pyqtSignal(object, bool)
-    guide_requested = pyqtSignal()
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -51,7 +50,6 @@ class AnalysisPage(AnalysisActionsMixin, QWidget):
         self.save_button = IconButton("line/save-line.svg", "Сохранить выбранный стих как…")
         self.delete_button = IconButton("line/delete-bin-line.svg", "Удалить дубликат из файла")
         self.folder_button = IconButton("line/external-link-line.svg", "Открыть папку исходного файла")
-        info_button = IconButton("line/information-line.svg", "Справка по этому разделу (F1)")
         self.progress_bar = QProgressBar()
         self.progress_bar.setTextVisible(False)
         self.progress_bar.setFixedHeight(4)
@@ -72,7 +70,7 @@ class AnalysisPage(AnalysisActionsMixin, QWidget):
         header_layout = QHBoxLayout()
         header_layout.addWidget(self.open_button)
         header_layout.addWidget(self.path_label, 1)
-        for button in (self.scan_button, self.backup_button, self.restore_button, self.export_button, info_button):
+        for button in (self.scan_button, self.backup_button, self.restore_button, self.export_button):
             header_layout.addWidget(button)
         stats_layout = QHBoxLayout()
         for card in (self.found_card, self.unique_card, self.extra_card):
@@ -101,7 +99,6 @@ class AnalysisPage(AnalysisActionsMixin, QWidget):
         main_layout.addWidget(splitter, 1)
 
         self.open_button.clicked.connect(self.choose_root)
-        info_button.clicked.connect(self.guide_requested)
         self.scan_button.clicked.connect(self.start_scan)
         self.backup_button.clicked.connect(self.backup_library)
         self.restore_button.clicked.connect(self.restore_library)

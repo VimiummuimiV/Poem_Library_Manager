@@ -31,7 +31,7 @@ class ExportDialog(QDialog):
         }
         self._buttons = {
             "source": QRadioButton(f"Рядом с исходными файлами, в папке «{_SOURCE_FOLDER_NAME}»"),
-            "program": QRadioButton("В папке программы (Документы / PoemLibrary_Data / Exports)"),
+            "program": QRadioButton("В папке программы (Документы / Poem_Library_Manager_Data / exports)"),
             "custom": QRadioButton("В другой папке"),
         }
         group = QButtonGroup(self)

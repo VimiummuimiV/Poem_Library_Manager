@@ -163,7 +163,7 @@ class LibraryOrderMixin:
             self.reload()
             return
         selected = self.tree.selected_paths()
-        self.apply_moves(moves)
+        self.apply_renames(moves)
         renamed = dict(moves)
         if len(selected) == 1 and selected[0] in renamed:
             self.tree.select_path(renamed[selected[0]], silent=True)

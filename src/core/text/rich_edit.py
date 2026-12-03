@@ -32,6 +32,17 @@ def _apply_to_line(line: Line, find_edits: EditFinder) -> Line:
     return Line(tuple(runs), line.alignment)
 
 
+def with_fonts(poem: PoemDocument, title_family: str | None, body_family: str | None) -> PoemDocument:
+    """Return the poem in the new fonts (None keeps one); bold, italic, size and color stay as they are."""
+    if body_family is not None:
+        lines = [
+            replace(line, runs=tuple(replace(run, style=replace(run.style, family="")) for run in line.runs))
+            for line in poem.lines
+        ]
+        poem = replace(poem, font_family=body_family, lines=lines)
+    return poem if title_family is None else replace(poem, title_font_family=title_family)
+
+
 def apply_to_poem(poem: PoemDocument, find_edits: EditFinder) -> PoemDocument:
     """Return the poem with the edits applied to the title and every line."""
     return replace(

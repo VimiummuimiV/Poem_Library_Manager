@@ -7,5 +7,8 @@
   "autocorrect": true,
   "live_dashes": true,
   "auto_comma_space": true,
-  "dark_paper": true
+  "dark_paper": true,
+  "auto_duplicates": true,
+  "update_auto_check": true,
+  "update_interval_days": 1
 }

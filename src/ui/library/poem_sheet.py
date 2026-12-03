@@ -4,16 +4,19 @@ import shutil
 from dataclasses import replace
 from datetime import datetime
 from pathlib import Path
+from typing import NamedTuple
 
-from PyQt6.QtCore import QTimer, pyqtSignal
-from PyQt6.QtGui import QTextCursor
-from PyQt6.QtWidgets import QApplication, QFrame, QMessageBox, QVBoxLayout
+from PyQt6.QtCore import QSignalBlocker, QTimer, pyqtSignal
+from PyQt6.QtGui import QColor, QTextCharFormat, QTextCursor
+from PyQt6.QtWidgets import QApplication, QFrame, QMessageBox, QTextEdit, QVBoxLayout
 
 from core.models import Line, PoemDocument
 from core.storage.library_files import NEW_POEM_NAME, rename_entry
 from core.storage.numbering import split_number, stem_keeping_number
 from core.storage.poem_files import is_text_file, read_poem, write_poem
 from core.text.poem_text import display_title, file_stem
+from core.text.spelling import spell_checker
+from themes.theme import theme_manager
 from settings.config import config
 from ui.library.diacritic_inputs import DiacriticLineEdit
 from ui.library.rich_text import load_lines, read_lines
@@ -21,6 +24,18 @@ from ui.library.sheet_header import SheetHeader
 from ui.library.sheet_text import SheetTextEdit
 
 SHEET_WIDTH = 794
+_ERROR_CHECK_DELAY_MS = 400
+TITLE_REGION = "title"
+BODY_REGION = "body"
+
+
+class Misspelling(NamedTuple):
+    """A misspelled word: the part of the sheet it is in, where, and the word."""
+
+    region: str
+    start: int
+    end: int
+    word: str
 _PAPER_MARGINS = (64, 40, 64, 48)
 _AUTOSAVE_DELAY_MS = 2000
 _COPY_NUMBER = re.compile(r" \(\d+\)$")
@@ -39,6 +54,7 @@ class PoemSheet(QFrame):
     status_message = pyqtSignal(str)
     focused = pyqtSignal(object)
     resized = pyqtSignal()
+    errors_changed = pyqtSignal(int)
 
     def __init__(self, minimum_height: int, parent=None):
         super().__init__(parent)
@@ -52,6 +68,7 @@ class PoemSheet(QFrame):
         self._follows_title = False
         self._backup_needed = False
         self._loading = False
+        self.error_count = 0
         self._body_lines: list[Line] = []
         self._minimum_height = minimum_height
 
@@ -63,6 +80,9 @@ class PoemSheet(QFrame):
         self.body_edit = SheetTextEdit()
         self._autosave_timer = QTimer(self)
         self._autosave_timer.setSingleShot(True)
+        self._error_timer = QTimer(self)
+        self._error_timer.setSingleShot(True)
+        self._error_timer.setInterval(_ERROR_CHECK_DELAY_MS)
 
         self._paper = QFrame()
         self._paper.setObjectName("sheetPaper")
@@ -85,6 +105,9 @@ class PoemSheet(QFrame):
         self.body_edit.focused.connect(self._on_focused)
         self.body_edit.height_changed.connect(self.fit_height)
         self._autosave_timer.timeout.connect(self._autosave)
+        self._error_timer.timeout.connect(self.refresh_errors)
+        self.title_edit.textChanged.connect(self._error_timer.start)
+        self.body_edit.textChanged.connect(self._error_timer.start)
 
     @property
     def is_plain_text(self) -> bool:
@@ -104,7 +127,7 @@ class PoemSheet(QFrame):
         is_external = not path.is_relative_to(self.root)
         self._backup_needed = is_external or poem.has_unsupported_content
         self._loading = True
-        self.title_edit.setText(poem.title)
+        self._show_title(poem)
         self._show_lines(poem)
         self._loading = False
         self.title_edit.setVisible(not is_text_file(path))
@@ -115,7 +138,71 @@ class PoemSheet(QFrame):
         elif is_external:
             self._set_state("Файл вне библиотеки: имя не меняется, перед первой записью создаётся копия *.bak")
         self.fit_height()
+        self.refresh_errors()
         return True
+
+    def misspellings(self) -> list[Misspelling]:
+        """Return the misspelled words of the title and of the text, in reading order."""
+        found = []
+        parts = [(BODY_REGION, self.body_edit.toPlainText())]
+        if not self.is_plain_text:
+            parts.insert(0, (TITLE_REGION, self.title_edit.text()))
+        for region, text in parts:
+            found += [Misspelling(region, start, end, text[start:end]) for start, end in spell_checker.misspelled_spans(text)]
+        return found
+
+    def refresh_errors(self) -> None:
+        """Count the misspelled words again and say so when the count changed."""
+        count = len(self.misspellings())
+        if count != self.error_count:
+            self.error_count = count
+            self.errors_changed.emit(count)
+
+    def highlight_error(self, error: Misspelling) -> None:
+        """Mark one misspelled word and bring it into view."""
+        if error.region == TITLE_REGION:
+            self.body_edit.setExtraSelections([])
+            self.title_edit.setFocus()
+            self.title_edit.setSelection(error.start, error.end - error.start)
+            return
+        cursor = self.body_edit.textCursor()
+        cursor.setPosition(error.start)
+        cursor.setPosition(error.end, QTextCursor.MoveMode.KeepAnchor)
+        marker = QTextEdit.ExtraSelection()
+        marker.cursor = cursor
+        marker.format = QTextCharFormat()
+        marker.format.setBackground(QColor(theme_manager.tokens["spelling_error"]).lighter(170))
+        marker.format.setForeground(QColor("#000000"))
+        self.body_edit.setExtraSelections([marker])
+        self.body_edit.setTextCursor(cursor)
+        self.body_edit.ensureCursorVisible()
+
+    def clear_error_highlight(self) -> None:
+        """Remove the mark of the word being checked."""
+        self.body_edit.setExtraSelections([])
+
+    def replace_error(self, error: Misspelling, replacement: str) -> None:
+        """Replace one misspelled word, keeping the formatting of the text around it."""
+        if error.region == TITLE_REGION:
+            text = self.title_edit.text()
+            self.title_edit.setText(text[: error.start] + replacement + text[error.end:])
+            return
+        cursor = self.body_edit.textCursor()
+        cursor.setPosition(error.start)
+        cursor.setPosition(error.end, QTextCursor.MoveMode.KeepAnchor)
+        cursor.insertText(replacement)
+
+    def show_new_title(self, title: str) -> None:
+        """Show a title that was written into the file from outside; it is not an edit."""
+        self._poem = replace(self._poem, title=title)
+        with QSignalBlocker(self.title_edit):
+            self.title_edit.setText(title)
+
+    def _show_title(self, poem: PoemDocument) -> None:
+        font = self.title_edit.font()
+        font.setFamily(poem.title_font_family)
+        self.title_edit.setFont(font)
+        self.title_edit.setText(poem.title)
 
     def clear(self) -> None:
         """Show an empty sheet."""
@@ -131,12 +218,15 @@ class PoemSheet(QFrame):
         self._set_editable(False)
         self._set_state("")
         self.fit_height()
+        if self.error_count:
+            self.error_count = 0
+            self.errors_changed.emit(0)
 
     def show_poem(self, poem: PoemDocument, with_title: bool) -> None:
         """Show a poem for reading only, without a file."""
         self.clear()
         self._loading = True
-        self.title_edit.setText(poem.title)
+        self._show_title(poem)
         self._show_lines(poem)
         self._loading = False
         self.title_edit.setEnabled(True)

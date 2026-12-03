@@ -6,6 +6,7 @@ from pathlib import Path
 from spylls.hunspell import Dictionary
 
 from core.state.json_state import JsonState
+from core.text.rich_edit import Edit
 
 WORD_PATTERN = re.compile(r"[^\W\d_]+(?:[-’'][^\W\d_]+)*")
 _LATIN_ONLY = re.compile(r"[A-Za-zĂÂÎȘȚŞŢăâîșțşţ’'-]+")
@@ -13,12 +14,19 @@ _CEDILLA_TO_COMMA = str.maketrans("şţŞŢ", "șțȘȚ")
 _LETTER_VARIANTS = {"a": "aăâ", "ă": "ăâa", "â": "âîa", "i": "iî", "î": "îâi", "s": "sș", "t": "tț"}
 _MAXIMUM_VARIABLE_LETTERS = 8
 _MAXIMUM_SUGGESTIONS = 7
+# frequent words that are valid without their diacritics too, yet in Romanian text always carry them
+_ALWAYS_WITH_DIACRITICS = {"si": "și", "in": "în"}
 # Spellings used before the 1993 reform, and the same typed without diacritics.
 _OLD_FORMS = {
     "sînt": "sunt", "sânt": "sunt", "sint": "sunt",
     "sîntem": "suntem", "sântem": "suntem", "sintem": "suntem",
     "sînteți": "sunteți", "sânteți": "sunteți", "sinteți": "sunteți", "sinteti": "sunteți",
 }
+
+
+def _follows_modern_rule(word: str) -> bool:
+    """The 1993 rule: î opens or closes a word, â stands inside it."""
+    return "î" not in word[1:-1].lower() and "â" not in (word[:1] + word[-1:]).lower()
 
 
 def _match_case(word: str, model: str) -> str:
@@ -98,7 +106,25 @@ class SpellChecker:
         if sum(len(choice) > 1 for choice in choices) > _MAXIMUM_VARIABLE_LETTERS:
             return []
         variants = (_match_case("".join(letters), word) for letters in product(*choices))
-        return [variant for variant in variants if variant.lower() != lowered and self.is_correct(variant)]
+        known = [variant for variant in variants if variant.lower() != lowered and self.is_correct(variant)]
+        # where several spellings are known, the one that follows the current rule is meant
+        return [variant for variant in known if _follows_modern_rule(variant)] or known if len(known) > 1 else known
+
+    def restore_edits(self, text: str) -> list[Edit]:
+        """Edits that give the Romanian letters to words typed without them, where only one spelling fits."""
+        edits = []
+        for match in WORD_PATTERN.finditer(text):
+            word = match.group()
+            always = _ALWAYS_WITH_DIACRITICS.get(word.casefold())
+            fixed = _match_case(always, word) if always else self.autocorrection(word)
+            if fixed:
+                edits.append((match.start(), match.end(), fixed))
+        return edits
+
+    def misspelled_spans(self, text: str) -> list[tuple[int, int]]:
+        """Return the (start, end) of every misspelled word of the text."""
+        return [match.span() for match in WORD_PATTERN.finditer(text) if not self.is_correct(match.group())]
 
 
 spell_checker = SpellChecker()
+restore_edits = spell_checker.restore_edits

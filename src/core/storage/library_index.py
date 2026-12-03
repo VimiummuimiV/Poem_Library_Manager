@@ -4,7 +4,7 @@ from pathlib import Path
 
 from core.models import PoemDocument
 from core.storage.poem_files import read_poem
-from core.text.duplicates import DuplicateFinder
+from core.text.duplicates import DuplicateFinder, Match
 from core.text.find_replace import find_matches
 from core.text.poem_text import detect_language, display_title
 from core.text.search import SearchableDocument, SearchHit, search_documents
@@ -47,30 +47,33 @@ def moved_path(path: Path, moves: list[tuple[Path, Path]]) -> Path:
     return path
 
 
-def find_duplicates(entries: dict[Path, IndexEntry]) -> DuplicateFinder:
-    """Compare every entry with the others."""
-    finder = DuplicateFinder()
-    for path, entry in entries.items():
-        finder.add(path, entry.key)
-    return finder
-
-
 class LibraryIndex:
     """Index entries of the library files, the groups of files with the same key, and search."""
 
     def __init__(self):
         self._entries: dict[Path, IndexEntry] = {}
         self._duplicates = DuplicateFinder()
+        self.duplicates_ready = False  # the poems are compared only when the user wants it
 
-    def replace(self, entries: dict[Path, IndexEntry], duplicates: DuplicateFinder) -> None:
-        """Replace every entry and the comparison of them."""
+    def replace(self, entries: dict[Path, IndexEntry]) -> None:
+        """Replace every entry; the comparison of them has to be made again."""
         self._entries = dict(entries)
-        self._duplicates = duplicates
+        self.set_duplicates(None)
+
+    def set_duplicates(self, duplicates: DuplicateFinder | None) -> None:
+        """Use the comparison of every entry; None forgets it."""
+        self.duplicates_ready = duplicates is not None
+        self._duplicates = duplicates or DuplicateFinder()
+
+    def keys(self) -> dict[Path, str]:
+        """Return the comparison key of every poem."""
+        return {path: entry.key for path, entry in self._entries.items()}
 
     def set_poem(self, path: Path, poem: PoemDocument) -> None:
         """Index the new content of one file."""
         entry = self._entries[path] = make_entry(poem)
-        self._duplicates.add(path, entry.key)
+        if self.duplicates_ready:
+            self._duplicates.add(path, entry.key)
 
     def remove(self, path: Path) -> None:
         """Forget a file or everything below a folder."""
@@ -83,7 +86,7 @@ class LibraryIndex:
         self._entries = {moved_path(item, moves): entry for item, entry in self._entries.items()}
         self._duplicates.move(lambda path: moved_path(path, moves))
 
-    def matches(self, path: Path) -> dict[Path, float]:
+    def matches(self, path: Path) -> dict[Path, Match]:
         """Return the duplicates of a file with their similarity (1 is the same text), the most alike first."""
         return self._duplicates.matches(path)
 

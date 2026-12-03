@@ -6,7 +6,7 @@ QFrame#sheetPaper QTextEdit#sheetText { background: transparent; border: none; c
 QFrame#sheetHeader { background: $card_bg; border: 1px solid $card_border; border-bottom: none; border-radius: 0; border-top-left-radius: 10px; border-top-right-radius: 10px; }
 QFrame#sheetHeader QLabel { background: transparent; border: none; }
 QFrame#sheetHeader QLabel#sheetFileName { font-weight: bold; }
-QFrame#sheetHeader QLabel#matchBadge { border: 1px solid $duplicate; border-radius: 10px; color: $duplicate; padding: 2px 10px; }
+QFrame#sheetHeader QLabel#matchBadge { border: 1px solid $duplicate; border-radius: 12px; color: $duplicate; padding: 3px 10px; }
 QFrame#sheetHeader QLabel#matchBadge[exact="true"] { border-color: $success; color: $success; }
 QFrame#sheetHeader QPushButton#ghostButton { background: transparent; border: 1px solid $card_border; border-radius: 6px; padding: 5px 12px; }
 QFrame#sheetHeader QPushButton#ghostButton:hover { background: $hover_bg; border-color: $accent; }

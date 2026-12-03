@@ -9,16 +9,22 @@ from PyQt6.QtWidgets import (
 )
 
 from components.elided_label import ElidedLabel
-from components.icon_button import IconButton
+from components.icon_button import IconButton, load_icon
 from core.models import PoemDocument
 from core.state import collection_sources
 from core.state.ui_state import get_library_root, ui_state
 from core.storage.collection_files import is_collection
+from core.storage.docx_files import free_parsed_documents
 from core.storage.library_index import LibraryIndex
+from core.storage.numbering import retitle_to_name
+from core.storage.poem_files import POEM_SUFFIX
 from core.text.duplicates import DuplicateFinder
 from core.text.search import SearchResults
+from core.workers.duplicate_worker import DuplicateWorker
 from core.workers.index_worker import IndexWorker
+from settings.config import config
 from ui.library.collection_view import CollectionView
+from ui.library.library_archive import LibraryArchiveMixin
 from ui.library.library_batch import LibraryBatchMixin
 from ui.library.library_compare import LibraryCompareMixin
 from ui.library.library_order import LibraryOrderMixin
@@ -27,7 +33,7 @@ from ui.library.poem_editor import PoemEditor
 
 _TREE_PANEL_WIDTH = 320
 
-class LibraryPage(LibraryCompareMixin, LibraryBatchMixin, LibraryOrderMixin, QWidget):
+class LibraryPage(LibraryCompareMixin, LibraryBatchMixin, LibraryOrderMixin, LibraryArchiveMixin, QWidget):
     """Browse, edit and tidy up the poems; duplicates are counted in the tree and compared side by side."""
 
     status_message = pyqtSignal(str)
@@ -37,6 +43,8 @@ class LibraryPage(LibraryCompareMixin, LibraryBatchMixin, LibraryOrderMixin, QWi
         self.index = LibraryIndex()
         self._index_worker: IndexWorker | None = None
         self._index_stale = False
+        self._duplicate_worker: DuplicateWorker | None = None
+        self._duplicates_requested = False  # the user searched by hand, so the search is kept up for this session
         self._root = Path()
 
         open_button = IconButton("line/folder-open-line.svg", "Открыть папку библиотеки")
@@ -46,6 +54,8 @@ class LibraryPage(LibraryCompareMixin, LibraryBatchMixin, LibraryOrderMixin, QWi
         script_button = IconButton("line/translate-line.svg", "Кириллица и латиница: выделить или транслитерировать")
         expand_button = IconButton("line/arrow-down-double-line.svg", "Развернуть все папки")
         collapse_button = IconButton("line/arrow-up-double-line.svg", "Свернуть все папки")
+        duplicates_button = IconButton("line/file-copy-line.svg", "Дубликаты: найти или искать автоматически")
+        archive_button = IconButton("line/archive-line.svg", "Перенос библиотеки: экспорт и импорт ZIP")
         self._index_label = QLabel()
         self._index_label.setObjectName("mutedLabel")
         self.tree = LibraryTree()
@@ -62,11 +72,24 @@ class LibraryPage(LibraryCompareMixin, LibraryBatchMixin, LibraryOrderMixin, QWi
         script_menu.addAction("Всё с латиницы → в кириллицу", partial(self.convert_language, "Latin"))
         script_button.setMenu(script_menu)
         script_button.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
+        archive_menu = QMenu(archive_button)
+        archive_menu.addAction(load_icon("line/upload-line.svg"), "Экспорт библиотеки в ZIP…", self.export_archive)
+        archive_menu.addAction(load_icon("line/download-line.svg"), "Импорт библиотеки из ZIP…", self.import_archive)
+        archive_button.setMenu(archive_menu)
+        archive_button.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
+        duplicates_menu = QMenu(duplicates_button)
+        duplicates_menu.addAction("Найти дубликаты", self.search_duplicates)
+        auto_action = duplicates_menu.addAction("Искать автоматически при запуске и после изменений")
+        auto_action.setCheckable(True)
+        auto_action.setChecked(config.get("auto_duplicates"))
+        auto_action.toggled.connect(self._set_auto_duplicates)
+        duplicates_button.setMenu(duplicates_menu)
+        duplicates_button.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
 
         header_layout = QHBoxLayout()
         header_layout.addWidget(open_button)
         header_layout.addWidget(self._path_label, 1)
-        for button in (new_folder_button, new_poem_button, script_button, expand_button, collapse_button):
+        for button in (new_folder_button, new_poem_button, script_button, duplicates_button, archive_button, expand_button, collapse_button):
             header_layout.addWidget(button)
         tree_layout = QVBoxLayout()
         tree_layout.setContentsMargins(0, 0, 0, 0)
@@ -105,6 +128,8 @@ class LibraryPage(LibraryCompareMixin, LibraryBatchMixin, LibraryOrderMixin, QWi
         self.collection_view.source_requested.connect(self._open_file)
         self.editor.saved.connect(self._on_saved)
         self.editor.renamed.connect(self._on_editor_renamed)
+        self.editor.errors_changed.connect(self.tree.library.set_errors)
+        self.tree.spelling_requested.connect(self.editor.open_spelling)
         self.editor.current_changed.connect(self._on_current_changed)
         self.editor.compare_requested.connect(self.compare_open_poem)
         self.editor.status_message.connect(self.status_message)
@@ -200,13 +225,21 @@ class LibraryPage(LibraryCompareMixin, LibraryBatchMixin, LibraryOrderMixin, QWi
         """Underline misspelled words once the dictionary is loaded."""
         self.editor.refresh_spelling()
 
+    def search_duplicates(self) -> None:
+        """Compare the poems with each other now."""
+        self._duplicates_requested = True
+        self._start_duplicate_search()
+
     def apply_duplicates(self) -> None:
         """Show the current duplicates everywhere."""
         duplicates = self.index.duplicates()
         self.tree.library.set_duplicates(duplicates)
-        self._index_label.setText(
-            f"Файлов с дубликатами: {len(duplicates)}" if duplicates else "Дубликатов не найдено"
-        )
+        if not self.index.duplicates_ready:
+            text = "Дубликаты не искались"
+        else:
+            text = f"Файлов с дубликатами: {len(duplicates)}" if duplicates else "Дубликатов не найдено"
+        if self._duplicate_worker is None or not self._duplicate_worker.isRunning():
+            self._index_label.setText(text)
         path = self.editor.current_path
         found = self.index.matches(path) if path else {}
         self.editor.set_copy_count(len(found))
@@ -225,6 +258,7 @@ class LibraryPage(LibraryCompareMixin, LibraryBatchMixin, LibraryOrderMixin, QWi
 
     def shutdown(self) -> None:
         """Stop the background work."""
+        self._stop_duplicate_worker()
         if self._index_worker is not None:
             self._index_worker.requestInterruption()
             self._index_worker.wait()
@@ -251,21 +285,53 @@ class LibraryPage(LibraryCompareMixin, LibraryBatchMixin, LibraryOrderMixin, QWi
         if self.is_indexing():
             self._index_stale = True
             return
+        self._stop_duplicate_worker()
         self._index_worker = IndexWorker(self._root)
         self._index_worker.progress.connect(self._on_index_progress)
         self._index_worker.index_ready.connect(self._on_index_ready)
         self._index_worker.start()
 
     def _on_index_progress(self, done: int, total: int) -> None:
-        self._index_label.setText(f"Поиск дубликатов: {done}/{total}")
+        self._index_label.setText(f"Чтение стихов: {done}/{total}")
 
-    def _on_index_ready(self, entries: dict, duplicates: DuplicateFinder) -> None:
+    def _on_index_ready(self, entries: dict) -> None:
         self._index_worker.wait()
         if self._index_stale:
             self._index_stale = False
             self._rebuild_index()
             return
-        self.index.replace(entries, duplicates)
+        self.index.replace(entries)
+        self.apply_duplicates()
+        if config.get("auto_duplicates") or self._duplicates_requested:
+            self._start_duplicate_search()
+
+    def _set_auto_duplicates(self, enabled: bool) -> None:
+        config.set("auto_duplicates", enabled)
+        if enabled and not self.index.duplicates_ready:
+            self._start_duplicate_search()
+
+    def _start_duplicate_search(self) -> None:
+        """Compare the poems in the background; the end of the index build starts it when it is still running."""
+        if self.is_indexing() or (self._duplicate_worker is not None and self._duplicate_worker.isRunning()):
+            return
+        self._duplicate_worker = DuplicateWorker(self.index.keys())
+        self._duplicate_worker.progress.connect(self._on_duplicate_progress)
+        self._duplicate_worker.duplicates_ready.connect(self._on_duplicates_ready)
+        self._duplicate_worker.start()
+
+    def _stop_duplicate_worker(self) -> None:
+        if self._duplicate_worker is not None:
+            self._duplicate_worker.requestInterruption()
+            self._duplicate_worker.wait()
+
+    def _on_duplicate_progress(self, done: int, total: int) -> None:
+        self._index_label.setText(f"Поиск дубликатов: {done}/{total}")
+
+    def _on_duplicates_ready(self, duplicates: DuplicateFinder) -> None:
+        self._duplicate_worker.wait()
+        if self.is_indexing():
+            return  # the index is being built again; the comparison of the old one is out of date
+        self.index.set_duplicates(duplicates)
         self.apply_duplicates()
 
     def _on_saved(self, path: Path, poem: PoemDocument) -> None:
@@ -274,7 +340,31 @@ class LibraryPage(LibraryCompareMixin, LibraryBatchMixin, LibraryOrderMixin, QWi
             self.apply_duplicates()
 
     def _on_entry_moved(self, old: Path, new: Path) -> None:
-        self.apply_moves([(old, new)])
+        self.apply_renames([(old, new)])
+
+    def apply_renames(self, moves: list[tuple[Path, Path]]) -> None:
+        """Follow renamed files, and give the poems the titles of their new names while the title follows the name."""
+        titles = self._retitle(moves)
+        self.apply_moves(moves)
+        for path, title in titles.items():
+            self.editor.show_title(path, title)
+
+    def _retitle(self, moves: list[tuple[Path, Path]]) -> dict[Path, str]:
+        """Write the title of the new name into each renamed poem; returns the new titles."""
+        if not config.get("sync_file_name"):
+            return {}
+        renamed = [new for old, new in moves if old.stem != new.stem and new.suffix.lower() == POEM_SUFFIX]
+        titles: dict[Path, str] = {}
+        QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
+        try:
+            for count, path in enumerate(renamed, 1):
+                if not is_collection(path) and (poem := retitle_to_name(path)) is not None:
+                    self.index.set_poem(path, poem)
+                    titles[path] = poem.title
+                free_parsed_documents(count)
+        finally:
+            QApplication.restoreOverrideCursor()
+        return titles
 
     def _on_entry_deleted(self, path: Path) -> None:
         self.index.remove(path)

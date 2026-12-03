@@ -1,35 +1,45 @@
 """Changing many poems at once: transliteration, dashes and replace in every file."""
+from functools import partial
 from pathlib import Path
 
 from PyQt6.QtCore import Qt
-from PyQt6.QtWidgets import QMessageBox, QProgressDialog
+from PyQt6.QtWidgets import QDialog, QMessageBox, QProgressDialog
 
+from core.models import DEFAULT_FONT_FAMILY
 from core.storage.library_files import list_poems
 from core.storage.poem_files import read_poem
+from core.text.batch_plan import BatchPlan
 from core.text.find_replace import replace_finder
-from core.text.punctuation import punctuation_edits
-from core.text.rich_edit import EditFinder
-from core.text.transliteration import cyrillic_edits, latin_edits
+from core.text.rich_edit import apply_to_poem, apply_to_text
 from core.workers.batch_worker import BatchWorker
+from ui.dialogs.batch_dialog import BatchDialog
 
-# kind: (dialog title, finder, whether file names change too)
-_BATCH_KINDS = {
-    "latin": ("Транслитерация в латиницу", latin_edits, True),
-    "cyrillic": ("Транслитерация в кириллицу", cyrillic_edits, True),
-    "punctuation": ("Исправление тире/дефисов и запятых", punctuation_edits, False),
+# the ticks of the dialog when it opens from the context menu
+_PRESETS = {
+    "latin": BatchPlan(script="Latin"),
+    "cyrillic": BatchPlan(script="Cyrillic"),
+    "letters": BatchPlan(romanian_letters=True),
+    "punctuation": BatchPlan(dashes=True, commas=True, ellipsis=True),
+    "font": BatchPlan(title_font=DEFAULT_FONT_FAMILY, body_font=DEFAULT_FONT_FAMILY),
+    "custom": BatchPlan(),
 }
+_BATCH_TITLE = "Пакетная обработка"
 _LISTED_ERRORS = 10
 
 
 class LibraryBatchMixin:
     """The batch actions of LibraryPage."""
 
-    def run_batch(self, paths: list[Path], kind: str) -> None:
-        """Apply one of the batch changes to the files and everything below the folders."""
-        title, find_edits, rename = _BATCH_KINDS[kind]
+    def run_batch(self, paths: list[Path], preset: str) -> None:
+        """Ask which steps to apply, then apply them to the files and everything below the folders."""
         files = list_poems(paths)
-        if files and self._confirm(title, f"Файлов: {len(files)}. Продолжить?"):
-            self._change_files(title, files, find_edits, rename)
+        if not files:
+            return
+        dialog = BatchDialog(len(files), _PRESETS[preset], self)
+        if dialog.exec() != QDialog.DialogCode.Accepted:
+            return
+        plan = dialog.plan()
+        self._change_files(_BATCH_TITLE, files, plan.change, plan.new_name if plan.renames() else None)
 
     def select_language(self, language: str) -> None:
         """Select every poem written in Latin or Cyrillic."""
@@ -59,7 +69,10 @@ class LibraryBatchMixin:
         )
         if self._confirm("Замена во всех файлах", question):
             finder = replace_finder(query, replacement, match_case, whole_word)
-            self._change_files("Замена во всех файлах", list(counts), finder, True)
+            self._change_files(
+                "Замена во всех файлах", list(counts), partial(apply_to_poem, find_edits=finder),
+                partial(apply_to_text, find_edits=finder),
+            )
 
     def _confirm(self, title: str, question: str) -> bool:
         answer = QMessageBox.question(
@@ -68,7 +81,7 @@ class LibraryBatchMixin:
         )
         return answer == QMessageBox.StandardButton.Yes
 
-    def _change_files(self, title: str, files: list[Path], find_edits: EditFinder, rename: bool) -> None:
+    def _change_files(self, title: str, files: list[Path], change, rename) -> None:
         if not self.editor.commit():
             return
         # committing may have renamed an open file
@@ -79,7 +92,7 @@ class LibraryBatchMixin:
         progress.setMinimumDuration(0)
         progress.setAutoClose(False)
         progress.setAutoReset(False)
-        worker = BatchWorker(files, find_edits, rename, self.tree.library.root)
+        worker = BatchWorker(files, change, rename, self.tree.library.root)
         worker.progress.connect(progress.setValue)
         worker.finished.connect(progress.accept)
         worker.start()

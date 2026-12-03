@@ -9,7 +9,7 @@ ui_state = JsonState("ui_state.json")
 
 def get_exports_dir() -> Path:
     """Return the export folder inside the data folder."""
-    return get_data_dir() / "Exports"
+    return get_data_dir() / "exports"
 
 
 def get_library_root() -> Path:

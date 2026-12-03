@@ -1,5 +1,10 @@
-QToolButton#duplicateBadge { border: 1px solid $duplicate; border-radius: 6px; padding: 4px 10px; color: $duplicate; font-weight: bold; }
+QToolButton#duplicateBadge, QToolButton#errorBadge { border: 1px solid; border-radius: 6px; padding: 3px 8px; font-weight: bold; }
+QToolButton#duplicateBadge { border-color: $duplicate; color: $duplicate; }
 QToolButton#duplicateBadge:hover { background: $duplicate_soft; }
+QToolButton#errorBadge { border-color: $spelling_error; color: $spelling_error; }
+QToolButton#errorBadge:hover { background: $hover_bg; }
 QToolButton#zoomPercent { border: none; border-radius: 6px; padding: 2px 6px; min-width: 42px; background: transparent; }
 QToolButton#zoomPercent:hover { background: $hover_bg; }
 QGraphicsView#sheetDesk { background: $desk_bg; border: 1px solid $card_border; border-radius: 6px; }
+QFrame#spellingPanel { background: $card_bg; border: 1px solid $card_border; border-radius: 8px; }
+QLabel#spellingWord { color: $spelling_error; font-size: 18px; font-weight: bold; }
