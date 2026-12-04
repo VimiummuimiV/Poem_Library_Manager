@@ -1,3 +1,4 @@
+QPushButton { padding: 6px 14px; min-height: 18px; }
 QToolButton#iconButton { border: none; border-radius: 6px; background: transparent; }
 QToolButton#iconButton:hover { background: $hover_bg; }
 QToolButton#iconButton:checked { background: $accent_soft; }

@@ -13,7 +13,6 @@ def main() -> None:
     from PyQt6.QtGui import QIcon
     from PyQt6.QtWidgets import QApplication
 
-    from components.dialog_fitter import DialogFitter
     from core.web.updater import apply_pending_update, relaunch_application
     from helpers.data import get_resource_dir
     from helpers.fonts import load_bundled_fonts
@@ -29,7 +28,6 @@ def main() -> None:
         ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID(_APP_ID)
     application = QApplication(sys.argv)
     load_bundled_fonts()
-    application.installEventFilter(DialogFitter(application))
     application.setDesktopFileName("Poem_Library_Manager")  # ties the window to its desktop entry on Linux
     application.setWindowIcon(QIcon(str(get_resource_dir("icons") / "app" / "app.svg")))
     theme_manager.apply()
