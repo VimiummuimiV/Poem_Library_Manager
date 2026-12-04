@@ -1,9 +1,60 @@
-QPushButton { padding: 6px 14px; min-height: 18px; }
-QToolButton#iconButton { border: none; border-radius: 6px; background: transparent; }
-QToolButton#iconButton:hover { background: $hover_bg; }
-QToolButton#iconButton:checked { background: $accent_soft; }
-QToolButton#iconButton:disabled { background: transparent; }
-QLabel#mutedLabel, QLabel#statCaption { color: $text_muted; }
-QLabel#statValue { font-weight: bold; }
-QFrame#statCard { background: $card_bg; border: 1px solid $card_border; border-radius: 8px; }
-QFrame#statCard QLabel { background: transparent; border: none; }
+/* Dialog action buttons: keep captions fully visible. */
+QDialogButtonBox QPushButton,
+QMessageBox QPushButton {
+    padding: 6px 14px;
+    min-width: 64px;
+    min-height: 16px;
+}
+
+/* Default buttons must follow the same sizing rules. */
+QDialogButtonBox QPushButton:default,
+QMessageBox QPushButton:default,
+QPushButton:default {
+    padding: 6px 14px;
+    min-width: 64px;
+    min-height: 16px;
+}
+
+/* General push button sizing. */
+QPushButton {
+    padding: 6px 14px;
+    min-height: 16px;
+}
+
+QToolButton#iconButton {
+    border: none;
+    border-radius: 6px;
+    background: transparent;
+}
+
+QToolButton#iconButton:hover {
+    background: $hover_bg;
+}
+
+QToolButton#iconButton:checked {
+    background: $accent_soft;
+}
+
+QToolButton#iconButton:disabled {
+    background: transparent;
+}
+
+QLabel#mutedLabel,
+QLabel#statCaption {
+    color: $text_muted;
+}
+
+QLabel#statValue {
+    font-weight: bold;
+}
+
+QFrame#statCard {
+    background: $card_bg;
+    border: 1px solid $card_border;
+    border-radius: 8px;
+}
+
+QFrame#statCard QLabel {
+    background: transparent;
+    border: none;
+}
