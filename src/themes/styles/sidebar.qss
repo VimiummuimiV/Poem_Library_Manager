@@ -1,4 +1,18 @@
-QFrame#sidebar { background: $sidebar_bg; border: none; }
-QToolButton#sidebarButton { border: none; border-radius: 10px; background: transparent; }
-QToolButton#sidebarButton:hover { background: $hover_bg; }
-QToolButton#sidebarButton:checked { background: $accent_soft; }
+QFrame#sidebar {
+    background: $sidebar_bg;
+    border: none;
+}
+
+QToolButton#sidebarButton {
+    border: none;
+    border-radius: 10px;
+    background: transparent;
+}
+
+QToolButton#sidebarButton:hover {
+    background: $hover_bg;
+}
+
+QToolButton#sidebarButton:checked {
+    background: $accent_soft;
+}
