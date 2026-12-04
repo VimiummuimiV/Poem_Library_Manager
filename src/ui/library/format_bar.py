@@ -3,9 +3,12 @@ from functools import partial
 
 from PyQt6.QtCore import Qt
 from PyQt6.QtGui import QColor, QFont, QTextBlockFormat, QTextCharFormat, QTextCursor
-from PyQt6.QtWidgets import QColorDialog, QComboBox, QDialog, QFontComboBox, QMenu, QToolBar, QToolButton
+from PyQt6.QtWidgets import (
+    QColorDialog, QComboBox, QDialog, QFontComboBox, QMenu, QSizePolicy, QToolBar, QToolButton,
+)
 
 from components.icon_button import IconButton, load_icon
+from components.scrollable_container import ScrollableContainer
 from core.text.poem_text import detect_language
 from core.text.punctuation import punctuation_edits
 from core.text.rich_edit import apply_to_text
@@ -26,11 +29,16 @@ _ALIGNMENT_BUTTONS = (
 )
 
 
-class FormatBar(QToolBar):
+class FormatBar(ScrollableContainer):
     """Acts on the sheet the cursor was in last."""
 
     def __init__(self, on_spelling_toggled, parent=None):
-        super().__init__(parent)
+        super().__init__(orientation=Qt.Orientation.Horizontal, parent=parent)
+        self.toolbar = QToolBar()
+        self.toolbar.setMovable(False)
+        self.toolbar.setFloatable(False)
+        self.toolbar.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Preferred)
+        self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
         self._sheet: PoemSheet | None = None
         self._on_spelling_toggled = on_spelling_toggled
         self._font_box = QFontComboBox()
@@ -42,8 +50,8 @@ class FormatBar(QToolBar):
         self._size_box.addItems([str(size) for size in _FONT_SIZES])
         self._size_box.setFixedWidth(_SIZE_BOX_WIDTH)
         self._size_box.setToolTip("Размер шрифта")
-        self.addWidget(self._font_box)
-        self.addWidget(self._size_box)
+        self.toolbar.addWidget(self._font_box)
+        self.toolbar.addWidget(self._size_box)
 
         self._bold_button = self._add_button("line/bold-line.svg", "Жирный (Ctrl+B)", checkable=True)
         self._italic_button = self._add_button("line/italic-line.svg", "Курсив (Ctrl+I)", checkable=True)
@@ -58,20 +66,20 @@ class FormatBar(QToolBar):
             QTextCharFormat.Property.BackgroundBrush,
         )
         clear_button = self._add_button("line/format-clear-line.svg", "Очистить форматирование (выделение или весь стих)")
-        self.addSeparator()
+        self.toolbar.addSeparator()
         alignment_buttons = []
         for icon_name, tooltip, alignment in _ALIGNMENT_BUTTONS:
             button = self._add_button(icon_name, tooltip)
             button.clicked.connect(partial(self._align, alignment))
             alignment_buttons.append(button)
-        self.addSeparator()
+        self.toolbar.addSeparator()
         script_button = self._add_button(
             "line/translate-2-line.svg", "Сменить письмо: кириллица ⇄ латиница (выделенное или весь стих)"
         )
         punctuation_button = self._add_button(
             "line/text-line.svg", "Исправить тире и пробелы после запятых (выделенное или весь стих)"
         )
-        self.addSeparator()
+        self.toolbar.addSeparator()
         typing_button = self._add_button("line/magic-line.svg", "Автоисправление при наборе…")
         typing_button.clicked.connect(self._open_typing_settings)
 
@@ -90,6 +98,7 @@ class FormatBar(QToolBar):
         clear_button.clicked.connect(self._clear_formatting)
         script_button.clicked.connect(self._convert_script)
         punctuation_button.clicked.connect(self._fix_punctuation)
+        self.set_widget(self.toolbar)
         self.set_sheet(None)
 
     def set_sheet(self, sheet: PoemSheet | None) -> None:
@@ -124,7 +133,7 @@ class FormatBar(QToolBar):
 
     def _add_button(self, icon_name: str, tooltip: str, *, checkable: bool = False) -> IconButton:
         button = IconButton(icon_name, tooltip, checkable=checkable)
-        self.addWidget(button)
+        self.toolbar.addWidget(button)
         return button
 
     def _add_color_button(self, icon_name: str, tooltip: str, apply_brush, brush_property) -> IconButton:
