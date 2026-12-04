@@ -4,12 +4,13 @@ from pathlib import Path
 from PyQt6.QtCore import QSize, Qt, pyqtSignal
 from PyQt6.QtGui import QBrush, QColor, QFont
 from PyQt6.QtWidgets import (
-    QHBoxLayout, QMessageBox, QPlainTextEdit, QProgressBar, QSplitter, QTreeWidget, QTreeWidgetItem, QVBoxLayout,
+    QHBoxLayout, QMessageBox, QPlainTextEdit, QSplitter, QTreeWidget, QTreeWidgetItem, QVBoxLayout,
     QWidget,
 )
 
 from components.elided_label import ElidedLabel
 from components.icon_button import IconButton, load_icon
+from components.progress_indicator import ProgressIndicator
 from components.stat_card import StatCard
 from core.models import PoemOccurrence
 from core.state.ui_state import ui_state
@@ -57,10 +58,7 @@ class AnalysisPage(AnalysisActionsMixin, QWidget):
         self.save_button = IconButton("line/save-line.svg", "Сохранить выбранный стих как…")
         self.delete_button = IconButton("line/delete-bin-line.svg", "Удалить дубликат из файла")
         self.folder_button = IconButton("line/external-link-line.svg", "Открыть папку исходного файла")
-        self.progress_bar = QProgressBar()
-        self.progress_bar.setTextVisible(False)
-        self.progress_bar.setFixedHeight(4)
-        self.progress_bar.hide()
+        self.progress_indicator = ProgressIndicator()
         self.found_card = StatCard("Найдено")
         self.unique_card = StatCard("Уникальных")
         self.extra_card = StatCard("Лишних копий")
@@ -101,7 +99,7 @@ class AnalysisPage(AnalysisActionsMixin, QWidget):
         splitter.setStretchFactor(1, 2)
         main_layout = QVBoxLayout(self)
         main_layout.addLayout(header_layout)
-        main_layout.addWidget(self.progress_bar)
+        main_layout.addWidget(self.progress_indicator)
         main_layout.addLayout(stats_layout)
         main_layout.addWidget(splitter, 1)
 
@@ -137,8 +135,7 @@ class AnalysisPage(AnalysisActionsMixin, QWidget):
         self.refresh_results()
         self.preview.clear()
         self.show_counts()
-        self.progress_bar.setRange(0, 0)
-        self.progress_bar.show()
+        self.progress_indicator.set_busy("Сканирование TXT-файлов")
         self.scan_worker = ScanWorker(self.root)
         self.scan_worker.progress.connect(self._update_progress)
         self.scan_worker.status.connect(self.status_message)
@@ -237,12 +234,11 @@ class AnalysisPage(AnalysisActionsMixin, QWidget):
         self.extra_card.set_value(total - len(self.groups))
 
     def _update_progress(self, current: int, total: int) -> None:
-        self.progress_bar.setRange(0, max(total, 1))
-        self.progress_bar.setValue(current)
+        self.progress_indicator.set_progress("Сканирование TXT-файлов", current, total)
 
     def _scan_finished(self, groups: list, errors: list, total_files: int) -> None:
         self.scan_worker.wait()
-        self.progress_bar.hide()
+        self.progress_indicator.finish()
         self.load_groups(groups)
         self.status_message.emit(f"Проверено TXT-файлов: {total_files}. Ошибок чтения: {len(errors)}.")
         if errors:

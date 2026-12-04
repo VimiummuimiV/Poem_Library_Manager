@@ -58,3 +58,13 @@ QFrame#statCard QLabel {
     background: transparent;
     border: none;
 }
+QProgressBar#progressIndicatorBar {
+    background: $card_border;
+    border: none;
+    border-radius: 2px;
+}
+
+QProgressBar#progressIndicatorBar::chunk {
+    background: $accent;
+    border-radius: 2px;
+}

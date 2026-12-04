@@ -58,8 +58,7 @@ class AnalysisActionsMixin:
         )
         if not filename or (self.restore_worker is not None and self.restore_worker.isRunning()):
             return
-        self.progress_bar.setRange(0, 0)
-        self.progress_bar.show()
+        self.progress_indicator.set_busy("Восстановление библиотеки из SQLite")
         self.restore_source = Path(filename)
         self.restore_worker = RestoreWorker(self.restore_source)
         self.restore_worker.restored.connect(self._restore_finished)
@@ -69,7 +68,7 @@ class AnalysisActionsMixin:
 
     def _restore_finished(self, groups, error: str) -> None:
         """Apply a restored backup after its background read finishes."""
-        self.progress_bar.hide()
+        self.progress_indicator.finish()
         if error:
             QMessageBox.critical(self, "Не удалось восстановить", error)
         else:
@@ -91,22 +90,25 @@ class AnalysisActionsMixin:
         folder = dialog.folder()
         if self.export_worker is not None and self.export_worker.isRunning():
             return
-        self.progress_bar.setRange(0, 0)
-        self.progress_bar.show()
+        self.progress_indicator.set_busy("Создание DOCX-файлов")
         self.export_folder = folder
         self.export_open_in_library = dialog.open_in_library()
         self.export_worker = ExportWorker(self.groups, folder)
-        self.export_worker.progress.connect(self._update_progress)
+        self.export_worker.progress.connect(self._update_export_progress)
         self.export_worker.finished_export.connect(self._export_finished)
         self.export_worker.finished.connect(self._export_worker_finished)
         self.export_worker.start()
         self.update_buttons()
 
+    def _update_export_progress(self, current: int, total: int) -> None:
+        """Show the number of DOCX files exported so far."""
+        self.progress_indicator.set_progress("Создание DOCX-файлов", current, total)
+
     def _export_finished(self, exported: int, errors: list[str]) -> None:
         """Report the completed background export."""
-        self.progress_bar.hide()
+        self.progress_indicator.finish()
         if errors:
-            QMessageBox.warning(self, "Экспорт завершён с ошибками", "\\n".join(errors[:10]))
+            QMessageBox.warning(self, "Экспорт завершён с ошибками", "\n".join(errors[:10]))
         skipped = sum(len(group) - 1 for group in self.groups)
         self.status_message.emit(
             f"Экспортировано: {exported}, пропущено дубликатов: {skipped}. Папка: {self.export_folder}"

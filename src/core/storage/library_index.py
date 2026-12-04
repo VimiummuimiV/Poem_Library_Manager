@@ -14,6 +14,8 @@ from core.text.search import SearchableDocument, SearchHit, search_documents
 from core.text.similarity import similarity_key
 from core.text.spelling import WORD_PATTERN, spell_checker
 
+_SPELLING_PROGRESS_INTERVAL = 100
+
 
 @dataclass
 class IndexEntry:
@@ -56,12 +58,21 @@ def read_entries(paths: list[Path]) -> dict[Path, IndexEntry]:
     return entries
 
 
-def check_spelling(entries: Iterable[IndexEntry]) -> None:
-    """Find the words of the entries that the dictionary does not know; every word is looked up once."""
+def check_spelling(entries: Iterable[IndexEntry], report=None, is_stopped=None) -> bool:
+    """Find unknown words once and report progress; False when the caller stops the check."""
     entries = list(entries)
-    unknown = {word for word in set().union(*(entry.words for entry in entries)) if spell_checker.is_unknown(word)}
+    words = set().union(*(entry.words for entry in entries)) if entries else set()
+    unknown = set()
+    for index, word in enumerate(words, 1):
+        if is_stopped is not None and is_stopped():
+            return False
+        if spell_checker.is_unknown(word):
+            unknown.add(word)
+        if report is not None and (index % _SPELLING_PROGRESS_INTERVAL == 0 or index == len(words)):
+            report(index, len(words))
     for entry in entries:
         entry.misspelled = {word: count for word, count in entry.words.items() if word in unknown}
+    return True
 
 
 def moved_path(path: Path, moves: list[tuple[Path, Path]]) -> Path:

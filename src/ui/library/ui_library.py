@@ -4,12 +4,13 @@ from pathlib import Path
 
 from PyQt6.QtCore import QTimer, Qt, pyqtSignal
 from PyQt6.QtWidgets import (
-    QApplication, QFileDialog, QHBoxLayout, QLabel, QMenu, QMessageBox, QSplitter, QStackedWidget, QToolButton,
+    QApplication, QFileDialog, QHBoxLayout, QMenu, QMessageBox, QSplitter, QStackedWidget, QToolButton,
     QVBoxLayout, QWidget,
 )
 
 from components.elided_label import ElidedLabel
 from components.icon_button import IconButton, load_icon
+from components.progress_indicator import ProgressIndicator
 from core.models import PoemDocument
 from core.state import collection_sources
 from core.state.ui_state import get_library_root, ui_state
@@ -65,8 +66,8 @@ class LibraryPage(LibraryCompareMixin, LibraryBatchMixin, LibraryOrderMixin, Lib
         self._duplicates_button = IconButton("line/file-copy-line.svg", "Дубликаты: найти или искать автоматически")
         archive_button = IconButton("line/archive-line.svg", "Перенос библиотеки: экспорт и импорт ZIP")
         self._script_actions = []
-        self._index_label = QLabel()
-        self._index_label.setObjectName("mutedLabel")
+        self._progress_indicator = ProgressIndicator()
+        self._index_progress_title = "Чтение стихотворений"
         self.tree = LibraryTree()
         self.editor = PoemEditor()
         self.collection_view = CollectionView()
@@ -108,7 +109,7 @@ class LibraryPage(LibraryCompareMixin, LibraryBatchMixin, LibraryOrderMixin, Lib
         tree_layout = QVBoxLayout()
         tree_layout.setContentsMargins(0, 0, 0, 0)
         tree_layout.addLayout(header_layout)
-        tree_layout.addWidget(self._index_label)
+        tree_layout.addWidget(self._progress_indicator)
         tree_layout.addWidget(self.tree, 1)
         tree_panel = QWidget()
         tree_panel.setLayout(tree_layout)
@@ -258,7 +259,7 @@ class LibraryPage(LibraryCompareMixin, LibraryBatchMixin, LibraryOrderMixin, Lib
         else:
             text = f"Файлов с дубликатами: {len(duplicates)}" if duplicates else "Дубликатов не найдено"
         if self._duplicate_worker is None or not self._duplicate_worker.isRunning():
-            self._index_label.setText(text)
+            self._progress_indicator.set_message(text)
         path = self.editor.current_path
         found = self.index.matches(path) if path else {}
         self.editor.set_copy_count(len(found))
@@ -339,12 +340,19 @@ class LibraryPage(LibraryCompareMixin, LibraryBatchMixin, LibraryOrderMixin, Lib
             return
         self._stop_duplicate_worker()
         self._index_worker = IndexWorker(self._root)
+        self._progress_indicator.set_busy("Чтение стихотворений")
+        self._index_worker.status.connect(self._on_index_status)
         self._index_worker.progress.connect(self._on_index_progress)
         self._index_worker.index_ready.connect(self._on_index_ready)
         self._index_worker.start()
 
+    def _on_index_status(self, message: str) -> None:
+        """Show the current phase of the library index build."""
+        self._index_progress_title = message
+        self._progress_indicator.set_busy(message)
+
     def _on_index_progress(self, done: int, total: int) -> None:
-        self._index_label.setText(f"Чтение стихов: {done}/{total}")
+        self._progress_indicator.set_progress(self._index_progress_title, done, total)
 
     def _on_index_ready(self, entries: dict) -> None:
         self._index_worker.wait()
@@ -367,6 +375,7 @@ class LibraryPage(LibraryCompareMixin, LibraryBatchMixin, LibraryOrderMixin, Lib
         if self.is_indexing() or (self._duplicate_worker is not None and self._duplicate_worker.isRunning()):
             return
         self._duplicate_worker = DuplicateWorker(self.index.keys())
+        self._progress_indicator.set_busy("Поиск дубликатов")
         self._duplicate_worker.progress.connect(self._on_duplicate_progress)
         self._duplicate_worker.duplicates_ready.connect(self._on_duplicates_ready)
         self._duplicate_worker.start()
@@ -384,7 +393,7 @@ class LibraryPage(LibraryCompareMixin, LibraryBatchMixin, LibraryOrderMixin, Lib
         self._duplicate_worker = None
 
     def _on_duplicate_progress(self, done: int, total: int) -> None:
-        self._index_label.setText(f"Поиск дубликатов: {done}/{total}")
+        self._progress_indicator.set_progress("Поиск дубликатов", done, total)
 
     def _on_duplicates_ready(self, duplicates: DuplicateFinder) -> None:
         self._duplicate_worker.wait()

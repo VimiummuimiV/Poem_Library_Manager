@@ -19,6 +19,7 @@ class IndexWorker(QThread):
     """Reads every poem file of the library on all processor cores and emits the index entries."""
 
     progress = pyqtSignal(int, int)
+    status = pyqtSignal(str)
     index_ready = pyqtSignal(object)
 
     def __init__(self, root: Path):
@@ -28,11 +29,14 @@ class IndexWorker(QThread):
     def run(self):
         """Build the index entry of every DOCX file below the root, with the words the dictionary does not know."""
         files = list_poems([self._root])
+        self.status.emit("Чтение стихотворений")
         entries = self._read_in_processes(files)
-        if entries is None:
+        if entries is None or self.isInterruptionRequested():
             return
+        self.status.emit("Проверка орфографии")
         spell_checker.wait_until_loaded()
-        check_spelling(entries.values())
+        if not check_spelling(entries.values(), self.progress.emit, self.isInterruptionRequested):
+            return
         self.index_ready.emit({path: entries[path] for path in files if path in entries})
 
     def _read_in_processes(self, files: list[Path]) -> dict[Path, IndexEntry] | None:

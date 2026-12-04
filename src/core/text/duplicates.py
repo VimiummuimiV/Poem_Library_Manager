@@ -73,16 +73,18 @@ class DuplicateFinder:
         numbers = [self._register(path, key) for path, key in keys.items()]
         self._index_runs(numbers)
         active = [number for number in numbers if self._keys[number]]
+        total = len(active) * 2
         for start in range(0, len(active), _ROWS_PER_BLOCK):
             if is_stopped():
                 return False
             # the later files only: every pair is compared once
             self._link_similar(active[start:start + _ROWS_PER_BLOCK], active[start:])
-            report(min(start + _ROWS_PER_BLOCK, len(active)), len(active))
-        for number in active:
+            report(min(start + _ROWS_PER_BLOCK, len(active)), total)
+        for index, number in enumerate(active, 1):
             if is_stopped():
                 return False
             self._link_contained(number)
+            report(len(active) + index, total)
         return True
 
     def remove(self, path: Path) -> None:
