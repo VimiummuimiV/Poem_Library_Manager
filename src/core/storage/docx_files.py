@@ -32,8 +32,9 @@ def free_parsed_documents(count: int) -> None:
     """Call after each file of a long run: every few files free the DOCX trees that wait in reference cycles.
 
     Their memory is lxml's, which the garbage collector does not count, so alone it frees them too late.
+    Pass 0 to force a collect (e.g. after the last file of a short batch).
     """
-    if count % _COLLECT_EVERY == 0:
+    if count == 0 or count % _COLLECT_EVERY == 0:
         gc.collect()
 
 
@@ -143,11 +144,14 @@ def read_docx(path: Path) -> PoemDocument:
     if paragraphs and _is_title(paragraphs[0], len(paragraphs)):
         title = paragraphs[0].text.strip()
         paragraphs = paragraphs[1:]
-    return PoemDocument(
+    poem = PoemDocument(
         title, body_lines(paragraphs, font_family, font_size), font_family, font_size, title_font_family,
         has_unsupported_content=bool(document.tables or document.inline_shapes),
         is_collection=document.core_properties.category == COLLECTION_CATEGORY,
     )
+    # Drop the reference so free_parsed_documents can reclaim the lxml tree.
+    del document
+    return poem
 
 
 def _write_run(paragraph, run: Run):
@@ -233,3 +237,5 @@ def write_docx(path: Path, poem: PoemDocument) -> None:
         document.add_paragraph(poem.title.strip(), style=TITLE_STYLE)
     write_body(document, poem.lines)
     save_document(document, path)
+    # Drop the reference so free_parsed_documents can reclaim the lxml tree.
+    del document

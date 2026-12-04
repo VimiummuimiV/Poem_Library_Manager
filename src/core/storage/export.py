@@ -5,6 +5,7 @@ from multiprocessing import get_context
 from pathlib import Path
 
 from core.models import PoemDocument, PoemOccurrence
+from core.storage.docx_files import free_parsed_documents
 from core.storage.poem_files import POEM_SUFFIX, write_poem
 from core.text.poem_text import file_stem
 from helpers.files import safe_filename, unique_path
@@ -16,12 +17,16 @@ def _write_batch(items: list[tuple[Path, PoemDocument]]) -> tuple[int, list[str]
     """Write a batch of DOCX files in a child process."""
     exported = 0
     errors = []
-    for path, poem in items:
+    for count, (path, poem) in enumerate(items, 1):
         try:
             write_poem(path, poem)
             exported += 1
         except Exception as error:
             errors.append(f"{path}: {error}")
+        # DOCX trees stay in lxml cycles; free them every few files (same as index/batch).
+        free_parsed_documents(count)
+    # Partial last batch never reaches a multiple of the collect interval by itself.
+    free_parsed_documents(0)
     return exported, errors
 
 
