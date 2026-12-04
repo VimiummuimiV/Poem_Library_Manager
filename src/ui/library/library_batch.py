@@ -106,7 +106,7 @@ class LibraryBatchMixin:
             except Exception as error:
                 worker.errors.append(f"{new.name}: {error}")
         self.editor.reload()
-        self.apply_duplicates()
+        self.apply_index()
         report = f"Изменено файлов: {len(worker.changed)} из {len(files)}."
         if worker.changed:
             report += f"\nКопии оригиналов: {worker.backup_folder}"

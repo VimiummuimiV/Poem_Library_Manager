@@ -96,13 +96,13 @@ class LibraryModel(QStandardItemModel):
         """Return the other files with the same poem."""
         return self._copies.get(path, [])
 
-    def set_errors(self, path: Path | None, count: int) -> None:
-        """Remember how many misspelled words the open file has (only the open file is checked)."""
-        self._errors = {path: count} if path is not None and count else {}
+    def set_errors(self, counts: dict[Path, int]) -> None:
+        """Remember how many misspelled words every file has."""
+        self._errors = {path: count for path, count in counts.items() if count}
         self.layoutChanged.emit()
 
     def errors_of(self, path: Path) -> int:
-        """Return the number of misspelled words of the open file, 0 for any other."""
+        """Return the number of misspelled words of a file."""
         return self._errors.get(path, 0)
 
     def set_open_path(self, path: Path | None) -> None:

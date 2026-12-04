@@ -136,8 +136,8 @@ class LibraryPage(LibraryCompareMixin, LibraryBatchMixin, LibraryOrderMixin, Lib
         self.collection_view.source_requested.connect(self._open_file)
         self.editor.saved.connect(self._on_saved)
         self.editor.renamed.connect(self._on_editor_renamed)
-        self.editor.errors_changed.connect(self.tree.library.set_errors)
-        self.tree.spelling_requested.connect(self.editor.toggle_spelling)
+        self.editor.errors_changed.connect(self._on_errors_changed)
+        self.tree.spelling_requested.connect(self.show_spelling)
         self.tree.compare_toggled.connect(self.toggle_compare)
         self.editor.current_changed.connect(self._on_current_changed)
         self.editor.compare_requested.connect(self.toggle_compare)
@@ -224,7 +224,7 @@ class LibraryPage(LibraryCompareMixin, LibraryBatchMixin, LibraryOrderMixin, Lib
         self.tree.refresh(moves)
         is_reading = self._views.currentWidget() is self.collection_view
         self.tree.library.set_open_path(self.collection_view.path if is_reading else self.editor.current_path)
-        self.apply_duplicates()
+        self.apply_index()
 
     def selected_text(self) -> str:
         """Return the text selected in the editor."""
@@ -239,10 +239,11 @@ class LibraryPage(LibraryCompareMixin, LibraryBatchMixin, LibraryOrderMixin, Lib
         self._duplicates_requested = True
         self._start_duplicate_search()
 
-    def apply_duplicates(self) -> None:
-        """Show the current duplicates everywhere."""
+    def apply_index(self) -> None:
+        """Show the current duplicates and misspelled words everywhere."""
         duplicates = self.index.duplicates()
         self.tree.library.set_duplicates(duplicates)
+        self.tree.library.set_errors(self.index.error_counts())
         if not self.index.duplicates_ready:
             text = "Дубликаты не искались"
         else:
@@ -254,6 +255,13 @@ class LibraryPage(LibraryCompareMixin, LibraryBatchMixin, LibraryOrderMixin, Lib
         self.editor.set_copy_count(len(found))
         if path:
             self.editor.compare.describe(found, self.index.language_of)
+
+    def show_spelling(self, path: Path) -> None:
+        """Open a poem and show or hide its spelling pane."""
+        if path != self.editor.current_path:
+            self._open_file(path)
+        if path == self.editor.current_path:
+            self.editor.toggle_spelling()
 
     def refresh_open_entries(self) -> None:
         """Index the open files again."""
@@ -289,9 +297,16 @@ class LibraryPage(LibraryCompareMixin, LibraryBatchMixin, LibraryOrderMixin, Lib
         else:
             self.tree.select_path(self.editor.current_path, silent=True)
 
+    def _on_errors_changed(self, path: Path | None, count: int) -> None:
+        """Show the misspelled words of the open poem as they are now, and of the others as indexed."""
+        counts = self.index.error_counts()
+        if path is not None:
+            counts[path] = count
+        self.tree.library.set_errors(counts)
+
     def _on_current_changed(self) -> None:
         self.tree.library.set_open_path(self.editor.current_path)
-        self.apply_duplicates()
+        self.apply_index()
 
     def _rebuild_index(self) -> None:
         """Build the index soon: requests that come together (export, folder change, focus) make one build."""
@@ -317,7 +332,7 @@ class LibraryPage(LibraryCompareMixin, LibraryBatchMixin, LibraryOrderMixin, Lib
             self._rebuild_index()
             return
         self.index.replace(entries)
-        self.apply_duplicates()
+        self.apply_index()
         if config.get("auto_duplicates") or self._duplicates_requested:
             self._start_duplicate_search()
 
@@ -355,12 +370,12 @@ class LibraryPage(LibraryCompareMixin, LibraryBatchMixin, LibraryOrderMixin, Lib
         if self.is_indexing():
             return  # the index is being built again; the comparison of the old one is out of date
         self.index.set_duplicates(duplicates)
-        self.apply_duplicates()
+        self.apply_index()
 
     def _on_saved(self, path: Path, poem: PoemDocument) -> None:
         if path.is_relative_to(self._root):
             self.index.set_poem(path, poem)
-            self.apply_duplicates()
+            self.apply_index()
 
     def _on_entry_moved(self, old: Path, new: Path) -> None:
         self.apply_renames([(old, new)])
@@ -396,7 +411,7 @@ class LibraryPage(LibraryCompareMixin, LibraryBatchMixin, LibraryOrderMixin, Lib
         if shown is not None and (shown == path or path in shown.parents):
             self.show_editor()
         self.tree.refresh()
-        self.apply_duplicates()
+        self.apply_index()
 
     def _on_editor_renamed(self, old: Path, new: Path) -> None:
         was_selected = old in self.tree.selected_paths()

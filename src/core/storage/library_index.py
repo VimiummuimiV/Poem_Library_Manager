@@ -1,14 +1,18 @@
 """The library index: duplicates (the same poem written differently) and searchable text."""
-from dataclasses import dataclass
+from collections import Counter
+from collections.abc import Iterable
+from dataclasses import dataclass, field
 from pathlib import Path
 
 from core.models import PoemDocument
+from core.storage.docx_files import free_parsed_documents
 from core.storage.poem_files import read_poem
 from core.text.duplicates import DuplicateFinder, Match
 from core.text.find_replace import find_matches
 from core.text.poem_text import detect_language, display_title
 from core.text.search import SearchableDocument, SearchHit, search_documents
 from core.text.similarity import similarity_key
+from core.text.spelling import WORD_PATTERN, spell_checker
 
 
 @dataclass
@@ -20,6 +24,8 @@ class IndexEntry:
     title: str
     body: str
     language: str
+    words: Counter[str]
+    misspelled: dict[str, int] = field(default_factory=dict)  # the words the dictionary does not know, with their counts
 
 
 def make_entry(poem: PoemDocument) -> IndexEntry:
@@ -27,7 +33,8 @@ def make_entry(poem: PoemDocument) -> IndexEntry:
     body = poem.body
     document = SearchableDocument(display_title(poem.title, body), poem.title, body)
     language = detect_language(f"{poem.title}\n{body}")
-    return IndexEntry(similarity_key(body), document, poem.title, body, language)
+    words = Counter(match.group() for match in WORD_PATTERN.finditer(f"{poem.title}\n{body}"))
+    return IndexEntry(similarity_key(body), document, poem.title, body, language, words)
 
 
 def read_entry(path: Path) -> IndexEntry | None:
@@ -37,6 +44,24 @@ def read_entry(path: Path) -> IndexEntry | None:
         return None if poem.is_collection else make_entry(poem)
     except Exception:
         return None
+
+
+def read_entries(paths: list[Path]) -> dict[Path, IndexEntry]:
+    """Read poem files into index entries: the work of one process of the pool that builds the index."""
+    entries = {}
+    for count, path in enumerate(paths, 1):
+        if (entry := read_entry(path)) is not None:
+            entries[path] = entry
+        free_parsed_documents(count)
+    return entries
+
+
+def check_spelling(entries: Iterable[IndexEntry]) -> None:
+    """Find the words of the entries that the dictionary does not know; every word is looked up once."""
+    entries = list(entries)
+    unknown = {word for word in set().union(*(entry.words for entry in entries)) if spell_checker.is_unknown(word)}
+    for entry in entries:
+        entry.misspelled = {word: count for word, count in entry.words.items() if word in unknown}
 
 
 def moved_path(path: Path, moves: list[tuple[Path, Path]]) -> Path:
@@ -72,6 +97,7 @@ class LibraryIndex:
     def set_poem(self, path: Path, poem: PoemDocument) -> None:
         """Index the new content of one file."""
         entry = self._entries[path] = make_entry(poem)
+        check_spelling([entry])
         if self.duplicates_ready:
             self._duplicates.add(path, entry.key)
 
@@ -93,6 +119,14 @@ class LibraryIndex:
     def duplicates(self) -> dict[Path, list[Path]]:
         """Return every file that has duplicates, with them."""
         return self._duplicates.all_matches()
+
+    def error_counts(self) -> dict[Path, int]:
+        """Return how many misspelled words every poem that has some contains."""
+        counts = {
+            path: sum(count for word, count in entry.misspelled.items() if not spell_checker.is_accepted(word))
+            for path, entry in self._entries.items()
+        }
+        return {path: count for path, count in counts.items() if count}
 
     def language_of(self, path: Path) -> str:
         """Return the script of an indexed poem, empty when unknown."""

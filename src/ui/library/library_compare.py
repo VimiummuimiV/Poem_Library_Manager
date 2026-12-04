@@ -20,7 +20,7 @@ class LibraryCompareMixin:
         copies = list(self.index.matches(path))
         if copies:
             self.editor.show_compare(copies)
-            self.apply_duplicates()
+            self.apply_index()
 
     def toggle_compare(self, path: Path | None = None) -> None:
         """Close the comparison when it is open for the poem (the one of the editor by default), open it otherwise."""
@@ -64,7 +64,7 @@ class LibraryCompareMixin:
         self.editor.open_document(path)
         self.tree.select_path(path, silent=True)
         self.editor.show_compare([other for other in others if other is not None])
-        self.apply_duplicates()
+        self.apply_index()
 
     def _delete_compared(self, title: str, choose) -> None:
         """Trash the files choose picks from the shown ones (the left one first); one always remains."""
@@ -101,7 +101,7 @@ class LibraryCompareMixin:
                 self.editor.show_compare(others)
         elif not self.editor.compare.paths():
             self.editor.close_compare()
-        self.apply_duplicates()
+        self.apply_index()
 
     def _confirm_trash(self, title: str, victims: list[Path], remaining: list[Path]) -> bool:
         def listed(paths: list[Path]) -> str:

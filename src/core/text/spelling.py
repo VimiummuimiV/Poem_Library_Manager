@@ -1,5 +1,7 @@
 """Romanian spell checking of Latin words with the bundled Hunspell dictionary."""
+import gc
 import re
+import threading
 from itertools import islice, product
 from pathlib import Path
 
@@ -14,6 +16,7 @@ _CEDILLA_TO_COMMA = str.maketrans("şţŞŢ", "șțȘȚ")
 _LETTER_VARIANTS = {"a": "aăâ", "ă": "ăâa", "â": "âîa", "i": "iî", "î": "îâi", "s": "sș", "t": "tț"}
 _MAXIMUM_VARIABLE_LETTERS = 8
 _MAXIMUM_SUGGESTIONS = 7
+_LOAD_TIMEOUT_SECONDS = 10
 # frequent words that are valid without their diacritics too, yet in Romanian text always carry them
 _ALWAYS_WITH_DIACRITICS = {"si": "și", "in": "în"}
 # Spellings used before the 1993 reform, and the same typed without diacritics.
@@ -22,6 +25,10 @@ _OLD_FORMS = {
     "sîntem": "suntem", "sântem": "suntem", "sintem": "suntem",
     "sînteți": "sunteți", "sânteți": "sunteți", "sinteți": "sunteți", "sinteti": "sunteți",
 }
+
+
+def _normalized(word: str) -> str:
+    return word.translate(_CEDILLA_TO_COMMA).replace("’", "'")
 
 
 def _follows_modern_rule(word: str) -> bool:
@@ -44,6 +51,7 @@ class SpellChecker:
         self._ignored: set[str] = set()
         self._suggestion_cache: dict[str, list[str]] = {}
         self._known: dict[str, bool] = {}
+        self._loaded = threading.Event()
 
     @property
     def is_ready(self) -> bool:
@@ -52,20 +60,37 @@ class SpellChecker:
 
     def load(self, base_path: Path) -> None:
         """Load base_path.aff and base_path.dic; takes about a second."""
-        self._dictionary = Dictionary.from_files(str(base_path))
+        gc.disable()  # millions of objects are made and kept: collecting while they are made only stalls the window
+        try:
+            self._dictionary = Dictionary.from_files(str(base_path))
+        finally:
+            gc.enable()
+            gc.freeze()  # later collections skip the dictionary, which is never freed
+            self._loaded.set()
+
+    def wait_until_loaded(self) -> None:
+        """Block the calling thread until the dictionary is loaded, or failed to load."""
+        self._loaded.wait(_LOAD_TIMEOUT_SECONDS)
 
     def is_correct(self, word: str) -> bool:
-        """True for a known word, and for anything that is not a Romanian Latin word."""
+        """True for a known word, a word the user accepted, and anything that is not a Romanian Latin word."""
+        return not self.is_unknown(word) or self.is_accepted(word)
+
+    def is_unknown(self, word: str) -> bool:
+        """True when the dictionary does not know a Romanian Latin word; the words of the user are not considered."""
         if self._dictionary is None or len(word) < 2 or not _LATIN_ONLY.fullmatch(word):
-            return True
-        word = word.translate(_CEDILLA_TO_COMMA).replace("’", "'")
-        if word.casefold() in self._ignored or word.casefold() in self._words.get("words", []):
-            return True
+            return False
+        word = _normalized(word)
         if word not in self._known:
             self._known[word] = self._dictionary.lookup(word.replace("'", "-")) or all(
                 self._dictionary.lookup(part) for part in re.split(r"[-']", word) if part
             )
-        return self._known[word]
+        return not self._known[word]
+
+    def is_accepted(self, word: str) -> bool:
+        """True for a word the user added to the dictionary or skipped."""
+        folded = _normalized(word).casefold()
+        return folded in self._ignored or folded in self._words.get("words", [])
 
     def autocorrection(self, word: str) -> str | None:
         """Return the only safe correction of an unknown word, None when there is doubt."""

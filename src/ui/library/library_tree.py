@@ -33,7 +33,7 @@ class LibraryTree(QTreeView):
 
     file_selected = pyqtSignal(object)
     entry_moved = pyqtSignal(object, object)
-    spelling_requested = pyqtSignal()
+    spelling_requested = pyqtSignal(object)
     entry_deleted = pyqtSignal(object)
     compare_requested = pyqtSignal(object)
     compare_toggled = pyqtSignal(object)
@@ -161,7 +161,7 @@ class LibraryTree(QTreeView):
                 and self._delegate.error_badge_rect(
                     self.visualRect(index), bool(self.library.copies_of(self.library.path_of(index)))
                 ).contains(position)):
-            self.spelling_requested.emit()
+            self.spelling_requested.emit(self.library.path_of(index))
             return
         self._user_navigation = True
         super().mousePressEvent(event)
