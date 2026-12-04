@@ -1,6 +1,6 @@
 """A reusable scroll area with hidden scrollbars, wheel scrolling and middle-button panning."""
-from PyQt6.QtCore import QEvent, Qt
-from PyQt6.QtWidgets import QApplication, QFrame, QScrollArea, QVBoxLayout, QWidget
+from PyQt6.QtCore import QEvent, QSize, Qt
+from PyQt6.QtWidgets import QApplication, QFrame, QScrollArea, QSizePolicy, QVBoxLayout, QWidget
 
 
 class ScrollableContainer(QWidget):
@@ -8,13 +8,21 @@ class ScrollableContainer(QWidget):
 
     def __init__(self, content: QWidget | None = None, orientation=Qt.Orientation.Horizontal, parent=None):
         super().__init__(parent)
+        self.setObjectName("scrollableContainer")
         self._orientation = orientation
+        if orientation == Qt.Orientation.Horizontal:
+            self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+        else:
+            self.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Expanding)
         self._scroll_area = QScrollArea()
+        self._scroll_area.setObjectName("scrollableArea")
         self._scroll_area.setFrameShape(QFrame.Shape.NoFrame)
         self._scroll_area.setWidgetResizable(False)
         self._scroll_area.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self._scroll_area.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self._scroll_area.setAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignTop)
+        self._scroll_area.setMinimumSize(0, 0)
+        self._scroll_area.viewport().setObjectName("scrollableViewport")
         self._dragging = False
         self._drag_start_position = None
         self._drag_start_value = None
@@ -38,6 +46,21 @@ class ScrollableContainer(QWidget):
         for widget in self._filtered_widgets:
             widget.installEventFilter(self)
         self._sync_content_size()
+        self.updateGeometry()
+
+    def sizeHint(self) -> QSize:
+        """Prefer the content size so the container does not grow beyond it on the fixed axis."""
+        content = self._scroll_area.widget()
+        if content is None:
+            return super().sizeHint()
+        return content.sizeHint().expandedTo(content.minimumSizeHint())
+
+    def minimumSizeHint(self) -> QSize:
+        """Minimum follows the content."""
+        content = self._scroll_area.widget()
+        if content is None:
+            return super().minimumSizeHint()
+        return content.minimumSizeHint()
 
     def _scrollbar(self):
         if self._orientation == Qt.Orientation.Vertical:
@@ -51,12 +74,14 @@ class ScrollableContainer(QWidget):
         content.adjustSize()
         hint = content.sizeHint().expandedTo(content.minimumSizeHint())
         if self._orientation == Qt.Orientation.Horizontal:
-            content.resize(hint.width(), max(hint.height(), self._scroll_area.viewport().height()))
+            # Keep preferred height; only stretch width if the viewport is wider is not wanted
+            # (content stays at preferred size so scroll works and height stays content-sized).
+            content.resize(hint.width(), hint.height())
         else:
-            content.resize(max(hint.width(), self._scroll_area.viewport().width()), hint.height())
+            content.resize(hint.width(), hint.height())
 
     def resizeEvent(self, event) -> None:
-        """Keep the content's cross-axis size aligned with the viewport."""
+        """Keep the content size in sync after the viewport changes."""
         super().resizeEvent(event)
         self._sync_content_size()
 

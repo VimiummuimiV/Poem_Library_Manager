@@ -68,3 +68,12 @@ QProgressBar#progressIndicatorBar::chunk {
     background: $accent;
     border-radius: 2px;
 }
+
+/* ScrollableContainer: no extra background behind the content. */
+QWidget#scrollableContainer,
+QScrollArea#scrollableArea,
+QWidget#scrollableViewport {
+    background: transparent;
+    border: none;
+}
+
