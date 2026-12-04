@@ -14,6 +14,8 @@ from components.stat_card import StatCard
 from core.models import PoemOccurrence
 from core.state.ui_state import ui_state
 from core.text.poem_text import display_title
+from core.workers.restore_worker import RestoreWorker
+from core.workers.export_worker import ExportWorker
 from core.workers.scan_worker import ScanWorker
 from themes.theme import theme_manager
 from ui.analysis.analysis_actions import AnalysisActionsMixin
@@ -38,6 +40,11 @@ class AnalysisPage(AnalysisActionsMixin, QWidget):
         self.root: Path | None = Path(saved_root) if saved_root and Path(saved_root).is_dir() else None
         self.groups: list[list[PoemOccurrence]] = []
         self.scan_worker: ScanWorker | None = None
+        self.restore_worker: RestoreWorker | None = None
+        self.restore_source: Path | None = None
+        self.export_worker: ExportWorker | None = None
+        self.export_folder: Path | None = None
+        self.export_open_in_library = True
 
         self.open_button = IconButton("line/folder-open-line.svg", "Открыть папку с TXT")
         self.path_label = ElidedLabel()
@@ -117,9 +124,10 @@ class AnalysisPage(AnalysisActionsMixin, QWidget):
 
     def shutdown(self) -> None:
         """Stop the background scan."""
-        if self.scan_worker is not None:
-            self.scan_worker.requestInterruption()
-            self.scan_worker.wait()
+        for worker in (self.scan_worker, self.restore_worker, self.export_worker):
+            if worker is not None and worker.isRunning():
+                worker.requestInterruption()
+                worker.wait()
 
     def start_scan(self) -> None:
         """Scan the chosen folder in the background."""
@@ -149,7 +157,10 @@ class AnalysisPage(AnalysisActionsMixin, QWidget):
 
     def update_buttons(self) -> None:
         """Enable the buttons that make sense now."""
-        scanning = bool(self.scan_worker and self.scan_worker.isRunning())
+        scanning = any(
+            worker is not None and worker.isRunning()
+            for worker in (self.scan_worker, self.restore_worker, self.export_worker)
+        )
         selected_copy = self.selected_occurrence() is not None
         item = self.results_tree.currentItem()
         self.open_button.setEnabled(not scanning)

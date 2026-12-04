@@ -6,13 +6,14 @@ from PyQt6.QtCore import QUrl
 from PyQt6.QtGui import QDesktopServices
 from PyQt6.QtWidgets import QFileDialog, QMenu, QMessageBox
 
-from core.state.ui_state import ui_state
-from core.storage.backup import load_backup, save_backup
 from core.models import PoemDocument
-from core.storage.export import export_unique_poems
+from core.state.ui_state import ui_state
+from core.storage.backup import save_backup
 from core.storage.poem_files import POEM_SUFFIX, TEXT_SUFFIX, write_poem
 from core.storage.source_files import remove_poem
 from core.text.poem_text import file_stem
+from core.workers.export_worker import ExportWorker
+from core.workers.restore_worker import RestoreWorker
 from ui.dialogs.export_dialog import ExportDialog
 
 _SQLITE_FILTER = "База данных SQLite (*.db *.sqlite3 *.sqlite);;Все файлы (*.*)"
@@ -51,35 +52,72 @@ class AnalysisActionsMixin:
         self.status_message.emit(f"Резервная копия сохранена: {filename}")
 
     def restore_library(self) -> None:
-        """Load the analysis result from a SQLite backup."""
-        filename, _ = QFileDialog.getOpenFileName(self, "Восстановить из резервной копии", self._start_dir(), _SQLITE_FILTER)
-        if not filename:
+        """Load the analysis result from a SQLite backup in the background."""
+        filename, _ = QFileDialog.getOpenFileName(
+            self, "Восстановить из резервной копии", self._start_dir(), _SQLITE_FILTER
+        )
+        if not filename or (self.restore_worker is not None and self.restore_worker.isRunning()):
             return
-        try:
-            groups = load_backup(Path(filename))
-        except Exception as error:
-            QMessageBox.critical(self, "Не удалось восстановить", str(error))
-            return
-        self.preview.clear()
-        self.load_groups(groups)
-        self.status_message.emit(f"Восстановлено из {Path(filename).name}")
+        self.progress_bar.setRange(0, 0)
+        self.progress_bar.show()
+        self.restore_source = Path(filename)
+        self.restore_worker = RestoreWorker(self.restore_source)
+        self.restore_worker.restored.connect(self._restore_finished)
+        self.restore_worker.finished.connect(self._restore_worker_finished)
+        self.restore_worker.start()
+        self.update_buttons()
+
+    def _restore_finished(self, groups, error: str) -> None:
+        """Apply a restored backup after its background read finishes."""
+        self.progress_bar.hide()
+        if error:
+            QMessageBox.critical(self, "Не удалось восстановить", error)
+        else:
+            self.preview.clear()
+            self.load_groups(groups)
+            self.status_message.emit(f"Восстановлено из {self.restore_source.name}")
+
+    def _restore_worker_finished(self) -> None:
+        """Release the completed restore worker on the GUI thread."""
+        self.restore_worker = None
+        self.restore_source = None
+        self.update_buttons()
 
     def export_unique(self) -> None:
-        """Ask for a folder and export one copy of every poem to it as DOCX."""
+        """Ask for a folder and export one copy of every poem in background processes."""
         dialog = ExportDialog(self.root, self)
         if not dialog.exec():
             return
         folder = dialog.folder()
-        try:
-            exported, errors = export_unique_poems(self.groups, folder)
-        except OSError as error:
-            QMessageBox.critical(self, "Не удалось экспортировать", str(error))
+        if self.export_worker is not None and self.export_worker.isRunning():
             return
+        self.progress_bar.setRange(0, 0)
+        self.progress_bar.show()
+        self.export_folder = folder
+        self.export_open_in_library = dialog.open_in_library()
+        self.export_worker = ExportWorker(self.groups, folder)
+        self.export_worker.progress.connect(self._update_progress)
+        self.export_worker.finished_export.connect(self._export_finished)
+        self.export_worker.finished.connect(self._export_worker_finished)
+        self.export_worker.start()
+        self.update_buttons()
+
+    def _export_finished(self, exported: int, errors: list[str]) -> None:
+        """Report the completed background export."""
+        self.progress_bar.hide()
         if errors:
-            QMessageBox.warning(self, "Экспорт завершён с ошибками", "\n".join(errors[:10]))
+            QMessageBox.warning(self, "Экспорт завершён с ошибками", "\\n".join(errors[:10]))
         skipped = sum(len(group) - 1 for group in self.groups)
-        self.status_message.emit(f"Экспортировано: {exported}, пропущено дубликатов: {skipped}. Папка: {folder}")
-        self.export_finished.emit(folder, dialog.open_in_library())
+        self.status_message.emit(
+            f"Экспортировано: {exported}, пропущено дубликатов: {skipped}. Папка: {self.export_folder}"
+        )
+        self.export_finished.emit(self.export_folder, self.export_open_in_library)
+
+    def _export_worker_finished(self) -> None:
+        """Release the completed export worker on the GUI thread."""
+        self.export_worker = None
+        self.export_folder = None
+        self.update_buttons()
 
     def save_selected(self) -> None:
         """Save the selected poem as a DOCX or TXT file."""

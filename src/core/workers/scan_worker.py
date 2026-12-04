@@ -1,18 +1,18 @@
 """Background scan of the TXT files of a folder."""
+import os
+from concurrent.futures import ProcessPoolExecutor, as_completed
+from multiprocessing import get_context
 from pathlib import Path
 
 from PyQt6.QtCore import QThread, pyqtSignal
 
-from core.deduplication import build_groups
-from core.models import PoemOccurrence
-from core.text.poem_text import LANGUAGES, detect_language, normalize_poem, read_txt, split_poems
+from core.storage.source_scan import build_scan_groups, is_language_folder, scan_files
 
-_LANGUAGE_FOLDERS = {language.casefold() for language in LANGUAGES}
-_MINIMUM_POEM_LENGTH = 20
+_FILES_PER_TASK = 10
 
 
 class ScanWorker(QThread):
-    """Scans a folder and emits the groups of found poems."""
+    """Scans TXT files in separate processes and emits the groups of found poems."""
 
     progress = pyqtSignal(int, int)
     status = pyqtSignal(str)
@@ -23,33 +23,47 @@ class ScanWorker(QThread):
         self._root = root
 
     def run(self):
-        """Read every TXT file below the root, outside the language export folders."""
+        """Read every TXT file below the root without running CPU-bound parsing in the GUI process."""
         files = sorted(
             (
                 path for path in self._root.rglob("*")
                 if path.is_file()
                 and path.suffix.lower() == ".txt"
                 and not path.name.startswith("~$")
-                and not any(part.casefold() in _LANGUAGE_FOLDERS for part in path.relative_to(self._root).parts[:-1])
+                and not any(is_language_folder(part) for part in path.relative_to(self._root).parts[:-1])
             ),
             key=lambda path: str(path).casefold(),
         )
-
-        poems: list[PoemOccurrence] = []
-        errors: list[tuple[Path, str]] = []
         total = len(files)
-
-        for index, path in enumerate(files, 1):
-            if self.isInterruptionRequested():
-                return
-            try:
-                self.status.emit(f"Проверка: {path.relative_to(self._root)}")
-                for block_number, (heading, poem_text, *_) in enumerate(split_poems(read_txt(path)[0]), 1):
-                    if len(normalize_poem(poem_text)) < _MINIMUM_POEM_LENGTH:
-                        continue
-                    poems.append(PoemOccurrence(path, heading, poem_text, block_number, detect_language(poem_text)))
-            except Exception as error:
-                errors.append((path, str(error)))
-            self.progress.emit(index, total)
-
-        self.scan_finished.emit(build_groups(poems), errors, total)
+        tasks = [files[start:start + _FILES_PER_TASK] for start in range(0, total, _FILES_PER_TASK)]
+        poems = []
+        errors = []
+        if self.isInterruptionRequested():
+            return
+        try:
+            if tasks:
+                workers = max(1, min(os.cpu_count() or 1, len(tasks)))
+                with ProcessPoolExecutor(max_workers=workers, mp_context=get_context("spawn")) as pool:
+                    futures = {pool.submit(scan_files, task): len(task) for task in tasks}
+                    done = 0
+                    for future in as_completed(futures):
+                        if self.isInterruptionRequested():
+                            for pending in futures:
+                                pending.cancel()
+                            return
+                        batch_poems, batch_errors = future.result()
+                        poems.extend(batch_poems)
+                        errors.extend(batch_errors)
+                        done += futures[future]
+                        self.progress.emit(done, total)
+                        self.status.emit(f"Обработано TXT-файлов: {done} из {total}")
+                    if self.isInterruptionRequested():
+                        return
+                    groups = pool.submit(build_scan_groups, poems).result()
+            else:
+                groups = []
+        except Exception as error:
+            errors.append((self._root, f"Ошибка фоновой обработки: {error}"))
+            groups = []
+        if not self.isInterruptionRequested():
+            self.scan_finished.emit(groups, errors, total)
