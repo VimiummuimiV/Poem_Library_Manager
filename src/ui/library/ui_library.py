@@ -59,11 +59,12 @@ class LibraryPage(LibraryCompareMixin, LibraryBatchMixin, LibraryOrderMixin, Lib
         self._path_label = ElidedLabel()
         new_folder_button = IconButton("line/folder-add-line.svg", "Новая папка")
         new_poem_button = IconButton("line/file-add-line.svg", "Новое стихотворение")
-        script_button = IconButton("line/translate-line.svg", "Кириллица и латиница: выделить или транслитерировать")
-        expand_button = IconButton("line/arrow-down-double-line.svg", "Развернуть все папки")
-        collapse_button = IconButton("line/arrow-up-double-line.svg", "Свернуть все папки")
-        duplicates_button = IconButton("line/file-copy-line.svg", "Дубликаты: найти или искать автоматически")
+        self._script_button = IconButton("line/translate-line.svg", "Кириллица и латиница: выделить или транслитерировать")
+        self._expand_button = IconButton("line/arrow-down-double-line.svg", "Развернуть все папки")
+        self._collapse_button = IconButton("line/arrow-up-double-line.svg", "Свернуть все папки")
+        self._duplicates_button = IconButton("line/file-copy-line.svg", "Дубликаты: найти или искать автоматически")
         archive_button = IconButton("line/archive-line.svg", "Перенос библиотеки: экспорт и импорт ZIP")
+        self._script_actions = []
         self._index_label = QLabel()
         self._index_label.setObjectName("mutedLabel")
         self.tree = LibraryTree()
@@ -72,32 +73,37 @@ class LibraryPage(LibraryCompareMixin, LibraryBatchMixin, LibraryOrderMixin, Lib
         self._views = QStackedWidget()
         self._views.addWidget(self.editor)
         self._views.addWidget(self.collection_view)
-        script_menu = QMenu(script_button)
-        script_menu.addAction("Выделить все на кириллице", partial(self.select_language, "Cyrillic"))
-        script_menu.addAction("Выделить все на латинице", partial(self.select_language, "Latin"))
+        script_menu = QMenu(self._script_button)
+        self._script_actions.extend((
+            script_menu.addAction("Выделить все на кириллице", partial(self.select_language, "Cyrillic")),
+            script_menu.addAction("Выделить все на латинице", partial(self.select_language, "Latin")),
+        ))
         script_menu.addSeparator()
-        script_menu.addAction("Всё с кириллицы → в латиницу", partial(self.convert_language, "Cyrillic"))
-        script_menu.addAction("Всё с латиницы → в кириллицу", partial(self.convert_language, "Latin"))
-        script_button.setMenu(script_menu)
-        script_button.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
+        self._script_actions.extend((
+            script_menu.addAction("Всё с кириллицы → в латиницу", partial(self.convert_language, "Cyrillic")),
+            script_menu.addAction("Всё с латиницы → в кириллицу", partial(self.convert_language, "Latin")),
+        ))
+        self._script_button.setMenu(script_menu)
+        self._script_button.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
         archive_menu = QMenu(archive_button)
-        archive_menu.addAction(load_icon("line/upload-line.svg"), "Экспорт библиотеки в ZIP…", self.export_archive)
+        self._export_action = archive_menu.addAction(load_icon("line/upload-line.svg"), "Экспорт библиотеки в ZIP…", self.export_archive)
         archive_menu.addAction(load_icon("line/download-line.svg"), "Импорт библиотеки из ZIP…", self.import_archive)
         archive_button.setMenu(archive_menu)
         archive_button.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
-        duplicates_menu = QMenu(duplicates_button)
-        duplicates_menu.addAction("Найти дубликаты", self.search_duplicates)
+        duplicates_menu = QMenu(self._duplicates_button)
+        self._find_duplicates_action = duplicates_menu.addAction("Найти дубликаты", self.search_duplicates)
         auto_action = duplicates_menu.addAction("Искать автоматически при запуске и после изменений")
+        self._auto_duplicates_action = auto_action
         auto_action.setCheckable(True)
         auto_action.setChecked(config.get("auto_duplicates"))
         auto_action.toggled.connect(self._set_auto_duplicates)
-        duplicates_button.setMenu(duplicates_menu)
-        duplicates_button.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
+        self._duplicates_button.setMenu(duplicates_menu)
+        self._duplicates_button.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
 
         header_layout = QHBoxLayout()
         header_layout.addWidget(open_button)
         header_layout.addWidget(self._path_label, 1)
-        for button in (new_folder_button, new_poem_button, script_button, duplicates_button, archive_button, expand_button, collapse_button):
+        for button in (new_folder_button, new_poem_button, self._script_button, self._duplicates_button, archive_button, self._expand_button, self._collapse_button):
             header_layout.addWidget(button)
         tree_layout = QVBoxLayout()
         tree_layout.setContentsMargins(0, 0, 0, 0)
@@ -118,8 +124,9 @@ class LibraryPage(LibraryCompareMixin, LibraryBatchMixin, LibraryOrderMixin, Lib
         open_button.clicked.connect(self._choose_root)
         new_folder_button.clicked.connect(self.tree.create_folder_here)
         new_poem_button.clicked.connect(self.tree.create_poem_here)
-        expand_button.clicked.connect(self.tree.expandAll)
-        collapse_button.clicked.connect(self.tree.collapseAll)
+        self._expand_button.clicked.connect(self.tree.expandAll)
+        self._collapse_button.clicked.connect(self.tree.collapseAll)
+        self._set_poem_actions_enabled(False)
         self.tree.file_selected.connect(self._open_file)
         self.tree.entry_moved.connect(self._on_entry_moved)
         self.tree.entry_deleted.connect(self._on_entry_deleted)
@@ -241,6 +248,8 @@ class LibraryPage(LibraryCompareMixin, LibraryBatchMixin, LibraryOrderMixin, Lib
 
     def apply_index(self) -> None:
         """Show the current duplicates and misspelled words everywhere."""
+        has_poems = bool(self.index.keys())
+        self._set_poem_actions_enabled(has_poems)
         duplicates = self.index.duplicates()
         self.tree.library.set_duplicates(duplicates)
         self.tree.library.set_errors(self.index.error_counts())
@@ -255,6 +264,18 @@ class LibraryPage(LibraryCompareMixin, LibraryBatchMixin, LibraryOrderMixin, Lib
         self.editor.set_copy_count(len(found))
         if path:
             self.editor.compare.describe(found, self.index.language_of)
+
+    def _set_poem_actions_enabled(self, enabled: bool) -> None:
+        """Enable actions that require at least one poem in the library."""
+        self._script_button.setEnabled(enabled)
+        self._duplicates_button.setEnabled(enabled)
+        self._expand_button.setEnabled(enabled)
+        self._collapse_button.setEnabled(enabled)
+        self._export_action.setEnabled(enabled)
+        self._find_duplicates_action.setEnabled(enabled)
+        self._auto_duplicates_action.setEnabled(enabled)
+        for action in self._script_actions:
+            action.setEnabled(enabled)
 
     def show_spelling(self, path: Path) -> None:
         """Open a poem and show or hide its spelling pane."""
@@ -333,7 +354,7 @@ class LibraryPage(LibraryCompareMixin, LibraryBatchMixin, LibraryOrderMixin, Lib
             return
         self.index.replace(entries)
         self.apply_index()
-        if config.get("auto_duplicates") or self._duplicates_requested:
+        if self.index.keys() and (config.get("auto_duplicates") or self._duplicates_requested):
             self._start_duplicate_search()
 
     def _set_auto_duplicates(self, enabled: bool) -> None:

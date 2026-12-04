@@ -30,6 +30,8 @@ def default_archive_name() -> str:
 def export_library(root: Path, target: Path) -> int:
     """Write every poem and collection below root, with the empty folders and collection recipes; returns the file count."""
     files = list_poems([root])
+    if not any(not is_collection(path) for path in files):
+        raise ArchiveError("В библиотеке нет стихотворений для экспорта.")
     folders = sorted(str(path.relative_to(root)) for path in root.rglob("*") if path.is_dir())
     recipes = {}
     for path in files:

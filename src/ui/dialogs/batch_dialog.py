@@ -66,6 +66,8 @@ class BatchDialog(QDialog):
                         self._ellipsis_box, self._title_font[0], self._body_font[0]):
             control.toggled.connect(self._update_buttons)
         self._update_buttons()
+        self.setSizeGripEnabled(False)
+        self.setFixedSize(self.sizeHint())
 
     def plan(self) -> BatchPlan:
         """Return the plan of what is ticked."""

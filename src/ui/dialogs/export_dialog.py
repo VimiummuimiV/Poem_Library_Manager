@@ -60,6 +60,8 @@ class ExportDialog(QDialog):
         main_layout.addWidget(QLabel("Существующие файлы не заменяются: новые получают номер (2)."))
         main_layout.addWidget(self._open_box)
         main_layout.addWidget(buttons)
+        self.setSizeGripEnabled(False)
+        self.setFixedSize(self.sizeHint())
 
         self._buttons["source"].setEnabled(source_root is not None)
         choice = stored.get("target", "source")

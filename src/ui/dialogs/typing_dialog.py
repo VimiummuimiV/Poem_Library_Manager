@@ -5,11 +5,11 @@ from settings.config import config
 
 # (setting, text, hint); the settings live in settings/config.json
 OPTIONS = (
-    ("spell_check", "Проверка орфографии (латиница)", "Неверные слова подчёркиваются; правый щелчок и F7 предлагают замену"),
-    ("autocorrect", "Диакритика: ș ț ă â î", "Слово без этих букв исправляется, когда подходит один вариант; Ctrl+Z отменяет"),
-    ("live_dashes", "Тире: дефис между пробелами становится –", ""),
-    ("auto_comma_space", "Пробел после запятой", "Ставится сам и не стирается"),
-    ("live_ellipsis", "Многоточие: три точки становятся …", ""),
+    ("spell_check", "Проверка орфографии (латиница)", "Ошибки подчёркиваются; варианты исправления доступны в контекстном меню и панели F7"),
+    ("autocorrect", "Автоисправление румынских диакритических знаков", "Восстанавливает ș, ț, ă, â и î, если найден единственный подходящий вариант; Ctrl+Z отменяет исправление"),
+    ("live_dashes", "Замена дефиса между пробелами на тире (–)", "Если перед дефисом и после него есть пробелы, они сохраняются, а дефис заменяется на тире"),
+    ("auto_comma_space", "Автоматический пробел после запятой", "После ввода запятой добавляется пробел; он не удаляется при стирании запятой"),
+    ("live_ellipsis", "Замена трёх точек на многоточие (…)", "Три последовательные точки автоматически заменяются типографским многоточием"),
 )
 
 
@@ -31,6 +31,8 @@ class TypingDialog(QDialog):
         buttons.accepted.connect(self.accept)
         buttons.rejected.connect(self.reject)
         main_layout.addWidget(buttons)
+        self.setSizeGripEnabled(False)
+        self.setFixedSize(self.sizeHint())
 
     def apply(self) -> set[str]:
         """Save what is ticked; returns the settings that changed."""

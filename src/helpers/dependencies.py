@@ -9,9 +9,9 @@ from pathlib import Path
 
 _REQUIREMENTS_FILE = Path(__file__).resolve().parents[2] / "requirements.txt"
 _MANUAL_HINT = (
-    "Automatic install failed (on Arch/Manjaro pip is blocked outside a virtual environment).\n"
-    "Either create one:  python -m venv venv && source venv/bin/activate\n"
-    "or install system packages:  sudo pacman -S python-pyqt6 python-docx"
+    "Automatic package installation failed.\n"
+    "On Arch Linux, install compatible system packages with pacman or review the pip error above.\n"
+    "Using pip with --break-system-packages can conflict with packages managed by pacman."
 )
 
 
@@ -40,11 +40,38 @@ def _broken_requirements() -> tuple[list[str], list[str]]:
 
 
 def _install(arguments: list[str]) -> None:
+    """Install with pip, retrying only a PEP 668 refusal with its explicit override."""
+    command = [sys.executable, "-m", "pip", "install", *arguments]
     try:
-        subprocess.check_call([sys.executable, "-m", "pip", "install", *arguments])
-    except (subprocess.CalledProcessError, OSError):
+        result = subprocess.run(command, check=True, text=True, capture_output=True)
+    except subprocess.CalledProcessError as error:
+        output = f"{error.stdout or ''}\n{error.stderr or ''}".lower()
+        if "externally-managed-environment" not in output and "externally managed environment" not in output:
+            if error.stdout:
+                print(error.stdout)
+            if error.stderr:
+                print(error.stderr)
+            print(_MANUAL_HINT)
+            raise SystemExit(1) from error
+        print("The system Python is externally managed (PEP 668).")
+        print("Retrying with --break-system-packages; this may conflict with pacman-managed Python packages.")
+        try:
+            subprocess.run(
+                [sys.executable, "-m", "pip", "install", "--break-system-packages", *arguments],
+                check=True,
+            )
+        except (subprocess.CalledProcessError, OSError) as retry_error:
+            print(_MANUAL_HINT)
+            raise SystemExit(1) from retry_error
+    except OSError as error:
+        print(f"Could not start pip: {error}")
         print(_MANUAL_HINT)
-        raise SystemExit(1)
+        raise SystemExit(1) from error
+    else:
+        if result.stdout:
+            print(result.stdout)
+        if result.stderr:
+            print(result.stderr)
 
 
 def ensure_dependencies() -> None:

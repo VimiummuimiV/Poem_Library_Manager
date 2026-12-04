@@ -17,6 +17,8 @@ class LibraryArchiveMixin:
 
     def export_archive(self) -> None:
         """Save every poem and collection of the library into one ZIP."""
+        if not self.index.keys():
+            return
         if not self.editor.commit():
             return
         root = self.tree.library.root
@@ -26,7 +28,7 @@ class LibraryArchiveMixin:
         QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
         try:
             count = export_library(root, Path(filename))
-        except OSError as error:
+        except (ArchiveError, OSError) as error:
             QMessageBox.critical(self, _TITLE, f"Не удалось сохранить архив: {error}")
             return
         finally:

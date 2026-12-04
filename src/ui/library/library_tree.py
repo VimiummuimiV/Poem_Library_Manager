@@ -6,7 +6,8 @@ from PyQt6.QtCore import QItemSelection, QItemSelectionModel, Qt, pyqtSignal
 from PyQt6.QtWidgets import QAbstractItemView, QApplication, QInputDialog, QMenu, QMessageBox, QTreeView
 
 from components.auto_scroll import AutoScroller
-from core.storage.library_files import create_folder, create_poem, list_folders, move_entry, rename_entry
+from core.storage.collection_files import is_collection
+from core.storage.library_files import create_folder, create_poem, list_folders, list_poems, move_entry, rename_entry
 from core.storage.numbering import (
     next_number, numbered_stem, split_number, stem_keeping_number, taken_numbers,
 )
@@ -289,28 +290,34 @@ class LibraryTree(QTreeView):
         if index.isValid() and not self.selectionModel().isSelected(index):
             self.setCurrentIndex(index)
         folder = self._target_folder(index)
+        paths = self.selected_paths() if index.isValid() else []
+        has_poems = any(not is_collection(path) for path in list_poems(paths)) if paths else False
         menu = QMenu(self)
         menu.addAction("Новая папка", partial(self.create_folder, folder))
         menu.addAction("Новое стихотворение", partial(self.create_poem, folder))
         if index.isValid():
             path = self.library.path_of(index)
-            paths = self.selected_paths()
             menu.addSeparator()
             if self.library.copies_of(path):
                 menu.addAction("Сравнить с дубликатами", partial(self.compare_requested.emit, path))
             if not self.library.is_folder(index) and len(paths) == 1:
                 self._add_number_menu(menu, path)
             if self.library.is_folder(index):
-                menu.addAction("Порядок стихов в папке…", partial(self.order_requested.emit, path))
-                menu.addAction("Сбросить нумерацию", partial(self.number_requested.emit, path, "reset"))
-            menu.addAction("Собрать сборник…", partial(self.collection_requested.emit, paths))
+                order_action = menu.addAction("Порядок стихов в папке…", partial(self.order_requested.emit, path))
+                order_action.setEnabled(has_poems)
+                reset_action = menu.addAction("Сбросить нумерацию", partial(self.number_requested.emit, path, "reset"))
+                reset_action.setEnabled(has_poems)
+            collection_action = menu.addAction("Собрать сборник…", partial(self.collection_requested.emit, paths))
+            collection_action.setEnabled(has_poems)
             menu.addSeparator()
             batch_menu = menu.addMenu("Пакетная обработка")
             for kind, label in _BATCH_ACTIONS:
-                batch_menu.addAction(label, partial(self.batch_requested.emit, paths, kind))
+                action = batch_menu.addAction(label, partial(self.batch_requested.emit, paths, kind))
+                action.setEnabled(has_poems)
             menu.addSeparator()
             menu.addAction("Переименовать (F2)", partial(self.edit, index))
-            menu.addAction("Переместить в…", self.move_selected)
+            move_action = menu.addAction("Переместить в…", self.move_selected)
+            move_action.setEnabled(has_poems or self.library.is_folder(index))
             menu.addAction("Показать в папке", partial(show_in_file_manager, path.parent))
             menu.addSeparator()
             menu.addAction("Удалить", self.delete_selected)
