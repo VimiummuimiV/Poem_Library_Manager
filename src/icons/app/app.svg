@@ -1,5 +1,33 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
-  <rect width="64" height="64" rx="14" fill="#4f46e5"/>
-  <rect x="12" y="8" width="40" height="48" rx="5" fill="#fff"/>
-  <path d="M20 20h24M20 32h24M20 44h12" fill="none" stroke="#4f46e5" stroke-width="6" stroke-linecap="round"/>
+  <defs>
+    <linearGradient id="plate" gradientUnits="userSpaceOnUse" x1="10" y1="0" x2="54" y2="64">
+      <stop offset="0" stop-color="#7068ff"/>
+      <stop offset="1" stop-color="#362abf"/>
+    </linearGradient>
+    <linearGradient id="white" gradientUnits="userSpaceOnUse" x1="18" y1="18" x2="30" y2="34">
+      <stop offset="0" stop-color="#ffffff"/>
+      <stop offset="1" stop-color="#e4e6fb"/>
+    </linearGradient>
+    <linearGradient id="shade" gradientUnits="userSpaceOnUse" x1="50" y1="10" x2="12" y2="54">
+      <stop offset="0" stop-color="#d5d8f8"/>
+      <stop offset="1" stop-color="#a9aee8"/>
+    </linearGradient>
+    <linearGradient id="orange" gradientUnits="userSpaceOnUse" x1="32" y1="28" x2="52" y2="46">
+      <stop offset="0" stop-color="#ff9a0d"/>
+      <stop offset="1" stop-color="#f55200"/>
+    </linearGradient>
+    <linearGradient id="light" gradientUnits="userSpaceOnUse" x1="50" y1="12" x2="22" y2="50">
+      <stop offset="0" stop-color="#ffd04d"/>
+      <stop offset="1" stop-color="#ffa51f"/>
+    </linearGradient>
+  </defs>
+  <rect width="64" height="64" rx="14" fill="url(#plate)"/>
+  <g transform="translate(1.100 1.400)" fill="#2a2389">
+    <path d="M8.450 54.350C12.600 50 15.700 47.500 14.800 42.500C11.500 29 20 17 33 11.500C40 8.500 48 7 57 7C43 14.500 33 23 27 31C21 39 20.500 45.500 10.150 56.050A1.200 1.200 0 0 1 8.450 54.350Z"/>
+    <path d="M18.700 49.500C24 35.500 37.500 20.500 57 7C59 17 55 25 47 30L53 29.500C49 38 42 42 33 42.500L39 44C34 49 27 50.500 18.700 49.500Z"/>
+  </g>
+  <path d="M8.450 54.350C12.600 50 15.700 47.500 14.800 42.500C11.500 29 20 17 33 11.500C40 8.500 48 7 57 7C43 14.500 33 23 27 31C21 39 20.500 45.500 10.150 56.050A1.200 1.200 0 0 1 8.450 54.350Z" fill="url(#white)"/>
+  <path d="M57 7C43 14.500 33 23 27 31C21 39 20.500 45.500 10.150 56.050Q9.300 56.200 9.300 55.200C17.500 46.500 16.500 40 23 31C30 21.500 43 12.500 57 7Z" fill="url(#shade)"/>
+  <path d="M18.700 49.500C24 35.500 37.500 20.500 57 7C59 17 55 25 47 30L53 29.500C49 38 42 42 33 42.500L39 44C34 49 27 50.500 18.700 49.500Z" fill="url(#orange)"/>
+  <path d="M18.700 49.500C24 35.500 37.500 20.500 57 7C41 22.500 29.500 36.500 23.800 49.900Q21.200 49.900 18.700 49.500Z" fill="url(#light)"/>
 </svg>
