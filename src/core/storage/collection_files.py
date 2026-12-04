@@ -8,7 +8,9 @@ from docx import Document
 from docx.shared import Pt
 
 from core.models import COLLECTION_CATEGORY, DEFAULT_FONT_FAMILY, DEFAULT_FONT_SIZE, Line, PoemDocument
-from core.storage.docx_files import TITLE_STYLE, base_font, body_lines, new_document, save_document, write_body
+from core.storage.docx_files import (
+    TITLE_STYLE, base_font, body_lines, free_parsed_documents, new_document, save_document, write_body,
+)
 from core.storage.numbering import split_number
 from core.storage.poem_files import POEM_SUFFIX, read_poem
 from core.text.batch_plan import SCRIPT_FINDERS
@@ -74,9 +76,15 @@ def _in_own_font(poem: PoemDocument) -> list[Line]:
 
 def write_collection(path: Path, name: str, sources: list[Path], options: CollectionOptions) -> None:
     """Compile the poems, in the given order, into the collection file."""
-    poems = [(source, read_poem(source)) for source in sources]
-    if options.script:
-        poems = [(source, apply_to_poem(poem, SCRIPT_FINDERS[options.script])) for source, poem in poems]
+    # Read one file at a time and free the lxml tree; only pure PoemDocument objects stay.
+    poems: list[tuple[Path, PoemDocument]] = []
+    for count, source in enumerate(sources, 1):
+        poem = read_poem(source)
+        if options.script:
+            poem = apply_to_poem(poem, SCRIPT_FINDERS[options.script])
+        poems.append((source, poem))
+        free_parsed_documents(count)
+    free_parsed_documents(0)
     document = new_document(DEFAULT_FONT_FAMILY, DEFAULT_FONT_SIZE)
     document.core_properties.category = COLLECTION_CATEGORY
     document.core_properties.title = name
@@ -95,6 +103,8 @@ def write_collection(path: Path, name: str, sources: list[Path], options: Collec
         write_body(document, _in_own_font(poem))
     path.parent.mkdir(parents=True, exist_ok=True)
     save_document(document, path)
+    del document
+    free_parsed_documents(0)
 
 
 def read_collection(path: Path) -> list[PoemDocument]:
@@ -107,7 +117,10 @@ def read_collection(path: Path) -> list[PoemDocument]:
             sections.append((paragraph.text.strip(), []))
         elif sections:
             sections[-1][1].append(paragraph)
-    return [
+    poems = [
         PoemDocument(title, body_lines(paragraphs, font_family, font_size), font_family, font_size)
         for title, paragraphs in sections
     ]
+    del document
+    free_parsed_documents(0)
+    return poems
