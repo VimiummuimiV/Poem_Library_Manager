@@ -23,6 +23,8 @@ class ScrollableContainer(QWidget):
         self._scroll_area.setAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignTop)
         self._scroll_area.setMinimumSize(0, 0)
         self._scroll_area.viewport().setObjectName("scrollableViewport")
+        self._scroll_area.viewport().setAutoFillBackground(False)
+        self.setAutoFillBackground(False)
         self._dragging = False
         self._drag_start_position = None
         self._drag_start_value = None
@@ -42,6 +44,7 @@ class ScrollableContainer(QWidget):
         self._filtered_widgets.clear()
         self._scroll_area.takeWidget()
         self._scroll_area.setWidget(content)
+        content.setAutoFillBackground(False)
         self._filtered_widgets = [content, *content.findChildren(QWidget)]
         for widget in self._filtered_widgets:
             widget.installEventFilter(self)
@@ -73,12 +76,9 @@ class ScrollableContainer(QWidget):
             return
         content.adjustSize()
         hint = content.sizeHint().expandedTo(content.minimumSizeHint())
-        if self._orientation == Qt.Orientation.Horizontal:
-            # Keep preferred height; only stretch width if the viewport is wider is not wanted
-            # (content stays at preferred size so scroll works and height stays content-sized).
-            content.resize(hint.width(), hint.height())
-        else:
-            content.resize(hint.width(), hint.height())
+        # Keep the content at its preferred size on both axes so the container
+        # height (or width) stays exactly the content size and no extra band appears.
+        content.resize(hint.width(), hint.height())
 
     def resizeEvent(self, event) -> None:
         """Keep the content size in sync after the viewport changes."""

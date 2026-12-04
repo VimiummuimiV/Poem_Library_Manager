@@ -35,8 +35,10 @@ class FormatBar(ScrollableContainer):
     def __init__(self, on_spelling_toggled, parent=None):
         super().__init__(orientation=Qt.Orientation.Horizontal, parent=parent)
         self.toolbar = QToolBar()
+        self.toolbar.setObjectName("formatToolbar")
         self.toolbar.setMovable(False)
         self.toolbar.setFloatable(False)
+        self.toolbar.setAutoFillBackground(False)
         self.toolbar.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Preferred)
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
         self._sheet: PoemSheet | None = None

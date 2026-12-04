@@ -77,3 +77,10 @@ QWidget#scrollableViewport {
     border: none;
 }
 
+/* Format bar toolbar must not paint its own panel. */
+QToolBar#formatToolbar {
+    background: transparent;
+    border: none;
+    padding: 0;
+    margin: 0;
+}
