@@ -3,11 +3,10 @@ from html import escape
 
 from PyQt6.QtCore import QUrl
 from PyQt6.QtGui import QDesktopServices
-from PyQt6.QtWidgets import QDialog, QHBoxLayout, QLabel, QPushButton, QTextBrowser, QVBoxLayout
+from PyQt6.QtWidgets import QHBoxLayout, QLabel, QPushButton, QVBoxLayout
 
+from components.scaled_dialog import ScaledTextDialog, ZoomableTextBrowser
 from core.web.updater import UpdateInfo, changes_url, installed_commit, short_commit
-
-_DIALOG_SIZE = (560, 420)
 
 
 def _notes_html(info: UpdateInfo) -> str:
@@ -23,19 +22,26 @@ def _notes_html(info: UpdateInfo) -> str:
         paragraphs.append(paragraph + "</p>")
     if info.outside_paths:
         files = ", ".join(info.outside_paths)
-        paragraphs.append(f"<p>Изменились и файлы вне папки приложения ({escape(files)}): запустите скрипт установки заново.</p>")
+        paragraphs.append(
+            f"<p>Изменились и файлы вне папки приложения ({escape(files)}): "
+            f"запустите скрипт установки заново.</p>"
+        )
     return "".join(paragraphs)
 
 
-class UpdateDialog(QDialog):
+class UpdateDialog(ScaledTextDialog):
     """Shows what an update changes; accepted when the user chooses to install it."""
+
+    _SIZE = (560, 420)
+    _MINIMUM_HEIGHT = 280
+    _ZOOM_KEY = "update_zoom"
 
     def __init__(self, info: UpdateInfo, parent=None):
         super().__init__(parent)
         self.setWindowTitle("Доступно обновление")
-        self.resize(*_DIALOG_SIZE)
-        notes = QTextBrowser()
-        notes.setHtml(_notes_html(info))
+        self._notes = ZoomableTextBrowser()
+        self._notes.setHtml(_notes_html(info))
+        zoom_label = QLabel()
         github_button = QPushButton("GitHub")
         github_button.setAutoDefault(False)
         github_button.clicked.connect(lambda: QDesktopServices.openUrl(QUrl(changes_url(info))))
@@ -51,6 +57,13 @@ class UpdateDialog(QDialog):
         button_layout.addWidget(later_button)
         button_layout.addWidget(install_button)
         main_layout = QVBoxLayout(self)
-        main_layout.addWidget(QLabel(f"Изменения: {short_commit(installed_commit() or '')} → {short_commit(info.latest_commit)}"))
-        main_layout.addWidget(notes, 1)
+        main_layout.addWidget(
+            QLabel(f"Изменения: {short_commit(installed_commit() or '')} → {short_commit(info.latest_commit)}")
+        )
+        main_layout.addWidget(self._notes, 1)
+        main_layout.addWidget(zoom_label)
         main_layout.addLayout(button_layout)
+        self._setup_zoom(zoom_label)
+
+    def _zoom_browsers(self) -> list[ZoomableTextBrowser]:
+        return [self._notes]
