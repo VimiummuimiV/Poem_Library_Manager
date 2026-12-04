@@ -45,7 +45,7 @@ src/                 source root
     text/            transliteration, similarity, search, find_replace, rich_edit, dashes, punctuation,
                      diacritics, spelling, batch_plan, duplicates, poem_text
     state/           json_state, ui_state, collection_sources
-    workers/         QThread workers (index, duplicates, batch, dictionary, call_worker for one function)
+    workers/         QThread workers (index, duplicates, batch, dictionary, call_worker for one function); the only core/ files that import Qt
     web/             updater.py: self-update from GitHub (urllib only), REPOSITORY must be set
   helpers/           data (folders), files (names, trash), fonts (bundled fonts), dependencies
   components/        widgets used by more than one screen (icon_button, badge_button, auto_scroll, ...)
@@ -79,9 +79,9 @@ A new file goes to the folder that owns its kind of code. No folder for a single
 - Write through a temporary file and `os.replace`.
 - Bulk changes back up originals first. Files outside the library get a `.bak` and are never auto-renamed.
 - Delete through `move_to_trash()`; PyQt's `QFile.moveToTrash` returns a tuple.
-- A loop over many DOCX files (index, batch, export of TXT poems) calls `free_parsed_documents(count)` after each file: parsed trees wait in reference cycles and their lxml memory is invisible to the garbage collector (618 poems once reached 3.5 GB). Read only a file's properties through `zipfile`, as `is_collection` does, not with `Document()`.
-- Comparison cost is bounded: `SequenceMatcher` only for keys up to 6000 letters, containment by runs of 10 letters (never by short pieces, which any long text contains); test with big keys before changing it.
-- Duplicate comparison is optional work: `auto_duplicates` or a button start `DuplicateWorker` after the index; `LibraryIndex.duplicates_ready` says whether it ran, and nothing is compared while it is off. A poem that sits inside a longer file is a `Match` with a relation (contains/inside) and is never removed by a bulk delete.
+- The index reads DOCX files in a `ProcessPoolExecutor` (context `spawn`, never fork in a Qt app) with `read_entries` of `library_index`, outside `core/workers`, so a child never imports a widget. Launchers call `main()` only under `if __name__ == "__main__"`. A task is a multiple of 10 files. A loop over many DOCX files (index, batch, export of TXT poems) calls `free_parsed_documents(count)` after each file: parsed trees wait in reference cycles and their lxml memory is invisible to the garbage collector (618 poems once reached 3.5 GB). Read only a file's properties through `zipfile`, as `is_collection` does, not with `Document()`.
+- Comparison runs off the GUI lock: alike keys go through `rapidfuzz` `process.cdist(workers=-1)` in blocks (progress and stop between blocks), containment through the sorted numpy index of hashed runs of 10 letters (never short pieces, which any long text contains). No `difflib`.
+- Duplicate comparison is optional work: `auto_duplicates` or a button start `DuplicateWorker` (`DuplicateFinder.add_all`) after the index; one saved poem goes through `DuplicateFinder.add`; `LibraryIndex.duplicates_ready` says whether it ran, and nothing is compared while it is off. A poem that sits inside a longer file is a `Match` with a relation (contains/inside) and is never removed by a bulk delete.
 - The library moves between computers as one ZIP (`library_archive`: files, folders, collection recipes with relative paths); conflicts are skipped, replaced or kept both.
 - Windows paths compare ignoring case: detect a rename by comparing `.name`.
 - After renames or moves call `LibraryPage.apply_moves`, so index, open sheets, tree and collection recipes follow.
@@ -92,7 +92,7 @@ A new file goes to the folder that owns its kind of code. No folder for a single
 - Poem order is the `N. ` prefix of the file name (core/storage/numbering.py). Renaming by title keeps it; a used number is only taken by shifting the others.
 - Hyphen `-` joins words; the dash is the en dash `–` (`DASH` in core/text/dashes.py). The long dash `—` is always replaced by it in poem text.
 - Collections are DOCX files marked by the document category; they are excluded from the index and batch changes and are rebuilt from their poems, not edited.
-- Duplicates compare the body letters only, across scripts; title, case, punctuation, digits and diacritics are ignored. The candidate gate in core/text/duplicates.py (short pieces, low share) must never be stricter than `MINIMUM_SIMILARITY`: measure recall with mutated copies before changing either.
+- Duplicates compare the body letters only, across scripts; title, case, punctuation, digits and diacritics are ignored. Alike keys are compared exhaustively, so there is no candidate gate; after a change of the comparison check that the pairs found equal the old ones on a test library.
 - Romanian text uses comma letters ș ț, `â` and `sunt`. Cyrillic keeps ӂ and ж distinct.
 - Spell checking is Latin only.
 
@@ -103,6 +103,12 @@ A new file goes to the folder that owns its kind of code. No folder for a single
 - Custom painting reads `theme_manager.tokens`.
 - Blocks that join (a header on a sheet) set all four border radii in QSS explicitly and share one border line.
 
+## Speed
+
+- CPU-bound work never runs as pure Python in a `QThread` (it holds the GIL and freezes the window): use processes, or native libraries that release the GIL (`rapidfuzz`, `numpy`) with all cores. Slow standard-library pieces are replaced by pip modules; `rapidfuzz` and `numpy` are in `requirements.txt`.
+- After loading millions of objects that live forever (the dictionary) call `gc.freeze()`, with `gc.disable()` while loading: a full collection of them stalls the window.
+- Test speed and stalls on a library of at least 600 poems made from copies, Cyrillic variants, typos and injected misspellings, offscreen, with a 10 ms timer measuring the worst gap of the GUI thread.
+
 ## Qt practices
 
 - Long work runs in a `QThread` worker with signals; workers are stopped or waited for on close. A restart of background work never `wait()`s on the GUI thread (a worker may sit in one long step): `requestInterruption()`, disconnect its signals, keep it until `finished`. Requests that come together (export, folder change, focus) are merged by a short timer into one index build.
@@ -111,7 +117,7 @@ A new file goes to the folder that owns its kind of code. No folder for a single
 - The library tree uses its own model, not `QFileSystemModel`.
 - Middle button: plain press is `AutoScroller` (tree and sheet desks, vertical only); Shift + middle button pans the sheet desk in `_SheetView`, as in Blender. A new mouse gesture is handled in the view or an event filter before proxy widgets see it.
 - A dialog whose content scales (the guide) resizes with it, never beyond 90% of the screen, and stays on the screen.
-- Misspellings of a sheet come from `PoemSheet.misspellings()`; red `errorBadge` (status bar of the left desk, sheet header of copies, tree row of the open file) and `SpellingPanel` (F7) use them. Only the open files are checked, never the whole library.
+- Misspellings of a sheet come from `PoemSheet.misspellings()`; red `errorBadge` (status bar of the left desk, sheet header of copies, tree row of the open file) and `SpellingPanel` (F7) use them. The misspelled words of the whole library are found once, in the index read (`IndexEntry.words`, `check_spelling`, `LibraryIndex.error_counts`): the index worker looks up every word once, words the user added or skipped (`is_accepted`) are applied when the counts are made. The tree shows a badge on every file with errors; its click opens the file and the pane.
 - Panels and their buttons (search, find and replace, spelling pane, compare, guide) use `TogglePanel.toggle_panel`: the same button or hotkey opens and closes. A new panel gets it, not its own show/hide code.
 - Slow dictionary work never blocks a menu or a pane: show `quick_suggestions` at once and add `dictionary_suggestions` through `SuggestionLoader`.
 - What the editor fixes while typing is one button that opens `TypingDialog`; a new fix is one more line of `OPTIONS` there plus its setting in config.json, never another toolbar button.
