@@ -1,9 +1,18 @@
-"""Delayed calls that die with their owner."""
+"""Qt objects that may already be destroyed: a check for it, and delayed calls that die with the widget they touch."""
+
+from typing import Callable
+
+from PyQt6 import sip
 from PyQt6.QtCore import QObject, QTimer
 
 
-def run_after_delay(owner: QObject, delay_ms: int, callback) -> None:
-    """Call callback after delay_ms unless the owner is destroyed first."""
+def is_alive(widget) -> bool:
+    """False for None and for a wrapper whose C++ object was deleted (a child of a destroyed window, a deleteLater widget)."""
+    return widget is not None and not sip.isdeleted(widget)
+
+
+def run_after_delay(owner: QObject, delay_ms: int, callback: Callable[[], None]) -> None:
+    """Run callback after delay_ms on the main thread; skipped when owner is destroyed first."""
     timer = QTimer(owner)
     timer.setSingleShot(True)
     timer.timeout.connect(callback)

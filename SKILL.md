@@ -29,6 +29,9 @@ description: Coding rules and structure of Poem_Library_Manager, PyQt6 poem libr
 - Do not reach into another widget's private members; add a public method or a signal.
 - Children report up with signals; a parent calls public methods. Components never open dialogs.
 - Every public class and function has a one-line docstring.
+- A Qt widget that a longer-lived object keeps (the format bar's sheet, the active sheet of the editor) can be deleted under it: a removed duplicate, a `deleteLater` widget, a child of a closed window. Its Python wrapper stays but the C++ object is gone, and any call, even `disconnect`, raises `RuntimeError`. Check with `is_alive` of `helpers/lifetime.py` (on the child that is deleted, such as `sheet.body_edit`) before touching its signals or methods, and drop or replace the reference; never wrap that in `try/except RuntimeError`.
+- A delayed call to something that can be destroyed (`QTimer.singleShot` with a bound method or lambda) goes through `run_after_delay(owner, delay_ms, callback)` of `helpers/lifetime.py`: the timer is a child of the owner and dies with it. No bare `QTimer.singleShot` with a callback that touches widgets.
+- When an object is removed (`remove_sheet`, `compare.clear()`), the owner of the references to it (the editor's active sheet, the format bar) is switched away first, before the object is destroyed.
 
 ## Structure
 
@@ -40,23 +43,29 @@ src/                 source root
   settings/          config.py + config.json (defaults of settings only)
   core/              no widgets
     models.py        PoemDocument, Line, Run, TextStyle, PoemOccurrence
+    deduplication.py grouping of identical poems for the TXT analysis (the library duplicates are core/text/duplicates.py)
     storage/         docx_files, poem_files, library_files, library_index, numbering,
-                     collection_files, batch_edit, export, backup, source_files, library_archive
+                     collection_files, batch_edit, export, backup, source_scan, source_files, library_archive
     text/            transliteration, similarity, search, find_replace, rich_edit, dashes, punctuation,
                      diacritics, spelling, batch_plan, duplicates, poem_text
     state/           json_state, ui_state, collection_sources
-    workers/         QThread workers (index, duplicates, batch, dictionary, call_worker for one function); the only core/ files that import Qt
+    workers/         QThread workers (index, duplicate, batch, dictionary, scan, export, restore, call_worker for one function); the only core/ files that import Qt
     web/             updater.py: self-update from GitHub (urllib only), REPOSITORY must be set
-  helpers/           data (folders), files (names, trash), fonts (bundled fonts), dependencies
-  components/        widgets used by more than one screen (icon_button, badge_button, auto_scroll, ...)
-  ui/analysis/       TXT analysis screen
-  ui/library/        tree, editor, sheets, compare, batch, order, collection view
+  helpers/           data (folders), files (names, trash), fonts (bundled fonts), dependencies, lifetime (is_alive, run_after_delay)
+  components/        widgets and behaviors used by more than one screen: icon_button, badge_button, toggle_panel, scaled_dialog,
+                     scrollable_container, auto_scroll, auto_repeat, zoom_shortcuts, suggestion_loader, progress_indicator,
+                     stat_card, elided_label
+  ui/ui_main_window.py  main window: module bar (analysis, library) and the screens
+  ui/analysis/       TXT analysis screen (ui_analysis, analysis_actions)
+  ui/library/        ui_library (LibraryPage) plus mixins library_<topic> (compare, batch, order, archive); library_tree, library_model,
+                     library_delegate; poem_editor, format_bar, find_bar, spelling_panel, compare_panel; sheet_area, sheet_header,
+                     sheet_text, poem_sheet, rich_text, spell_highlighter, diacritic_inputs; collection_view
   ui/search/         global search panel
   ui/dialogs/        one file per dialog (batch_dialog, update_dialog, ...), plus guide_content and shared dialog widgets
   ui/                update_controller.py (update checks of the main window)
-  themes/            theme, palette, stylesheet, styles/*.qss
+  themes/            theme, palette, stylesheet, contrast (WCAG ratio, readable_color), styles/*.qss (common, sidebar, library, sheet, search)
   icons/line/        Remix icons, names end with -line.svg; a missing one is drawn in the same style (24 grid, currentColor)
-  icons/app/         app.svg and app.ico (the ico is rendered from the svg)
+  icons/app/         app.svg and app.ico (the ico is rendered from the svg by svg2ico.py)
   fonts/             bundled Fira Sans TTF files with OFL.txt and README.txt
   dictionaries/      Hunspell ro_RO with its license README
 ```
@@ -112,7 +121,7 @@ A new file goes to the folder that owns its kind of code. No folder for a single
 ## Qt practices
 
 - Long work runs in a `QThread` worker with signals; workers are stopped or waited for on close. A restart of background work never `wait()`s on the GUI thread (a worker may sit in one long step): `requestInterruption()`, disconnect its signals, keep it until `finished`. Requests that come together (export, folder change, focus) are merged by a short timer into one index build.
-- Sheets are proxy widgets in a graphics view: build popups without a parent, use window shortcuts, check Esc conflicts.
+- Sheets are proxy widgets in a graphics view: build popups without a parent, use window shortcuts, check Esc conflicts. `SheetArea.remove_sheet` destroys the sheet (`deleteLater`), so every holder of it is rebound first (`PoemEditor._activate`, `FormatBar.set_sheet`).
 - A syntax highlighter emits `textChanged`; detect edits by comparing content.
 - The library tree uses its own model, not `QFileSystemModel`.
 - Middle button: plain press is `AutoScroller` (tree and sheet desks, vertical only); Shift + middle button pans the sheet desk in `_SheetView`, as in Blender. A new mouse gesture is handled in the view or an event filter before proxy widgets see it.
@@ -121,7 +130,7 @@ A new file goes to the folder that owns its kind of code. No folder for a single
 - Panels and their buttons (search, find and replace, spelling pane, compare, guide) use `TogglePanel.toggle_panel`: the same button or hotkey opens and closes. A new panel gets it, not its own show/hide code.
 - Slow dictionary work never blocks a menu or a pane: show `quick_suggestions` at once and add `dictionary_suggestions` through `SuggestionLoader`.
 - What the editor fixes while typing is one button that opens `TypingDialog`; a new fix is one more line of `OPTIONS` there plus its setting in config.json, never another toolbar button.
-- `DialogFitter` (installed in main.py) widens every dialog for its buttons; do not hand-tune dialog sizes for it.
+- A dialog with fixed content takes `setFixedSize(self.sizeHint())` after its layout is built. A dialog with scaling text (guide, update notes) is a `ScaledTextDialog` (`components/scaled_dialog.py`): stored zoom, Ctrl +/−/0, size through `fit_scaled_dialog`.
 - Packages are installed one way only, directly with the Python of the system: `ensure_dependencies()` at start, and install scripts call the same function. No venv.
 - SQLite files of the TXT backup use `.db` (`.sqlite3` and `.sqlite` still open).
 - Updates: `core/web/updater.py` (never overwrite a git working copy), run through `UpdateController`; no new dependency for it.
@@ -131,5 +140,5 @@ A new file goes to the folder that owns its kind of code. No folder for a single
 
 - Files use CRLF. Never ship `__pycache__` or `.pyc`.
 - Deliver changed files in their folder structure and list files to delete.
-- Verify before delivering: pyflakes, an offscreen run exercising the changed behaviour, a look at both themes, every icon and `$token` exists. Say what could not be tested (for example Windows-only behaviour).
+- Verify before delivering: pyflakes, an offscreen run exercising the changed behaviour (for a crash: first reproduce it on the old code, then show it gone), a look at both themes, every icon and `$token` exists. Say what could not be tested (for example Windows-only behaviour).
 - If a request is ambiguous and a wrong guess is costly, ask first.

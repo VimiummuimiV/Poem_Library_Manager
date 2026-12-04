@@ -13,6 +13,7 @@ from core.text.poem_text import detect_language
 from core.text.punctuation import punctuation_edits
 from core.text.rich_edit import apply_to_text
 from core.text.transliteration import cyrillic_edits, latin_edits
+from helpers.lifetime import is_alive
 from ui.dialogs.typing_dialog import TypingDialog
 from ui.library.poem_sheet import PoemSheet
 from ui.library.rich_text import replace_in_edit
@@ -105,6 +106,7 @@ class FormatBar(ScrollableContainer):
 
     def set_sheet(self, sheet: PoemSheet | None) -> None:
         """Act on another sheet."""
+        self._forget_destroyed_sheet()
         if self._sheet is not None:
             self._sheet.body_edit.currentCharFormatChanged.disconnect(self.refresh)
             self._sheet.body_edit.cursorPositionChanged.disconnect(self.refresh)
@@ -116,6 +118,7 @@ class FormatBar(ScrollableContainer):
 
     def refresh(self, *_) -> None:
         """Show the formatting at the cursor."""
+        self._forget_destroyed_sheet()
         has_text = self._sheet is not None and self._sheet.path is not None
         for widget in self._formatting_widgets:
             widget.setEnabled(has_text and not self._sheet.is_plain_text)
@@ -132,6 +135,11 @@ class FormatBar(ScrollableContainer):
         self._italic_button.setChecked(edit.fontItalic())
         self._underline_button.setChecked(edit.fontUnderline())
         self._strike_button.setChecked(text_format.fontStrikeOut())
+
+    def _forget_destroyed_sheet(self) -> None:
+        """Drop the sheet when its widgets were deleted (a removed duplicate): their signals died with them."""
+        if self._sheet is not None and not is_alive(self._sheet.body_edit):
+            self._sheet = None
 
     def _add_button(self, icon_name: str, tooltip: str, *, checkable: bool = False) -> IconButton:
         button = IconButton(icon_name, tooltip, checkable=checkable)

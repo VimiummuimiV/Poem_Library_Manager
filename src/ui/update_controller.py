@@ -1,5 +1,5 @@
 """Checking for updates: once a day in the background and on demand, then installing the one the user accepts."""
-from PyQt6.QtCore import QObject, Qt, QTimer, pyqtSignal
+from PyQt6.QtCore import QObject, Qt, pyqtSignal
 from PyQt6.QtWidgets import QApplication, QMessageBox, QProgressDialog, QWidget
 
 from core.web.updater import (
@@ -7,6 +7,7 @@ from core.web.updater import (
     save_check_result, saved_update, stage_update,
 )
 from core.workers.call_worker import CallWorker
+from helpers.lifetime import run_after_delay
 from ui.dialogs.update_dialog import UpdateDialog
 
 _STARTUP_DELAY_MS = 5000
@@ -27,7 +28,7 @@ class UpdateController(QObject):
         """Check in the background a few seconds after the start, when a check is due."""
         self.update_found.emit(saved_update() is not None)
         if is_check_due():
-            QTimer.singleShot(_STARTUP_DELAY_MS, lambda: self._check(manual=False))
+            run_after_delay(self, _STARTUP_DELAY_MS, lambda: self._check(manual=False))
 
     def on_button(self) -> None:
         """Show the update found earlier, or check now."""

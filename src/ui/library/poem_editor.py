@@ -12,6 +12,7 @@ from components.zoom_shortcuts import add_zoom_shortcuts
 from core.storage.collection_files import is_collection
 from core.storage.poem_files import POEM_SUFFIX, TEXT_SUFFIX
 from core.text.spelling import spell_checker
+from helpers.lifetime import is_alive
 from settings.config import config
 from themes.theme import theme_manager
 from ui.library.compare_panel import ComparePanel
@@ -119,8 +120,8 @@ class PoemEditor(QWidget):
         return [self.sheet, *self.compare.area.sheets]
 
     def active_sheet(self) -> PoemSheet:
-        """The sheet the cursor was in last."""
-        return self._active
+        """The sheet the cursor was in last (the left one when that duplicate was removed)."""
+        return self._active if is_alive(self._active.body_edit) else self.sheet
 
     def set_root(self, root: Path) -> None:
         """Set the library folder; files outside it are never renamed."""
@@ -266,6 +267,8 @@ class PoemEditor(QWidget):
             self.spelling.refresh()
 
     def _activate(self, sheet: PoemSheet) -> None:
+        if not is_alive(sheet.body_edit):
+            sheet = self.sheet
         if sheet is not self._active:
             self._active = sheet
             self.format_bar.set_sheet(sheet)
