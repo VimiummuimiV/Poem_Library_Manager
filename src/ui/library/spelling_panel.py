@@ -3,13 +3,15 @@ from PyQt6.QtCore import Qt, pyqtSignal
 from PyQt6.QtWidgets import QFrame, QHBoxLayout, QLabel, QLineEdit, QListWidget, QVBoxLayout
 
 from components.icon_button import IconButton
+from components.suggestion_loader import SuggestionLoader
+from components.toggle_panel import TogglePanel
 from core.text.spelling import spell_checker
 from ui.library.poem_sheet import Misspelling, PoemSheet
 
 _PANEL_WIDTH = 270
 
 
-class SpellingPanel(QFrame):
+class SpellingPanel(TogglePanel, QFrame):
     """Replace, replace everywhere, skip, ignore everywhere or add to the dictionary; the next word follows."""
 
     reveal_requested = pyqtSignal(object)
@@ -56,6 +58,7 @@ class SpellingPanel(QFrame):
             main_layout.addWidget(widget)
         main_layout.insertLayout(main_layout.count() - 1, actions_layout)
         main_layout.setStretchFactor(self._suggestions, 1)
+        self._loader = SuggestionLoader(self)
         self.hide()
 
         close_button.clicked.connect(self.close_panel)
@@ -65,7 +68,11 @@ class SpellingPanel(QFrame):
         self._suggestions.currentTextChanged.connect(self._replacement_edit.setText)
         self._suggestions.itemDoubleClicked.connect(lambda _item: self._replace())
 
-    def start(self, sheet: PoemSheet) -> None:
+    def is_open_for(self, sheet: PoemSheet) -> bool:
+        """True when the pane is checking this sheet."""
+        return self.isVisible() and sheet is self._sheet
+
+    def open_panel(self, sheet: PoemSheet) -> None:
         """Begin with the first misspelled word of the sheet."""
         self.close_panel()
         self._sheet = sheet
@@ -75,6 +82,7 @@ class SpellingPanel(QFrame):
 
     def close_panel(self) -> None:
         """Hide the pane and remove the mark from the text."""
+        self._loader.cancel()
         if self._sheet is not None:
             self._sheet.clear_error_highlight()
             self._sheet = None
@@ -99,14 +107,21 @@ class SpellingPanel(QFrame):
         self._counter_label.setText(f"{self._position + 1} / {len(self._errors)}")
         self._word_label.setText(error.word)
         self._suggestions.clear()
-        self._suggestions.addItems(spell_checker.suggestions(error.word))
-        if self._suggestions.count():
-            self._suggestions.setCurrentRow(0)
-        else:
-            self._replacement_edit.clear()
+        self._replacement_edit.clear()
+        self._add_suggestions(spell_checker.quick_suggestions(error.word))
+        self._loader.load(error.word, self._add_suggestions)
         self._sheet.highlight_error(error)
         self.reveal_requested.emit(self._sheet)
         self._replacement_edit.setFocus()
+
+    def _add_suggestions(self, suggestions: list[str]) -> None:
+        """Add the suggestions that are not listed yet; the first one fills the replacement when it is empty."""
+        listed = {self._suggestions.item(row).text() for row in range(self._suggestions.count())}
+        for suggestion in suggestions:
+            if suggestion not in listed:
+                self._suggestions.addItem(suggestion)
+        if self._suggestions.count() and self._suggestions.currentRow() < 0:
+            self._suggestions.setCurrentRow(0)
 
     def _replace(self) -> None:
         replacement = self._replacement_edit.text().strip()

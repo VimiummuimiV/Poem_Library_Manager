@@ -7,7 +7,6 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-VENV="$ROOT/.venv"
 LOG_FILE="$ROOT/install_log.txt"
 ICON_FILE="$ROOT/src/icons/app/app.svg"
 APPLICATIONS_DIR="$HOME/.local/share/applications"
@@ -52,13 +51,10 @@ check_python() {
 }
 
 install_python_packages() {
-    info "Creating virtual environment in $VENV"
-    python3 -m venv "$VENV"
-    "$VENV/bin/python" -m pip install --upgrade pip
+    # the check the app itself runs at every start: it installs what is missing with the Python of the system
     info "Installing Python packages from requirements.txt"
-    "$VENV/bin/python" -m pip install -r "$ROOT/requirements.txt"
-    "$VENV/bin/python" -c "import PyQt6.QtWidgets, docx" \
-        || warn "PyQt6 or python-docx could not be imported, see the messages above"
+    (cd "$ROOT/src" && python3 -c "from helpers.dependencies import ensure_dependencies; ensure_dependencies()") \
+        || die "Packages could not be installed, see the messages above"
 }
 
 create_shortcuts() {

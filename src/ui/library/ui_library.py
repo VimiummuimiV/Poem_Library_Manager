@@ -2,7 +2,7 @@
 from functools import partial
 from pathlib import Path
 
-from PyQt6.QtCore import Qt, pyqtSignal
+from PyQt6.QtCore import QTimer, Qt, pyqtSignal
 from PyQt6.QtWidgets import (
     QApplication, QFileDialog, QHBoxLayout, QLabel, QMenu, QMessageBox, QSplitter, QStackedWidget, QToolButton,
     QVBoxLayout, QWidget,
@@ -16,7 +16,7 @@ from core.state.ui_state import get_library_root, ui_state
 from core.storage.collection_files import is_collection
 from core.storage.docx_files import free_parsed_documents
 from core.storage.library_index import LibraryIndex
-from core.storage.numbering import retitle_to_name
+from core.storage.numbering import name_part, retitle_to_name
 from core.storage.poem_files import POEM_SUFFIX
 from core.text.duplicates import DuplicateFinder
 from core.text.search import SearchResults
@@ -33,6 +33,9 @@ from ui.library.poem_editor import PoemEditor
 
 _TREE_PANEL_WIDTH = 320
 
+_INDEX_DELAY_MS = 300
+
+
 class LibraryPage(LibraryCompareMixin, LibraryBatchMixin, LibraryOrderMixin, LibraryArchiveMixin, QWidget):
     """Browse, edit and tidy up the poems; duplicates are counted in the tree and compared side by side."""
 
@@ -44,6 +47,11 @@ class LibraryPage(LibraryCompareMixin, LibraryBatchMixin, LibraryOrderMixin, Lib
         self._index_worker: IndexWorker | None = None
         self._index_stale = False
         self._duplicate_worker: DuplicateWorker | None = None
+        self._retired_workers: list[DuplicateWorker] = []  # asked to stop, still finishing their last comparison
+        self._index_timer = QTimer(self)
+        self._index_timer.setSingleShot(True)
+        self._index_timer.setInterval(_INDEX_DELAY_MS)
+        self._index_timer.timeout.connect(self._build_index)
         self._duplicates_requested = False  # the user searched by hand, so the search is kept up for this session
         self._root = Path()
 
@@ -129,9 +137,10 @@ class LibraryPage(LibraryCompareMixin, LibraryBatchMixin, LibraryOrderMixin, Lib
         self.editor.saved.connect(self._on_saved)
         self.editor.renamed.connect(self._on_editor_renamed)
         self.editor.errors_changed.connect(self.tree.library.set_errors)
-        self.tree.spelling_requested.connect(self.editor.open_spelling)
+        self.tree.spelling_requested.connect(self.editor.toggle_spelling)
+        self.tree.compare_toggled.connect(self.toggle_compare)
         self.editor.current_changed.connect(self._on_current_changed)
-        self.editor.compare_requested.connect(self.compare_open_poem)
+        self.editor.compare_requested.connect(self.toggle_compare)
         self.editor.status_message.connect(self.status_message)
         self.editor.find_bar.replace_everywhere_requested.connect(self.replace_everywhere)
         self.editor.compare.delete_requested.connect(self.delete_copy)
@@ -175,7 +184,7 @@ class LibraryPage(LibraryCompareMixin, LibraryBatchMixin, LibraryOrderMixin, Lib
 
     def is_indexing(self) -> bool:
         """True while the index is still being built, so search results may be incomplete."""
-        return self._index_worker is not None and self._index_worker.isRunning()
+        return self._index_timer.isActive() or (self._index_worker is not None and self._index_worker.isRunning())
 
     def open_result(self, path: Path, line: int) -> None:
         """Open a poem found by the search and select the line that matched."""
@@ -259,6 +268,9 @@ class LibraryPage(LibraryCompareMixin, LibraryBatchMixin, LibraryOrderMixin, Lib
     def shutdown(self) -> None:
         """Stop the background work."""
         self._stop_duplicate_worker()
+        for worker in [*self._retired_workers, *([self._duplicate_worker] if self._duplicate_worker else [])]:
+            worker.requestInterruption()
+            worker.wait()
         if self._index_worker is not None:
             self._index_worker.requestInterruption()
             self._index_worker.wait()
@@ -282,7 +294,11 @@ class LibraryPage(LibraryCompareMixin, LibraryBatchMixin, LibraryOrderMixin, Lib
         self.apply_duplicates()
 
     def _rebuild_index(self) -> None:
-        if self.is_indexing():
+        """Build the index soon: requests that come together (export, folder change, focus) make one build."""
+        self._index_timer.start()
+
+    def _build_index(self) -> None:
+        if self._index_worker is not None and self._index_worker.isRunning():
             self._index_stale = True
             return
         self._stop_duplicate_worker()
@@ -320,9 +336,16 @@ class LibraryPage(LibraryCompareMixin, LibraryBatchMixin, LibraryOrderMixin, Lib
         self._duplicate_worker.start()
 
     def _stop_duplicate_worker(self) -> None:
-        if self._duplicate_worker is not None:
-            self._duplicate_worker.requestInterruption()
-            self._duplicate_worker.wait()
+        """Ask the comparison to stop without waiting: it may be inside one long comparison, and the window must not freeze."""
+        worker = self._duplicate_worker
+        if worker is None or not worker.isRunning():
+            return
+        worker.progress.disconnect()
+        worker.duplicates_ready.disconnect()
+        worker.requestInterruption()
+        self._retired_workers.append(worker)
+        worker.finished.connect(lambda: self._retired_workers.remove(worker))
+        self._duplicate_worker = None
 
     def _on_duplicate_progress(self, done: int, total: int) -> None:
         self._index_label.setText(f"Поиск дубликатов: {done}/{total}")
@@ -353,7 +376,7 @@ class LibraryPage(LibraryCompareMixin, LibraryBatchMixin, LibraryOrderMixin, Lib
         """Write the title of the new name into each renamed poem; returns the new titles."""
         if not config.get("sync_file_name"):
             return {}
-        renamed = [new for old, new in moves if old.stem != new.stem and new.suffix.lower() == POEM_SUFFIX]
+        renamed = [new for old, new in moves if name_part(old.stem) != name_part(new.stem) and new.suffix.lower() == POEM_SUFFIX]
         titles: dict[Path, str] = {}
         QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
         try:

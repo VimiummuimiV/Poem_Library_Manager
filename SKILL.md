@@ -34,7 +34,7 @@ description: Coding rules and structure of Poem_Library_Manager, PyQt6 poem libr
 
 ```
 requirements.txt
-scripts/             launchers/ and setup/ (install, uninstall, shortcuts.ps1); .sh files use LF, .bat .ps1 .pyw use CRLF
+scripts/             launchers/ and setup/ (install, uninstall, shortcuts.ps1; no venv); .sh files use LF, .bat .ps1 .pyw use CRLF
 src/                 source root
   main.py            entry; main() calls ensure_dependencies(), then imports the rest inside the function (no noqa)
   settings/          config.py + config.json (defaults of settings only)
@@ -69,7 +69,7 @@ A new file goes to the folder that owns its kind of code. No folder for a single
 - `config` holds only settings the user chooses. Remembered UI state goes to `ui_state`; a feature's own records get their own `JsonState` file private to one module. No migration code.
 - A batch change is a `BatchPlan` (core/text/batch_plan.py): any steps together (script, Romanian letters, dashes, commas, ellipsis, fonts); the dialog, the context menu presets and collections reuse it and `SCRIPT_FINDERS`. Never write a second path for one more step.
 - Romanian letters are restored only through `SpellChecker.autocorrection` (one dictionary-valid variant, the 1993 rule î/â breaks ties); live typing, names, batch and the review pane share it.
-- The file name and the title of a poem follow each other (`sync_file_name`): a rename in the tree or a number change rewrites the title with `retitle_to_name`; a title keeps a number only where it had one.
+- The file name and the title of a poem share only the name without the number (`sync_file_name`, `name_part`): a rename of the name in the tree rewrites the title with `retitle_to_name`. A number is only in the file name; numbering, reset and renumbering never touch a title, and a number the user typed in a title stays.
 - Bundled resources are found with `get_resource_dir(name)`. Fonts are registered once in `main.py` by `load_bundled_fonts()`; a new font goes to `fonts/` with its license.
 - The default font of new poems and exports is `DEFAULT_FONT_FAMILY` (Fira Sans), never a literal name elsewhere.
 - A new dependency is added to `requirements.txt`.
@@ -79,7 +79,8 @@ A new file goes to the folder that owns its kind of code. No folder for a single
 - Write through a temporary file and `os.replace`.
 - Bulk changes back up originals first. Files outside the library get a `.bak` and are never auto-renamed.
 - Delete through `move_to_trash()`; PyQt's `QFile.moveToTrash` returns a tuple.
-- A loop over many DOCX files calls `free_parsed_documents(count)` after each file: parsed trees wait in reference cycles and their lxml memory is invisible to the garbage collector (618 poems once reached 3.5 GB). Read only a file's properties through `zipfile`, as `is_collection` does, not with `Document()`.
+- A loop over many DOCX files (index, batch, export of TXT poems) calls `free_parsed_documents(count)` after each file: parsed trees wait in reference cycles and their lxml memory is invisible to the garbage collector (618 poems once reached 3.5 GB). Read only a file's properties through `zipfile`, as `is_collection` does, not with `Document()`.
+- Comparison cost is bounded: `SequenceMatcher` only for keys up to 6000 letters, containment by runs of 10 letters (never by short pieces, which any long text contains); test with big keys before changing it.
 - Duplicate comparison is optional work: `auto_duplicates` or a button start `DuplicateWorker` after the index; `LibraryIndex.duplicates_ready` says whether it ran, and nothing is compared while it is off. A poem that sits inside a longer file is a `Match` with a relation (contains/inside) and is never removed by a bulk delete.
 - The library moves between computers as one ZIP (`library_archive`: files, folders, collection recipes with relative paths); conflicts are skipped, replaced or kept both.
 - Windows paths compare ignoring case: detect a rename by comparing `.name`.
@@ -104,13 +105,19 @@ A new file goes to the folder that owns its kind of code. No folder for a single
 
 ## Qt practices
 
-- Long work runs in a `QThread` worker with signals; workers are stopped or waited for on close.
+- Long work runs in a `QThread` worker with signals; workers are stopped or waited for on close. A restart of background work never `wait()`s on the GUI thread (a worker may sit in one long step): `requestInterruption()`, disconnect its signals, keep it until `finished`. Requests that come together (export, folder change, focus) are merged by a short timer into one index build.
 - Sheets are proxy widgets in a graphics view: build popups without a parent, use window shortcuts, check Esc conflicts.
 - A syntax highlighter emits `textChanged`; detect edits by comparing content.
 - The library tree uses its own model, not `QFileSystemModel`.
 - Middle button: plain press is `AutoScroller` (tree and sheet desks, vertical only); Shift + middle button pans the sheet desk in `_SheetView`, as in Blender. A new mouse gesture is handled in the view or an event filter before proxy widgets see it.
 - A dialog whose content scales (the guide) resizes with it, never beyond 90% of the screen, and stays on the screen.
 - Misspellings of a sheet come from `PoemSheet.misspellings()`; red `errorBadge` (status bar of the left desk, sheet header of copies, tree row of the open file) and `SpellingPanel` (F7) use them. Only the open files are checked, never the whole library.
+- Panels and their buttons (search, find and replace, spelling pane, compare, guide) use `TogglePanel.toggle_panel`: the same button or hotkey opens and closes. A new panel gets it, not its own show/hide code.
+- Slow dictionary work never blocks a menu or a pane: show `quick_suggestions` at once and add `dictionary_suggestions` through `SuggestionLoader`.
+- What the editor fixes while typing is one button that opens `TypingDialog`; a new fix is one more line of `OPTIONS` there plus its setting in config.json, never another toolbar button.
+- `DialogFitter` (installed in main.py) widens every dialog for its buttons; do not hand-tune dialog sizes for it.
+- Packages are installed one way only, directly with the Python of the system: `ensure_dependencies()` at start, and install scripts call the same function. No venv.
+- SQLite files of the TXT backup use `.db` (`.sqlite3` and `.sqlite` still open).
 - Updates: `core/web/updater.py` (never overwrite a git working copy), run through `UpdateController`; no new dependency for it.
 - A new hotkey or view feature is described in `ui/dialogs/guide_content.py`.
 

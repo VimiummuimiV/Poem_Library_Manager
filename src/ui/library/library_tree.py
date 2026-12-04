@@ -36,6 +36,7 @@ class LibraryTree(QTreeView):
     spelling_requested = pyqtSignal()
     entry_deleted = pyqtSignal(object)
     compare_requested = pyqtSignal(object)
+    compare_toggled = pyqtSignal(object)
     batch_requested = pyqtSignal(object, str)
     number_requested = pyqtSignal(object, str)
     number_taken = pyqtSignal(object, int, bool)
@@ -153,7 +154,7 @@ class LibraryTree(QTreeView):
         if (event.button() == Qt.MouseButton.LeftButton and index.isValid()
                 and self.library.copies_of(self.library.path_of(index))
                 and self._delegate.badge_rect(self.visualRect(index)).contains(position)):
-            self.compare_requested.emit(self.library.path_of(index))
+            self.compare_toggled.emit(self.library.path_of(index))
             return
         if (event.button() == Qt.MouseButton.LeftButton and index.isValid()
                 and self.library.errors_of(self.library.path_of(index))

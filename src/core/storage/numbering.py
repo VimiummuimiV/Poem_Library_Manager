@@ -28,19 +28,21 @@ def numbered_stem(number: int | None, name: str) -> str:
     return name if number is None else f"{number}. {name}"
 
 
-def title_for_name(title: str, stem: str) -> str:
-    """Return the title that goes with a file name: the name, with a number only where the title had one."""
-    number, name = split_number(stem)
-    return name if split_number(title)[0] is None else numbered_stem(number, name)
+def name_part(stem: str) -> str:
+    """Return the file name without its number: only this part is shared with the title of the poem."""
+    return split_number(stem)[1]
 
 
 def retitle_to_name(path: Path) -> PoemDocument | None:
-    """Give the poem the title of its file name; returns the poem, None when its title already fits."""
+    """Give the poem the name of its file as the title; a number the title has of its own is kept.
+
+    Returns the poem, None when the title already says the same.
+    """
     poem = read_poem(path)
-    title = title_for_name(poem.title, path.stem)
-    if title == poem.title or file_stem(poem.title, poem.body) == path.stem:
+    new_name = name_part(path.stem)
+    if name_part(file_stem(poem.title, poem.body)) == new_name:
         return None
-    poem = replace(poem, title=title)
+    poem = replace(poem, title=numbered_stem(split_number(poem.title)[0], new_name))
     write_poem(path, poem)
     return poem
 

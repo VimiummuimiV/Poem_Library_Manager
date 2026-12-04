@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Poem Library uninstaller (Linux). Removes shortcuts, the log, the virtual environment
-# and the project folder (including this script). Your poems are never touched; settings, exports
+# Poem Library uninstaller (Linux). Removes shortcuts, the log and the project folder (including this script).
+# The Python packages stay installed. Your poems are never touched; settings, exports
 # and backups are kept unless you agree to delete them.
 #
 # Usage: bash uninstall.sh
@@ -47,7 +47,7 @@ main() {
     done
 
     cd "$HOME" || return 1
-    if ask "Delete the project folder $root (including the virtual environment)?"; then
+    if ask "Delete the project folder $root?"; then
         rm -rf -- "$root"
         echo "==> Project folder deleted"
     else

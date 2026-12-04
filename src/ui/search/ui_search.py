@@ -11,6 +11,7 @@ from PyQt6.QtWidgets import (
 )
 
 from components.icon_button import IconButton
+from components.toggle_panel import TogglePanel
 from core.text.search import LineHit, SearchHit, SearchResults
 from settings.config import config
 from themes.theme import theme_manager
@@ -55,7 +56,7 @@ def _folder_label(path: Path, root: Path) -> str:
     return _ROOT_LABEL if folder == "." else folder
 
 
-class SearchPanel(QFrame):
+class SearchPanel(TogglePanel, QFrame):
     """Type to find poems in all DOCX files; every result shows the file, the line and the match."""
 
     result_chosen = pyqtSignal(object, int)
@@ -122,12 +123,9 @@ class SearchPanel(QFrame):
         self._input.selectAll()
         self._run_search()
 
-    def toggle_panel(self, prefill: str = "") -> None:
-        """Hide the panel when it is shown, show it otherwise."""
-        if self.isVisible():
-            self.hide()
-        else:
-            self.open_panel(prefill)
+    def close_panel(self) -> None:
+        """Hide the panel."""
+        self.hide()
 
     def reposition(self) -> None:
         """Center the panel at the top of its parent."""

@@ -1,6 +1,7 @@
 # Creates or removes the Poem Library shortcuts on the desktop and in the Start menu.
 param(
     [Parameter(Mandatory)][string]$Root,
+    [string]$Pythonw = '',
     [switch]$Remove
 )
 
@@ -18,8 +19,8 @@ if ($Remove) {
 $shell = New-Object -ComObject WScript.Shell
 foreach ($path in $links) {
     $link = $shell.CreateShortcut($path)
-    # pythonw of the virtual environment runs the launcher without a console window
-    $link.TargetPath = Join-Path $Root '.venv\Scripts\pythonw.exe'
+    # pythonw of the installed Python runs the launcher without a console window
+    $link.TargetPath = $Pythonw
     $link.Arguments = '"' + (Join-Path $Root 'scripts\launchers\launcher.pyw') + '"'
     $link.WorkingDirectory = $Root
     $link.IconLocation = Join-Path $Root 'src\icons\app\app.ico'

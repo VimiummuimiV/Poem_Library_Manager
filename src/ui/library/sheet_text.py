@@ -4,11 +4,12 @@ import re
 from functools import partial
 
 from PyQt6.QtCore import Qt, pyqtSignal
-from PyQt6.QtGui import QFont, QKeySequence, QTextCharFormat, QTextCursor
+from PyQt6.QtGui import QAction, QFont, QKeySequence, QTextCharFormat, QTextCursor
 from PyQt6.QtWidgets import QMenu, QTextEdit
 
+from components.suggestion_loader import SuggestionLoader
 from core.text.dashes import DASH
-from core.text.punctuation import comma_edits
+from core.text.punctuation import ELLIPSIS, comma_edits
 from core.text.rich_edit import apply_to_text
 from core.text.spelling import WORD_PATTERN, spell_checker
 from settings.config import config
@@ -35,6 +36,7 @@ class SheetTextEdit(QTextEdit):
         self.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self.setFixedHeight(_MINIMUM_HEIGHT)
+        self._suggestions = SuggestionLoader(self)
         self.highlighter = SpellHighlighter(self)
         self.document().documentLayout().documentSizeChanged.connect(self._fit_height)
 
@@ -85,7 +87,7 @@ class SheetTextEdit(QTextEdit):
         super().keyPressEvent(event)
         if event.key() in _DELETE_KEYS:
             self._keep_comma_space(forward=event.key() == Qt.Key.Key_Delete)
-        elif typed and typed in _WORD_SEPARATORS:
+        elif typed and typed in _WORD_SEPARATORS and not self._fix_ellipsis(typed):
             self._fix_typing(typed)
 
     def insertFromMimeData(self, source):
@@ -114,6 +116,7 @@ class SheetTextEdit(QTextEdit):
             else:
                 menu.addAction(label, action).setEnabled(enabled)
         menu.exec(event.globalPos())
+        self._suggestions.cancel()  # the menu is gone: a late answer is not for it
 
     def _add_spelling_actions(self, menu: QMenu, clicked: QTextCursor) -> None:
         if not config.get("spell_check"):
@@ -123,17 +126,36 @@ class SheetTextEdit(QTextEdit):
         if match is None or spell_checker.is_correct(match.group()):
             return
         start, end = block.position() + match.start(), block.position() + match.end()
-        suggestions = spell_checker.suggestions(match.group())
-        for suggestion in suggestions:
-            action = menu.addAction(suggestion, partial(self._replace_word, start, end, suggestion))
-            font = action.font()
-            font.setBold(True)
-            action.setFont(font)
-        if not suggestions:
-            menu.addAction("Нет вариантов").setEnabled(False)
-        menu.addAction("Добавить в словарь", partial(self._accept_word, spell_checker.add_word, match.group()))
-        menu.addAction("Пропустить слово", partial(self._accept_word, spell_checker.ignore_word, match.group()))
+        word = match.group()
+        shown: list[str] = []
+
+        def add_suggestions(suggestions: list[str], before: QAction | None) -> None:
+            for suggestion in suggestions:
+                if suggestion in shown:
+                    continue
+                shown.append(suggestion)
+                action = QAction(suggestion, menu)
+                action.triggered.connect(partial(self._replace_word, start, end, suggestion))
+                font = action.font()
+                font.setBold(True)
+                action.setFont(font)
+                menu.insertAction(before, action)
+
+        add_suggestions(spell_checker.quick_suggestions(word), None)
+        status = menu.addAction("Подбираю варианты…")
+        status.setEnabled(False)
+        menu.addAction("Добавить в словарь", partial(self._accept_word, spell_checker.add_word, word))
+        menu.addAction("Пропустить слово", partial(self._accept_word, spell_checker.ignore_word, word))
         menu.addSeparator()
+
+        def show_found(found: list[str]) -> None:
+            add_suggestions(found, status)
+            if shown:
+                status.setVisible(False)
+            else:
+                status.setText("Нет вариантов")
+
+        self._suggestions.load(word, show_found)
 
     def _accept_word(self, accept, word: str) -> None:
         accept(word)
@@ -162,6 +184,14 @@ class SheetTextEdit(QTextEdit):
             # leave the cursor at the comma, so the next Backspace removes the comma
             cursor.movePosition(QTextCursor.MoveOperation.Left)
         self.setTextCursor(cursor)
+
+    def _fix_ellipsis(self, typed: str) -> bool:
+        """Turn the third typed dot into the ellipsis character; True when it did."""
+        if typed != "." or not config.get("live_ellipsis") or not self._text_before_cursor().endswith("..."):
+            return False
+        position = self.textCursor().position()
+        self._replace_word(position - 3, position, ELLIPSIS)
+        return True
 
     def _fix_typing(self, separator: str) -> None:
         position = self.textCursor().position() - 1

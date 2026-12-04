@@ -5,13 +5,14 @@ from PyQt6.QtWidgets import QCheckBox, QFrame, QGridLayout, QLabel, QLineEdit, Q
 
 from components.auto_repeat import repeat_while_held
 from components.icon_button import IconButton
+from components.toggle_panel import TogglePanel
 from core.text.find_replace import find_matches, replace_finder
 from core.text.rich_edit import apply_to_text
 from ui.library.poem_sheet import PoemSheet
 from ui.library.rich_text import replace_in_edit
 
 
-class FindBar(QFrame):
+class FindBar(TogglePanel, QFrame):
     """Two fields and the usual buttons; works on the sheet returned by current_sheet."""
 
     replace_everywhere_requested = pyqtSignal(str, str, bool, bool)
@@ -60,7 +61,11 @@ class FindBar(QFrame):
         replace_all_button.clicked.connect(self._replace_all)
         everywhere_button.clicked.connect(self._replace_everywhere)
 
-    def open_bar(self, selected: str) -> None:
+    def close_panel(self) -> None:
+        """Hide the bar."""
+        self.hide()
+
+    def open_panel(self, selected: str) -> None:
         """Show the bar, searching for the selected text."""
         if selected and "\n" not in selected:
             self._find_edit.setText(selected)

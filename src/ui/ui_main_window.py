@@ -60,7 +60,7 @@ class MainWindow(QMainWindow):
             sidebar_layout.addWidget(button)
         sidebar_layout.addStretch()
         guide_button = IconButton(
-            "line/information-line.svg", "Справка по текущему разделу (F1)", size=_SIDEBAR_BUTTON_SIZE,
+            "line/information-line.svg", "Справка (F1)", size=_SIDEBAR_BUTTON_SIZE,
             icon_size=_SIDEBAR_ICON_SIZE, object_name="sidebarButton",
         )
         sidebar_layout.addWidget(guide_button)

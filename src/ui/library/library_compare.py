@@ -22,10 +22,15 @@ class LibraryCompareMixin:
             self.editor.show_compare(copies)
             self.apply_duplicates()
 
-    def compare_open_poem(self) -> None:
-        """Compare the poem of the editor."""
-        if self.editor.current_path is not None:
-            self.show_compare(self.editor.current_path)
+    def toggle_compare(self, path: Path | None = None) -> None:
+        """Close the comparison when it is open for the poem (the one of the editor by default), open it otherwise."""
+        path = path or self.editor.current_path
+        if path is None:
+            return
+        if not self.editor.compare.isHidden() and path == self.editor.current_path:
+            self.editor.close_compare()
+        else:
+            self.show_compare(path)
 
     def delete_copy(self, path: Path) -> None:
         """Move one compared duplicate to the trash; the left file stays."""

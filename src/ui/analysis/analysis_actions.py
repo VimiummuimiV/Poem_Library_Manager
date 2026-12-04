@@ -15,7 +15,7 @@ from core.storage.source_files import remove_poem
 from core.text.poem_text import file_stem
 from ui.dialogs.export_dialog import ExportDialog
 
-_SQLITE_FILTER = "SQLite (*.sqlite3 *.db);;Все файлы (*.*)"
+_SQLITE_FILTER = "База данных SQLite (*.db *.sqlite3 *.sqlite);;Все файлы (*.*)"
 _SAVE_FILTER = "Word (*.docx);;Текстовые файлы (*.txt)"
 
 
@@ -39,7 +39,7 @@ class AnalysisActionsMixin:
 
     def backup_library(self) -> None:
         """Save every found poem and its copies to a SQLite file."""
-        suggested = Path(self._start_dir()) / f"Poem_Library_Manager_Backup_{datetime.now():%Y%m%d_%H%M%S}.sqlite3"
+        suggested = Path(self._start_dir()) / f"Poem_Library_Manager_Backup_{datetime.now():%Y%m%d_%H%M%S}.db"
         filename, _ = QFileDialog.getSaveFileName(self, "Сохранить резервную копию", str(suggested), _SQLITE_FILTER)
         if not filename:
             return

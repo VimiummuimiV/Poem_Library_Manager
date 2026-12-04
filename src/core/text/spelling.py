@@ -1,6 +1,6 @@
 """Romanian spell checking of Latin words with the bundled Hunspell dictionary."""
 import re
-from itertools import product
+from itertools import islice, product
 from pathlib import Path
 
 from spylls.hunspell import Dictionary
@@ -42,6 +42,7 @@ class SpellChecker:
         self._dictionary: Dictionary | None = None
         self._words = JsonState("personal_words.json")
         self._ignored: set[str] = set()
+        self._suggestion_cache: dict[str, list[str]] = {}
         self._known: dict[str, bool] = {}
 
     @property
@@ -76,17 +77,29 @@ class SpellChecker:
         variants = self._diacritic_variants(word)
         return variants[0] if len(variants) == 1 else None
 
-    def suggestions(self, word: str) -> list[str]:
-        """Return possible corrections, the most likely first."""
+    def quick_suggestions(self, word: str) -> list[str]:
+        """Return the corrections that need no search of the dictionary: the old form and the diacritic variants."""
         if self._dictionary is None:
             return []
         found = dict.fromkeys(self._diacritic_variants(word))
         old = _OLD_FORMS.get(word.casefold())
         if old:
             found = {_match_case(old, word): None, **found}
-        for suggestion in self._dictionary.suggest(word.translate(_CEDILLA_TO_COMMA)):
-            if len(found) >= _MAXIMUM_SUGGESTIONS:
-                break
+        return list(found)[:_MAXIMUM_SUGGESTIONS]
+
+    def dictionary_suggestions(self, word: str) -> list[str]:
+        """Return what the dictionary suggests: a fraction of a second to a second, so ask for it in the background."""
+        if self._dictionary is None:
+            return []
+        if word not in self._suggestion_cache:
+            suggestions = self._dictionary.suggest(word.translate(_CEDILLA_TO_COMMA))
+            self._suggestion_cache[word] = list(islice(suggestions, _MAXIMUM_SUGGESTIONS))
+        return self._suggestion_cache[word]
+
+    def suggestions(self, word: str) -> list[str]:
+        """Return possible corrections, the most likely first."""
+        found = dict.fromkeys(self.quick_suggestions(word))
+        for suggestion in self.dictionary_suggestions(word):
             found.setdefault(suggestion)
         return list(found)[:_MAXIMUM_SUGGESTIONS]
 

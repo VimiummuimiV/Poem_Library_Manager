@@ -90,14 +90,14 @@ class PoemEditor(QWidget):
         open_button.clicked.connect(self._choose_file)
         self._save_button.clicked.connect(self._save_active)
         self._save_as_button.clicked.connect(self._save_as)
-        find_button.clicked.connect(self._open_find)
+        find_button.clicked.connect(self.toggle_find)
         self._sync_button.toggled.connect(self._on_sync_toggled)
         self._autosave_button.toggled.connect(self._on_autosave_toggled)
         self._copies_button.clicked.connect(self.compare_requested)
         self.find_bar.reveal_requested.connect(self._reveal)
         self.compare.close_requested.connect(self.close_compare)
-        self.compare.spelling_requested.connect(self.open_spelling)
-        self.area.error_badge.clicked.connect(lambda: self.open_spelling(self.sheet))
+        self.compare.spelling_requested.connect(self.toggle_spelling)
+        self.area.error_badge.clicked.connect(lambda: self.toggle_spelling(self.sheet))
         self.spelling.reveal_requested.connect(self._reveal)
         self.spelling.dictionary_changed.connect(self.refresh_spelling)
         self._paper_button.toggled.connect(self._on_paper_toggled)
@@ -105,8 +105,8 @@ class PoemEditor(QWidget):
         add_zoom_shortcuts(self, self._step_zoom, self._reset_zoom)
         QShortcut(QKeySequence.StandardKey.Save, self, self._save_active)
         QShortcut(QKeySequence.StandardKey.Open, self, self._choose_file)
-        QShortcut(QKeySequence("Ctrl+H"), self, self._open_find)
-        QShortcut(QKeySequence(Qt.Key.Key_F7), self, self.open_spelling)
+        QShortcut(QKeySequence("Ctrl+H"), self, self.toggle_find)
+        QShortcut(QKeySequence(Qt.Key.Key_F7), self, self.toggle_spelling)
         QShortcut(QKeySequence(Qt.Key.Key_Escape), self, self._escape)
 
     @property
@@ -201,9 +201,13 @@ class PoemEditor(QWidget):
         """Show how many duplicates the left poem has."""
         self._copies_button.set_count(count)
 
-    def open_spelling(self, sheet: PoemSheet | None = None) -> None:
-        """Go through the misspelled words of a sheet (the active one by default)."""
-        self.spelling.start(sheet or self._active)
+    def toggle_spelling(self, sheet: PoemSheet | None = None) -> None:
+        """Open the spelling pane for a sheet (the active one by default), or close it when it is open for that sheet."""
+        self.spelling.toggle_panel(sheet or self._active)
+
+    def toggle_find(self) -> None:
+        """Show or hide the find and replace bar."""
+        self.find_bar.toggle_panel(self._active.selected_text())
 
     def go_to_line(self, number: int) -> None:
         """Select a line of the left poem (0 is the title)."""
@@ -305,9 +309,6 @@ class PoemEditor(QWidget):
             self.close_compare()
             self.sheet.load(path)
             self.current_changed.emit()
-
-    def _open_find(self) -> None:
-        self.find_bar.open_bar(self._active.selected_text())
 
     def _escape(self) -> None:
         if self.spelling.isVisible():

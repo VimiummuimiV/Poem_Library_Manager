@@ -2,6 +2,7 @@
 from pathlib import Path
 
 from core.models import PoemDocument, PoemOccurrence
+from core.storage.docx_files import free_parsed_documents
 from core.storage.poem_files import POEM_SUFFIX, write_poem
 from core.text.poem_text import file_stem
 from helpers.files import safe_filename, unique_path
@@ -13,7 +14,8 @@ def export_unique_poems(groups: list[list[PoemOccurrence]], target: Path) -> tup
     exported = 0
     errors = []
     source_folders: dict[tuple[str, Path], Path] = {}
-    for group in groups:
+    for count, group in enumerate(groups, 1):
+        free_parsed_documents(count)
         occurrence = group[0]
         key = (occurrence.language, occurrence.path)
         try:

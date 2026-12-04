@@ -42,7 +42,7 @@ for %%P in ("%DATA_DIR%" "%OLD_DATA_DIR%" "%LEGACY_DATA_DIR%") do (
     )
 )
 
-choice /c NY /n /m "Delete the project folder %ROOT% (including the virtual environment and this file)? [Y/N] "
+choice /c NY /n /m "Delete the project folder %ROOT% (including this file)? [Y/N] "
 if not errorlevel 2 (
     echo Project folder kept.
     pause

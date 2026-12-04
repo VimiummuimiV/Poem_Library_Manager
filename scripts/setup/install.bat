@@ -2,7 +2,6 @@
 setlocal EnableExtensions
 
 for %%I in ("%~dp0..\..") do set "ROOT=%%~fI"
-set "VENV=%ROOT%\.venv"
 set "LOG=%ROOT%\install_log.txt"
 
 echo Installation started at %date% %time% > "%LOG%"
@@ -20,18 +19,18 @@ for %%C in ("py -3" "python") do (
 if not defined PYTHON call :fail "Python 3.10 or newer was not found. Install it from python.org and run this file again."
 call :say "Using: %PYTHON%"
 
-if not exist "%VENV%\Scripts\pythonw.exe" (
-    call :say "Creating the virtual environment..."
-    %PYTHON% -m venv "%VENV%" >> "%LOG%" 2>&1 || call :fail "The virtual environment could not be created."
-)
-
+rem the check the app itself runs at every start: it installs what is missing with this Python
 call :say "Installing Python packages from requirements.txt..."
-"%VENV%\Scripts\python.exe" -m pip install --upgrade pip >> "%LOG%" 2>&1
-"%VENV%\Scripts\python.exe" -m pip install -r "%ROOT%\requirements.txt" >> "%LOG%" 2>&1 || call :fail "Packages could not be installed, see the log."
-"%VENV%\Scripts\python.exe" -c "import PyQt6.QtWidgets, docx" >> "%LOG%" 2>&1 || call :fail "PyQt6 or python-docx could not be imported, see the log."
+pushd "%ROOT%\src"
+%PYTHON% -c "from helpers.dependencies import ensure_dependencies; ensure_dependencies()" >> "%LOG%" 2>&1 || call :fail "Packages could not be installed, see the log."
+popd
+
+set "PYTHONW="
+for /f "usebackq delims=" %%P in (`%PYTHON% -c "import pathlib, sys; print(pathlib.Path(sys.executable).with_name('pythonw.exe'))"`) do set "PYTHONW=%%P"
+if not exist "%PYTHONW%" call :fail "pythonw.exe was not found next to the Python that was used."
 
 call :say "Creating shortcuts on the desktop and in the Start menu..."
-powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0shortcuts.ps1" -Root "%ROOT%" >> "%LOG%" 2>&1 || call :fail "The shortcuts could not be created, see the log."
+powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0shortcuts.ps1" -Root "%ROOT%" -Pythonw "%PYTHONW%" >> "%LOG%" 2>&1 || call :fail "The shortcuts could not be created, see the log."
 
 call :say "Installation finished at %date% %time%."
 echo.

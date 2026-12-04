@@ -15,10 +15,15 @@ _PIECE_LENGTH = 4
 _MINIMUM_SHARED_PIECES = 0.3
 # a piece found in more poems than this says nothing about which of them are alike
 _COMMON_PIECE_LIMIT = 100
-# a shorter poem would sit inside many others by chance; only long runs of letters count as the same text
+# a shorter poem would sit inside many others by chance, so only a long one can be inside another
 _MINIMUM_PART_LENGTH = 100
-_MINIMUM_RUN = 8
-_MINIMUM_COVERAGE = 0.85
+# the share of the long runs of letters of the shorter poem that the longer one has too: a short run is found
+# in any long text by chance
+_PART_RUN_LENGTH = 10
+_MINIMUM_COVERAGE = 0.75
+# SequenceMatcher takes time and memory by the square of the length: longer keys are compared by their pieces
+_MAXIMUM_SEQUENCE_LENGTH = 6000
+_MINIMUM_LONG_SIMILARITY = 0.8
 
 
 class Match(NamedTuple):
@@ -33,21 +38,29 @@ def compare_keys(first: str, second: str) -> Match | None:
     if first == second:
         return Match(1.0)
     shorter, longer = sorted((first, second), key=len)
-    alike_length = 2 * len(shorter) >= MINIMUM_SIMILARITY * (len(first) + len(second))
-    if not alike_length and len(shorter) < _MINIMUM_PART_LENGTH:
-        return None
-    blocks = SequenceMatcher(None, shorter, longer, autojunk=False).get_matching_blocks()
-    if alike_length:
-        ratio = 2 * sum(block.size for block in blocks) / (len(first) + len(second))
+    if 2 * len(shorter) >= MINIMUM_SIMILARITY * (len(first) + len(second)):
+        ratio = _similarity(first, second)
         return Match(ratio) if ratio >= MINIMUM_SIMILARITY else None
-    coverage = sum(block.size for block in blocks if block.size >= _MINIMUM_RUN) / len(shorter)
+    if len(shorter) < _MINIMUM_PART_LENGTH:
+        return None
+    shorter_runs = _pieces(shorter, _PART_RUN_LENGTH)
+    coverage = len(shorter_runs & _pieces(longer, _PART_RUN_LENGTH)) / len(shorter_runs)
     if coverage < _MINIMUM_COVERAGE:
         return None
     return Match(coverage, CONTAINS if len(second) > len(first) else INSIDE)
 
 
-def _pieces(key: str) -> set[str]:
-    return {key[start:start + _PIECE_LENGTH] for start in range(len(key) - _PIECE_LENGTH + 1)}
+def _similarity(first: str, second: str) -> float:
+    """How alike two keys of about the same length are, from 0 to 1."""
+    if max(len(first), len(second)) <= _MAXIMUM_SEQUENCE_LENGTH:
+        return SequenceMatcher(None, first, second, autojunk=False).ratio()
+    first_pieces, second_pieces = _pieces(first), _pieces(second)
+    dice = 2 * len(first_pieces & second_pieces) / (len(first_pieces) + len(second_pieces))
+    return dice if dice >= _MINIMUM_LONG_SIMILARITY else 0.0
+
+
+def _pieces(key: str, length: int = _PIECE_LENGTH) -> set[str]:
+    return {key[start:start + length] for start in range(len(key) - length + 1)}
 
 
 class DuplicateFinder:

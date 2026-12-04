@@ -1,6 +1,6 @@
 """The help window: one tab per view, with a text size shared by all tabs and remembered."""
 from PyQt6.QtCore import Qt, pyqtSignal
-from PyQt6.QtGui import QFont
+from PyQt6.QtGui import QFont, QKeySequence, QShortcut
 from PyQt6.QtWidgets import QDialog, QDialogButtonBox, QLabel, QTabWidget, QTextBrowser, QVBoxLayout
 
 from components.zoom_shortcuts import add_zoom_shortcuts
@@ -56,6 +56,7 @@ class GuideDialog(QDialog):
         main_layout.addWidget(buttons)
         buttons.rejected.connect(self.reject)
         add_zoom_shortcuts(self, self._step_zoom, self._reset_zoom)
+        QShortcut(QKeySequence.StandardKey.HelpContents, self, self.close)  # F1 again closes it
         self._apply_zoom()
         self._fit_window()
 

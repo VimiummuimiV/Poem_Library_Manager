@@ -3,14 +3,14 @@ from functools import partial
 
 from PyQt6.QtCore import Qt
 from PyQt6.QtGui import QColor, QFont, QTextBlockFormat, QTextCharFormat, QTextCursor
-from PyQt6.QtWidgets import QColorDialog, QComboBox, QFontComboBox, QMenu, QToolBar, QToolButton
+from PyQt6.QtWidgets import QColorDialog, QComboBox, QDialog, QFontComboBox, QMenu, QToolBar, QToolButton
 
 from components.icon_button import IconButton, load_icon
 from core.text.poem_text import detect_language
 from core.text.punctuation import punctuation_edits
 from core.text.rich_edit import apply_to_text
 from core.text.transliteration import cyrillic_edits, latin_edits
-from settings.config import config
+from ui.dialogs.typing_dialog import TypingDialog
 from ui.library.poem_sheet import PoemSheet
 from ui.library.rich_text import replace_in_edit
 
@@ -23,12 +23,6 @@ _ALIGNMENT_BUTTONS = (
     ("line/align-center-line.svg", "По центру", Qt.AlignmentFlag.AlignHCenter),
     ("line/align-right-line.svg", "По правому краю", Qt.AlignmentFlag.AlignRight),
     ("line/align-justify-line.svg", "По ширине", Qt.AlignmentFlag.AlignJustify),
-)
-_TOGGLES = (
-    ("spell_check", "line/check-double-line.svg", "Проверка орфографии (латиница)"),
-    ("autocorrect", "line/magic-line.svg", "Автоисправление диакритики при наборе (Ctrl+Z отменяет)"),
-    ("live_dashes", "line/separator-line.svg", "Тире при наборе: дефис между пробелами становится –"),
-    ("auto_comma_space", "line/space-line.svg", "Пробел после запятой ставится сам и не стирается"),
 )
 
 
@@ -78,10 +72,8 @@ class FormatBar(QToolBar):
             "line/text-line.svg", "Исправить тире и пробелы после запятых (выделенное или весь стих)"
         )
         self.addSeparator()
-        for key, icon_name, tooltip in _TOGGLES:
-            button = self._add_button(icon_name, tooltip, checkable=True)
-            button.setChecked(config.get(key))
-            button.toggled.connect(partial(self._on_option_toggled, key))
+        typing_button = self._add_button("line/magic-line.svg", "Автоисправление при наборе…")
+        typing_button.clicked.connect(self._open_typing_settings)
 
         self._formatting_widgets = (
             self._font_box, self._size_box, self._bold_button, self._italic_button, self._underline_button,
@@ -230,7 +222,7 @@ class FormatBar(QToolBar):
                 sheet.title_edit.setText(title)
         replace_in_edit(sheet.body_edit, find_edits, selection_only=True)
 
-    def _on_option_toggled(self, key: str, checked: bool) -> None:
-        config.set(key, checked)
-        if key == "spell_check":
+    def _open_typing_settings(self) -> None:
+        dialog = TypingDialog(self)
+        if dialog.exec() == QDialog.DialogCode.Accepted and "spell_check" in dialog.apply():
             self._on_spelling_toggled()

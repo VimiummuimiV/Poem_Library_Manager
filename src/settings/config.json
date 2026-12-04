@@ -7,6 +7,7 @@
   "autocorrect": true,
   "live_dashes": true,
   "auto_comma_space": true,
+  "live_ellipsis": true,
   "dark_paper": true,
   "auto_duplicates": true,
   "update_auto_check": true,
