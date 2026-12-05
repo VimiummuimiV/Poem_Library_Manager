@@ -14,7 +14,7 @@ from core.models import Line, PoemDocument
 from core.storage.library_files import NEW_POEM_NAME, rename_entry
 from core.storage.numbering import split_number, stem_keeping_number
 from core.storage.poem_files import is_text_file, read_poem, write_poem
-from core.text.poem_text import count_selected_lines, display_title, file_stem
+from core.text.poem_text import count_selected_lines, detect_language, display_title, file_stem
 from core.text.spelling import spell_checker
 from themes.theme import theme_manager
 from settings.config import config
@@ -55,6 +55,7 @@ class PoemSheet(QFrame):
     focused = pyqtSignal(object)
     resized = pyqtSignal()
     errors_changed = pyqtSignal(int)
+    language_changed = pyqtSignal(str)
     selection_changed = pyqtSignal()
 
     def __init__(self, minimum_height: int, parent=None):
@@ -70,6 +71,7 @@ class PoemSheet(QFrame):
         self._backup_needed = False
         self._loading = False
         self.error_count = 0
+        self.language = ""
         self._body_lines: list[Line] = []
         self._minimum_height = minimum_height
 
@@ -155,11 +157,17 @@ class PoemSheet(QFrame):
         return found
 
     def refresh_errors(self) -> None:
-        """Count the misspelled words again and say so when the count changed."""
+        """Count the misspelled words again and say so when the count or the script of the text changed."""
+        self._set_language(detect_language(f"{self.title_edit.text()}\n{self.body_edit.toPlainText()}"))
         count = len(self.misspellings())
         if count != self.error_count:
             self.error_count = count
             self.errors_changed.emit(count)
+
+    def _set_language(self, language: str) -> None:
+        if language != self.language:
+            self.language = language
+            self.language_changed.emit(language)
 
     def highlight_error(self, error: Misspelling) -> None:
         """Mark one misspelled word and bring it into view."""
@@ -224,6 +232,7 @@ class PoemSheet(QFrame):
         if self.error_count:
             self.error_count = 0
             self.errors_changed.emit(0)
+        self._set_language("")
 
     def show_poem(self, poem: PoemDocument, with_title: bool) -> None:
         """Show a poem for reading only, without a file."""

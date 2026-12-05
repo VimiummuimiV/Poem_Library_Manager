@@ -11,6 +11,7 @@ from components.badge_button import BadgeButton
 from components.auto_scroll import AutoScroller
 from components.icon_button import IconButton
 from core.state.ui_state import ui_state
+from core.text.poem_text import PROOFING
 from ui.library.poem_sheet import SHEET_WIDTH, PoemSheet
 
 _SHEET_GAP = 24
@@ -117,6 +118,8 @@ class SheetArea(QWidget):
         self.state_label.setWordWrap(True)
         self.selection_label = QLabel()
         self.selection_label.setObjectName("mutedLabel")
+        self.language_label = QLabel()
+        self.language_label.setObjectName("mutedLabel")
         self.error_badge = BadgeButton("line/error-warning-line.svg", "Ошибок: {count}. Проверить орфографию (F7)", "errorBadge", "spelling_error")
         fit_button = IconButton("line/expand-width-line.svg", "Масштаб по ширине")
         smaller_button = IconButton("line/subtract-line.svg", "Уменьшить (Ctrl −, Ctrl + колесо)")
@@ -132,6 +135,7 @@ class SheetArea(QWidget):
         self._zoom_layout = QHBoxLayout()
         self._zoom_layout.addWidget(self.state_label, 1)
         self._zoom_layout.addWidget(self.selection_label)
+        self._zoom_layout.addWidget(self.language_label)
         self._zoom_layout.addWidget(self.error_badge)
         for widget in (fit_button, smaller_button, self._slider, larger_button, self._percent_button):
             self._zoom_layout.addWidget(widget)
@@ -174,6 +178,12 @@ class SheetArea(QWidget):
     def add_status_widget(self, widget: QWidget) -> None:
         """Put a widget in the status bar, after the error badge."""
         self._zoom_layout.insertWidget(self._zoom_layout.indexOf(self.error_badge) + 1, widget)
+
+    def show_language(self, language: str) -> None:
+        """Show the proofing language of the text with what it means as the tooltip; nothing for an empty sheet."""
+        code, hint = PROOFING.get(language, ("", ""))
+        self.language_label.setText(f"Язык: {code}" if code else "")
+        self.language_label.setToolTip(hint)
 
     def show_selection(self, lines: int, filled: int) -> None:
         """Say how many lines are selected (the tooltip: how many of them have text); nothing when none."""

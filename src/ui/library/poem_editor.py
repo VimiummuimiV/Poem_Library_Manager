@@ -254,10 +254,15 @@ class PoemEditor(QWidget):
         sheet.status_message.connect(self.status_message)
         sheet.focused.connect(self._activate)
         sheet.errors_changed.connect(partial(self._on_errors, sheet))
+        sheet.language_changed.connect(partial(self._on_language, sheet))
         sheet.state_changed.connect(self._show_state)
         sheet.selection_changed.connect(partial(self._show_selection, sheet))
         if spell_checker.is_ready:
             sheet.body_edit.highlighter.rehighlight()
+
+    def _on_language(self, sheet: PoemSheet, language: str) -> None:
+        if sheet is self.sheet:
+            self.area.show_language(language)
 
     def _on_errors(self, sheet: PoemSheet, count: int) -> None:
         sheet.header.error_badge.set_count(count)

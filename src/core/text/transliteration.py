@@ -18,9 +18,9 @@ _CYRILLIC_SIMPLE = {
 _CYRILLIC_VOWELS = ("а", "е", "и", "о", "у", "ы", "э", "ю", "я")
 _SOFT_CYRILLIC_VOWELS = ("е", "и")
 _CYRILLIC_EXCEPTIONS = {"сынт": "sunt", "сынтем": "suntem", "сынтець": "sunteți"}
-_HIATUS_BEFORE_E = ("а", "э", "о", "у", "ы")
+_HIATUS_BEFORE_E = ("а", "э", "о", "у", "ы", "е")
 _BACK_CONSONANTS = ("к", "г")
-_MAXIMUM_UNSURE_LETTERS = 4
+_MAXIMUM_UNSURE_LETTERS = 6
 
 _LATIN_SIMPLE = {
     "a": "а", "b": "б", "c": "к", "d": "д", "e": "е", "f": "ф", "g": "г", "h": "х", "i": "и",
@@ -48,16 +48,32 @@ def _match_word_case(converted: str, word: str) -> str:
     return converted.capitalize() if word[0].isupper() else converted
 
 
-def _is_unsure(letter: str, before: str) -> bool:
-    """True for a letter the Cyrillic spelling leaves open: ж (j or soft g), е after a vowel (e or ie), я after к or г (ea or ia)."""
-    return letter == "ж" or (letter == "е" and before in _HIATUS_BEFORE_E) or (letter == "я" and before in _BACK_CONSONANTS)
+def _is_unsure(lower: str, index: int) -> bool:
+    """True for a letter the Cyrillic spelling leaves open.
+
+    ж is j or a soft g, ы is î or â, е after a vowel is e or ie, я after к or г is ea or ia, ч and ӂ before а are cea or cia and gea or gia, кс is cs or x.
+    """
+    letter = lower[index]
+    before = lower[index - 1] if index else ""
+    after = lower[index + 1] if index + 1 < len(lower) else ""
+    return (
+        letter in ("ж", "ы") or (letter == "е" and before in _HIATUS_BEFORE_E) or (letter == "я" and before in _BACK_CONSONANTS)
+        or (letter in ("ч", "ӂ") and after == "а") or (letter == "к" and after == "с")
+    )
+
+
+def _other_reading(letter: str, before: str, after: str) -> str:
+    """Return the second reading of an unsure letter; for к it is the x that takes the с after it."""
+    if letter == "ж":
+        return _cyrillic_letter("ӂ", before, after)
+    if letter == "ы":
+        return "â" if not before or not after else "î"
+    return {"е": "ie", "я": "ia", "ч": "ci", "ӂ": "gi", "к": "x"}[letter]
 
 
 def _cyrillic_letter(letter: str, before: str, after: str, other_reading: bool = False) -> str:
     if other_reading:
-        if letter == "ж":
-            return _cyrillic_letter("ӂ", before, after)
-        return "ie" if letter == "е" else "ia"
+        return _other_reading(letter, before, after)
     if letter == "ы":
         return "î" if not before or not after else "â"
     if letter == "к" and (after in _SOFT_CYRILLIC_VOWELS or after == "я"):
@@ -67,7 +83,7 @@ def _cyrillic_letter(letter: str, before: str, after: str, other_reading: bool =
     if letter == "ӂ":
         if after == "а":
             return "ge"
-        return "g" if after in _SOFT_CYRILLIC_VOWELS else "gi"
+        return "g" if after in _SOFT_CYRILLIC_VOWELS or after == "я" else "gi"
     if letter == "ч" and after == "а":
         return "ce"
     if letter == "ч" and after in ("о", "у"):
@@ -81,10 +97,13 @@ def _convert_letters(word: str, other_readings: tuple[int, ...] = ()) -> str:
     """Convert the letters of a word; the letters at other_readings are read their second way."""
     lower = word.lower()
     converted = []
-    for index, letter in enumerate(lower):
+    index = 0
+    while index < len(lower):
         before = lower[index - 1] if index else ""
         after = lower[index + 1] if index + 1 < len(lower) else ""
-        converted.append(_match_case(_cyrillic_letter(letter, before, after, index in other_readings), word, index))
+        reading = _cyrillic_letter(lower[index], before, after, index in other_readings)
+        converted.append(_match_case(reading, word, index))
+        index += 2 if reading == "x" else 1  # the x of кс takes both letters
     return "".join(converted)
 
 
@@ -94,7 +113,7 @@ def _convert_cyrillic_word(word: str) -> str:
     if lower in _CYRILLIC_EXCEPTIONS:
         return _match_word_case(_CYRILLIC_EXCEPTIONS[lower], word)
     literal = _convert_letters(word)
-    unsure = [index for index, letter in enumerate(lower) if _is_unsure(letter, lower[index - 1] if index else "")]
+    unsure = [index for index in range(len(lower)) if _is_unsure(lower, index)]
     if not unsure or len(unsure) > _MAXIMUM_UNSURE_LETTERS or spell_checker.is_correct(literal):
         return literal
     for count in range(1, len(unsure) + 1):
@@ -149,6 +168,8 @@ def _latin_chunk(word: str, index: int) -> tuple[str, int]:
         return ("ӂ", 1) if after in _SOFT_LATIN_VOWELS else ("г", 1)
     if letter == "e" and after == "a" and before and not _is_latin_vowel(before):
         return "я", 2
+    if letter == "i" and after == "e" and _is_latin_vowel(before):
+        return "е", 2  # е after a vowel already reads ie
     if letter == "i" and after in ("a", "u") and (not before or _is_latin_vowel(before)):
         return ("я" if after == "a" else "ю"), 2
     if letter == "i" and not after:

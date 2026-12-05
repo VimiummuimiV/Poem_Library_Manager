@@ -8,6 +8,16 @@ from core.text.diacritics import CEDILLA_TO_COMMA
 from helpers.files import safe_filename
 
 LANGUAGES = ("Latin", "Cyrillic", "Mixed", "Other")
+# script: (the language code shown in the status bar, what the program and Word do with it)
+PROOFING = {
+    "Latin": ("ro-RO", "Орфография проверяется по румынскому словарю. В DOCX записывается ro-RO, поэтому Word не подчёркивает слова."),
+    "Cyrillic": (
+        "ro-Cyrl-MD",
+        "Молдавская кириллица (это не ru-RU: русский язык здесь не используется). Орфографию не проверяет ни программа, "
+        "ни Word, поэтому в DOCX проверка отключена.",
+    ),
+    "Mixed": ("ro-RO + ro-Cyrl-MD", "Смешанный текст: программа проверяет только латинские слова; в DOCX проверка отключена."),
+}
 _LINE_BREAKS = re.compile("[\n\u2028\u2029]")
 
 

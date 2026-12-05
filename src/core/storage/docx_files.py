@@ -13,11 +13,11 @@ from docx.text.hyperlink import Hyperlink
 from core.models import (
     COLLECTION_CATEGORY, DEFAULT_FONT_FAMILY, DEFAULT_FONT_SIZE, Line, PoemDocument, Run, TextStyle,
 )
-from core.text.poem_text import detect_language
+from core.text.poem_text import PROOFING, detect_language
 
 _BLACK = "#000000"
 TITLE_STYLE = "Heading 1"
-_PROOFING_LANGUAGE = "ro-RO"
+
 _TITLE_FONT_SIZE = Pt(16)
 _COLLECT_EVERY = 10
 _THEME_FONT_ATTRIBUTES = ("asciiTheme", "hAnsiTheme", "eastAsiaTheme", "cstheme")
@@ -226,7 +226,7 @@ def mark_proofing_language(document) -> None:
     """Tell Word the language: Romanian for Latin text (the template says en-US), no proofing for Cyrillic, which Word cannot check."""
     defaults = document.styles.element.xpath("w:docDefaults/w:rPrDefault/w:rPr")[0]
     if detect_language("\n".join(paragraph.text for paragraph in document.paragraphs)) == "Latin":
-        defaults.xpath("w:lang")[0].set(qn("w:val"), _PROOFING_LANGUAGE)
+        defaults.xpath("w:lang")[0].set(qn("w:val"), PROOFING["Latin"][0])
     else:
         defaults.get_or_add_noProof()
 
