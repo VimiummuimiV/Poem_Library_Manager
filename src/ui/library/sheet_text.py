@@ -1,6 +1,7 @@
 """The text of a poem sheet: grows with its content, checks spelling and fixes typing as you go."""
 import math
 import re
+from collections.abc import Callable
 
 from PyQt6.QtCore import Qt, pyqtSignal
 from PyQt6.QtGui import QFont, QKeySequence, QTextBlock, QTextCharFormat, QTextCursor
@@ -8,9 +9,10 @@ from PyQt6.QtWidgets import QMenu, QTextEdit
 
 from components.suggestion_loader import SuggestionLoader
 from core.text.dashes import DASH
+from core.text.indentation import indent_edits, outdent_edits
 from core.text.poem_text import detect_language
 from core.text.punctuation import ELLIPSIS, comma_edits, typographic_quote
-from core.text.rich_edit import apply_to_text
+from core.text.rich_edit import Edit, apply_to_text
 from core.text.spelling import WORD_PATTERN, spell_checker
 from settings.config import config
 from ui.library.diacritic_inputs import apply_diacritic, is_diacritic_key
@@ -67,7 +69,7 @@ class SheetTextEdit(QTextEdit):
         self.highlighter.rehighlightBlock(self.textCursor().block())
 
     def keyPressEvent(self, event):
-        """Diacritic key and formatting hotkeys; autocorrection after a word is finished."""
+        """Diacritic key, Tab and formatting hotkeys; autocorrection after a word is finished."""
         if self.isReadOnly():
             super().keyPressEvent(event)
             return
@@ -82,6 +84,13 @@ class SheetTextEdit(QTextEdit):
             if event.matches(key):
                 toggle()
                 return
+        if event.key() == Qt.Key.Key_Backtab:
+            self._move_lines(outdent_edits)
+            return
+        # without a selection Tab types a tab; with one it would replace the selected text, so the lines move instead
+        if event.key() == Qt.Key.Key_Tab and self.textCursor().hasSelection():
+            self._move_lines(indent_edits)
+            return
         typed = event.text()
         if typed == '"' and config.get("live_quotes") and not self.textCursor().hasSelection():
             self._type_quote()
@@ -136,6 +145,25 @@ class SheetTextEdit(QTextEdit):
         self.setTextCursor(cursor)
         if quote in _WORD_SEPARATORS:
             self._fix_typing(quote)
+
+    def _move_lines(self, find_edits: Callable[[str, int, int], list[Edit]]) -> None:
+        """Indent or outdent the lines of the selection as one undo step; the selection stays on them."""
+        selection = self.textCursor()
+        first, text = selection.selectionStart(), self.toPlainText()
+        keeps_start = selection.hasSelection() and (first == 0 or text[first - 1] == "\n")
+        writer = QTextCursor(self.document())
+        writer.beginEditBlock()
+        for start, end, replacement in reversed(find_edits(text, first, selection.selectionEnd())):
+            writer.setPosition(start)
+            writer.setPosition(end, QTextCursor.MoveMode.KeepAnchor)
+            writer.insertText(replacement)
+        writer.endEditBlock()
+        if keeps_start:  # a tab typed before the first selected line belongs to the selection
+            moved = self.textCursor()
+            anchor, position = moved.anchor(), moved.position()
+            moved.setPosition(first if anchor <= position else anchor)
+            moved.setPosition(position if anchor <= position else first, QTextCursor.MoveMode.KeepAnchor)
+            self.setTextCursor(moved)
 
     def _replace_word(self, start: int, end: int, replacement: str) -> None:
         cursor = QTextCursor(self.document())

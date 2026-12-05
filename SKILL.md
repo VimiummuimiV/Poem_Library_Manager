@@ -47,7 +47,7 @@ src/                 source root
     storage/         docx_files, poem_files, library_files, library_index, numbering,
                      collection_files, batch_edit, export, backup, source_scan, source_files, library_archive
     text/            transliteration, similarity, search, find_replace, rich_edit, dashes, punctuation,
-                     diacritics, spelling, title_case, batch_plan, duplicates, poem_text
+                     diacritics, spelling, title_case, batch_plan, duplicates, poem_text, indentation
     state/           json_state, ui_state, collection_sources
     workers/         QThread workers (index, duplicate, batch, dictionary, scan, export, restore, call_worker for one function); the only core/ files that import Qt
     web/             updater.py: self-update from GitHub (urllib only), REPOSITORY must be set
@@ -141,6 +141,7 @@ A new file goes to the folder that owns its kind of code. No folder for a single
 - Ctrl+F searches the open poem, Ctrl+Shift+F the whole library, Ctrl+H replaces. Ctrl+F and Ctrl+H are two modes of the one `FindBar`; never a second search field for a sheet. Smart search is one setting and one button (`SmartSearchButton`), matched through `core/text/search.py` (`find_smart_matches` for one text); it highlights whole words, and replacing is always exact. A word is searched in both spellings of `search_forms` (î as a, as â, and as i); `fold_text` stays for duplicates.
 - Places of a sheet (find, spelling) live in `sheet_marks.py`: `find_spans`, `misspellings`, `current_span`, `select_span`, `replace_span`. Extra selections of `body_edit` are set only there (`mark_found`, `highlight_error`), or one mark erases the other.
 - Panels and their buttons (search, find and replace, spelling pane, compare, guide) use `TogglePanel.toggle_panel`: the same button or hotkey opens and closes. A new panel gets it, not its own show/hide code.
+- Tab in a poem without a selection types a tab; with a selection it indents its lines, never replaces the text; Shift+Tab outdents the line or the selected lines (`core/text/indentation.py`).
 - Slow dictionary work never blocks a menu or a pane: show `quick_suggestions` at once and add `dictionary_suggestions` through `SuggestionLoader`.
 - What the editor fixes while typing is one button that opens `TypingDialog`; a new fix is one more line of `OPTIONS` there plus its setting in config.json, never another toolbar button.
 - A dialog with fixed content takes `setFixedSize(self.sizeHint())` after its layout is built. A dialog with scaling text (guide, update notes) is a `ScaledTextDialog` (`components/scaled_dialog.py`): stored zoom, Ctrl +/−/0, size through `fit_scaled_dialog`.
