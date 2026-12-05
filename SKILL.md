@@ -51,7 +51,7 @@ src/                 source root
     state/           json_state, ui_state, collection_sources
     workers/         QThread workers (index, duplicate, batch, dictionary, scan, export, restore, call_worker for one function); the only core/ files that import Qt
     web/             updater.py: self-update from GitHub (urllib only), REPOSITORY must be set
-  helpers/           data (folders), files (names, trash, portable_path), fonts (bundled fonts), dependencies, lifetime (is_alive, run_after_delay)
+  helpers/           data (folders), files (names, trash, portable_path), fonts (bundled fonts), dependencies, lifetime (is_alive, run_after_delay), elapsed (humanize_duration, ElapsedClock)
   components/        widgets and behaviors used by more than one screen: icon_button, badge_button, toggle_panel, scaled_dialog,
                      scrollable_container, auto_scroll, auto_repeat, zoom_shortcuts, suggestion_loader, smart_search_button, progress_indicator,
                      stat_card, elided_label, scroll_top_button
@@ -121,6 +121,7 @@ A new file goes to the folder that owns its kind of code. No folder for a single
 - CPU-bound work never runs as pure Python in a `QThread` (it holds the GIL and freezes the window): use processes, or native libraries that release the GIL (`rapidfuzz`, `numpy`) with all cores. Slow standard-library pieces are replaced by pip modules; `rapidfuzz` and `numpy` are in `requirements.txt`.
 - After loading millions of objects that live forever (the dictionary) call `gc.freeze()`, with `gc.disable()` while loading: a full collection of them stalls the window.
 - A batch change reads and writes every file once: `edit_file` returns the written poem, `BatchWorker.changed` carries `(old path, new path, poem)`, and the page indexes those poems by their old paths (`index.set_poem`) before `apply_moves`, which ends with the one `apply_index`; no `read_poem` of a file the worker just wrote, and no `tree.refresh` when no file was renamed. What is left is the DOCX read and write of each file (about 45 ms).
+- A long task shows its running time: `ProgressIndicator` owns an `ElapsedClock` (starts with the first `set_busy`/`set_progress`, runs through the phases, stops at `set_message`/`finish`); a `QProgressDialog` uses `clock.show_in(dialog.setLabelText, title)` and `clock.stop()` after `exec()` (a hidden dialog stays a child, so its clock would keep ticking). Durations are written by `humanize_duration`, never by hand. Work on the GUI thread (archive ZIP) cannot tick.
 - Open a long poem (4000 words, 700+ errors) and its duplicate on the desk: each must take well under a second on the GUI thread.
 - Test speed and stalls on a library of at least 600 poems made from copies, Cyrillic variants, typos and injected misspellings, offscreen, with a 10 ms timer measuring the worst gap of the GUI thread.
 

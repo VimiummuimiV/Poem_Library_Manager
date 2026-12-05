@@ -12,6 +12,7 @@ from core.text.find_replace import replace_finder
 from core.text.rich_edit import apply_to_poem, apply_to_text
 from core.text.title_case import SENTENCE, UPPER
 from core.workers.batch_worker import BatchWorker
+from helpers.elapsed import ElapsedClock
 from ui.dialogs.batch_dialog import BatchDialog
 
 # the ticks of the dialog when it opens from the context menu
@@ -101,12 +102,15 @@ class LibraryBatchMixin:
         progress.setMinimumDuration(0)
         progress.setAutoClose(False)
         progress.setAutoReset(False)
+        clock = ElapsedClock(progress)
+        clock.show_in(progress.setLabelText, title)
         worker = BatchWorker(files, change, rename, self.tree.library.root)
         worker.progress.connect(progress.setValue)
         worker.finished.connect(progress.accept)
         worker.start()
         progress.exec()
         worker.wait()
+        clock.stop()  # the hidden dialog stays a child of the page
 
         for old, _, poem in worker.changed:
             self.index.set_poem(old, poem)  # the index still knows the old paths; the worker wrote this very poem
@@ -116,7 +120,7 @@ class LibraryBatchMixin:
         else:
             self.apply_index()
         self.editor.reload()
-        report = f"Изменено файлов: {len(worker.changed)} из {len(files)}."
+        report = f"Изменено файлов: {len(worker.changed)} из {len(files)} за {clock.text()}."
         if worker.changed:
             report += f"\nКопии оригиналов: {worker.backup_folder}"
         if worker.errors:
