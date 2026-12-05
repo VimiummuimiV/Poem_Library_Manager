@@ -8,6 +8,8 @@
   "live_dashes": true,
   "auto_comma_space": true,
   "live_ellipsis": true,
+  "live_quotes": true,
+  "quote_style": "auto",
   "dark_paper": true,
   "auto_duplicates": true,
   "update_auto_check": true,

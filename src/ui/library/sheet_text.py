@@ -8,7 +8,8 @@ from PyQt6.QtWidgets import QMenu, QTextEdit
 
 from components.suggestion_loader import SuggestionLoader
 from core.text.dashes import DASH
-from core.text.punctuation import ELLIPSIS, comma_edits
+from core.text.poem_text import detect_language
+from core.text.punctuation import ELLIPSIS, comma_edits, typographic_quote
 from core.text.rich_edit import apply_to_text
 from core.text.spelling import WORD_PATTERN, spell_checker
 from settings.config import config
@@ -82,6 +83,9 @@ class SheetTextEdit(QTextEdit):
                 toggle()
                 return
         typed = event.text()
+        if typed == '"' and config.get("live_quotes") and not self.textCursor().hasSelection():
+            self._type_quote()
+            return
         if typed.isalpha() and config.get("auto_comma_space") and self._text_before_cursor().endswith(","):
             if not self.textCursor().hasSelection():
                 self.textCursor().insertText(" ")
@@ -121,6 +125,17 @@ class SheetTextEdit(QTextEdit):
         if cursor.hasSelection() and cursor.selectionEnd() <= block.position() + block.length() - 1:
             return block, cursor.selectionStart() - block.position(), cursor.selectionEnd() - block.position()
         return clicked.block(), clicked.positionInBlock(), clicked.positionInBlock()
+
+    def _type_quote(self) -> None:
+        """Type the quote of the chosen style instead of the straight one; a closing one finishes the word before it."""
+        style = config.get("quote_style")
+        cyrillic = style == "auto" and detect_language(self.toPlainText()) == "Cyrillic"
+        quote = typographic_quote(self._text_before_cursor(), style, cyrillic)
+        cursor = self.textCursor()
+        cursor.insertText(quote)
+        self.setTextCursor(cursor)
+        if quote in _WORD_SEPARATORS:
+            self._fix_typing(quote)
 
     def _replace_word(self, start: int, end: int, replacement: str) -> None:
         cursor = QTextCursor(self.document())

@@ -13,9 +13,11 @@ from docx.text.hyperlink import Hyperlink
 from core.models import (
     COLLECTION_CATEGORY, DEFAULT_FONT_FAMILY, DEFAULT_FONT_SIZE, Line, PoemDocument, Run, TextStyle,
 )
+from core.text.poem_text import detect_language
 
 _BLACK = "#000000"
 TITLE_STYLE = "Heading 1"
+_PROOFING_LANGUAGE = "ro-RO"
 _TITLE_FONT_SIZE = Pt(16)
 _COLLECT_EVERY = 10
 _THEME_FONT_ATTRIBUTES = ("asciiTheme", "hAnsiTheme", "eastAsiaTheme", "cstheme")
@@ -176,6 +178,7 @@ def _write_run(paragraph, run: Run):
 
 def _write_paragraph(document, lines: list[Line]):
     paragraph = document.add_paragraph()
+    paragraph.paragraph_format.keep_together = True  # a stanza is not torn apart by a page break
     if lines[0].alignment:
         paragraph.alignment = _ALIGNMENTS[lines[0].alignment]
     for number, line in enumerate(lines):
@@ -219,8 +222,18 @@ def new_document(font_family: str, font_size: float, title_font_family: str | No
     return document
 
 
+def mark_proofing_language(document) -> None:
+    """Tell Word the language: Romanian for Latin text (the template says en-US), no proofing for Cyrillic, which Word cannot check."""
+    defaults = document.styles.element.xpath("w:docDefaults/w:rPrDefault/w:rPr")[0]
+    if detect_language("\n".join(paragraph.text for paragraph in document.paragraphs)) == "Latin":
+        defaults.xpath("w:lang")[0].set(qn("w:val"), _PROOFING_LANGUAGE)
+    else:
+        defaults.get_or_add_noProof()
+
+
 def save_document(document, path: Path) -> None:
-    """Save through a temporary file, so a failure never damages an existing file."""
+    """Mark the proofing language and save through a temporary file, so a failure never damages an existing file."""
+    mark_proofing_language(document)
     temp = path.with_name(path.name + ".tmp")
     try:
         document.save(str(temp))
