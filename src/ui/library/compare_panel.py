@@ -7,7 +7,7 @@ from PyQt6.QtCore import Qt, pyqtSignal
 from PyQt6.QtWidgets import QHBoxLayout, QLabel, QMenu, QToolButton, QVBoxLayout, QWidget
 
 from components.icon_button import IconButton
-from core.text.duplicates import CONTAINS, INSIDE, Match
+from core.text.duplicates import CONTAINS, INSIDE, SHARES, Match
 from helpers.files import show_in_file_manager
 from ui.library.poem_sheet import PoemSheet
 from ui.library.sheet_area import SheetArea
@@ -106,6 +106,8 @@ class ComparePanel(QWidget):
             match = matches.get(sheet.path)
             if match is None:
                 match_text = "уже отличается"
+            elif match.relation == SHARES:
+                match_text = f"общих фрагментов {min(99, int(match.similarity * 100))}%"
             elif match.relation:
                 match_text = _RELATION_TEXTS[match.relation]
             elif match.similarity == 1.0:

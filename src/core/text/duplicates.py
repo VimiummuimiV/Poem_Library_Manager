@@ -1,4 +1,4 @@
-"""Finds poems that are the same, almost the same, or one inside the other, by comparing their letter keys."""
+"""Finds poems that are the same, almost the same, share a large part, or are one inside the other, by comparing letter keys."""
 from collections.abc import Callable
 from pathlib import Path
 from typing import NamedTuple
@@ -7,10 +7,12 @@ import numpy
 from rapidfuzz import fuzz, process
 
 MINIMUM_SIMILARITY = 0.85
-# what the other poem is to the poem asked about, when the two differ much in length
+# what the other poem is to the poem asked about: one is inside the other when the two differ much in length,
+# else they only share a large part of their text
 CONTAINS = "contains"
 INSIDE = "inside"
-_FLIPPED = {"": "", CONTAINS: INSIDE, INSIDE: CONTAINS}
+SHARES = "shares"
+_FLIPPED = {"": "", CONTAINS: INSIDE, INSIDE: CONTAINS, SHARES: SHARES}
 # a shorter poem would sit inside many others by chance, so only a long one can be inside another
 _MINIMUM_PART_LENGTH = 100
 # the share of the long runs of letters of the shorter poem that the longer one has too: a short run is found
@@ -18,6 +20,8 @@ _MINIMUM_PART_LENGTH = 100
 _RUN_LENGTH = 10
 _RUN_MULTIPLIER = numpy.uint64(1099511628211)
 _MINIMUM_COVERAGE = 0.75
+# poems of the same length that are not alike, yet have this share of the runs of the shorter one in common: two versions
+_MINIMUM_SHARED_COVERAGE = 0.4
 # a run found in more poems than this says nothing about which of them are alike
 _COMMON_RUN_LIMIT = 100
 # rows compared at once: the comparison can report progress and be stopped between blocks
@@ -25,7 +29,7 @@ _ROWS_PER_BLOCK = 100
 
 
 class Match(NamedTuple):
-    """How alike two poems are; the relation is empty for alike poems, else one is inside the other."""
+    """How alike two poems are; the relation is empty for alike poems, else one is inside the other or they share a part."""
 
     similarity: float
     relation: str = ""
@@ -64,7 +68,7 @@ class DuplicateFinder:
         self._index_runs([number])
         if key:
             self._link_similar([number], [other for other, other_key in self._keys.items() if other_key])
-            self._link_contained(number)
+            self._link_related(number)
 
     def add_all(self, keys: dict[Path, str], report: Callable[[int, int], None], is_stopped: Callable[[], bool]) -> bool:
         """Add many files and compare each with the others on every processor core; False when stopped."""
@@ -83,7 +87,7 @@ class DuplicateFinder:
         for index, number in enumerate(active, 1):
             if is_stopped():
                 return False
-            self._link_contained(number)
+            self._link_related(number)
             report(len(active) + index, total)
         return True
 
@@ -151,12 +155,13 @@ class DuplicateFinder:
             if rows[row] != columns[column]:
                 self._link(rows[row], columns[column], Match(float(scores[row, column]) / 100))
 
-    def _link_contained(self, number: int) -> None:
-        """Link a poem with the poems that are inside it or that it is inside."""
+    def _link_related(self, number: int) -> None:
+        """Link a poem with the poems that are inside it, that it is inside, or that share a large part of it."""
         shared = self._shared_runs(self._runs[number])
         for other in numpy.flatnonzero(shared):
-            if other != number and (match := self._containment(number, int(other), int(shared[other]))):
-                self._link(number, int(other), match)
+            if other != number and int(other) not in self._matches[number]:
+                if match := self._relation(number, int(other), int(shared[other])):
+                    self._link(number, int(other), match)
 
     def _shared_runs(self, runs: numpy.ndarray) -> numpy.ndarray:
         """Return for every poem number how many of the runs it has."""
@@ -167,13 +172,15 @@ class DuplicateFinder:
         positions = numpy.repeat(first - offsets, sizes) + numpy.arange(sizes.sum())
         return numpy.bincount(self._owners[positions], minlength=self._next_number)
 
-    def _containment(self, number: int, other: int, shared: int) -> Match | None:
-        """The relation of the other poem to the poem, None when the two differ little in length or are unrelated."""
+    def _relation(self, number: int, other: int, shared: int) -> Match | None:
+        """The relation of the other poem to the poem, None when the two have too little in common."""
         lengths = len(self._keys[number]), len(self._keys[other])
-        if min(lengths) < _MINIMUM_PART_LENGTH or 2 * min(lengths) >= MINIMUM_SIMILARITY * sum(lengths):
+        if min(lengths) < _MINIMUM_PART_LENGTH:
             return None
         shorter = number if lengths[0] <= lengths[1] else other
         coverage = shared / len(self._runs[shorter])
+        if 2 * min(lengths) >= MINIMUM_SIMILARITY * sum(lengths):
+            return Match(coverage, SHARES) if coverage >= _MINIMUM_SHARED_COVERAGE else None
         if coverage < _MINIMUM_COVERAGE:
             return None
         return Match(coverage, CONTAINS if lengths[1] > lengths[0] else INSIDE)

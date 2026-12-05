@@ -57,6 +57,7 @@ class SpellChecker:
         self._ignored: set[str] = set()
         self._suggestion_cache: dict[str, list[str]] = {}
         self._known: dict[str, bool] = {}
+        self._autocorrections: dict[str, str | None] = {}
         self._loaded = threading.Event()
 
     @property
@@ -88,14 +89,21 @@ class SpellChecker:
             return False
         word = _normalized(word)
         if word not in self._known:
-            self._known[word] = self._lookup(word) or self._lookup(_ELIDED_START.sub(_restored_i, word))
+            self._known[word] = self._dictionary_knows(word)
         return not self._known[word]
+
+    def _dictionary_knows(self, word: str) -> bool:
+        """True when the dictionary knows the normalized word; a failed lookup is slow, so none is made twice."""
+        restored = _ELIDED_START.sub(_restored_i, word)
+        return self._lookup(word) or (restored != word and self._lookup(restored))
 
     def _lookup(self, word: str) -> bool:
         """True when the dictionary knows the word, or every part of it between hyphens."""
-        return self._dictionary.lookup(word.replace("'", "-")) or all(
-            self._dictionary.lookup(part) for part in re.split(r"[-']", word) if part
-        )
+        dictionary_word = word.replace("'", "-")
+        if self._dictionary.lookup(dictionary_word):
+            return True
+        parts = [part for part in re.split(r"[-']", word) if part]
+        return parts != [dictionary_word] and all(self._dictionary.lookup(part) for part in parts)
 
     def is_accepted(self, word: str) -> bool:
         """True for a word the user added to the dictionary or skipped."""
@@ -106,11 +114,11 @@ class SpellChecker:
         """Return the only safe correction of an unknown word, None when there is doubt."""
         if self.is_correct(word):
             return None
-        old = _OLD_FORMS.get(word.casefold())
-        if old:
-            return _match_case(old, word)
-        variants = self._diacritic_variants(word)
-        return variants[0] if len(variants) == 1 else None
+        if word not in self._autocorrections:
+            old = _OLD_FORMS.get(word.casefold())
+            variants = [] if old else self._diacritic_variants(word)
+            self._autocorrections[word] = _match_case(old, word) if old else variants[0] if len(variants) == 1 else None
+        return self._autocorrections[word]
 
     def quick_suggestions(self, word: str) -> list[str]:
         """Return the corrections that need no search of the dictionary: the old form and the diacritic variants."""
@@ -149,10 +157,12 @@ class SpellChecker:
     def add_words(self, words: list[str]) -> None:
         """Remember several words as correct."""
         self._words.set("words", sorted({*self.added_words(), *(word.casefold() for word in words)}))
+        self._autocorrections.clear()
 
     def ignore_word(self, word: str) -> None:
         """Accept a word until the application closes."""
         self._ignored.add(word.casefold())
+        self._autocorrections.clear()
 
     def _diacritic_variants(self, word: str) -> list[str]:
         """Known words that differ from word only in diacritics."""
@@ -161,9 +171,13 @@ class SpellChecker:
         if sum(len(choice) > 1 for choice in choices) > _MAXIMUM_VARIABLE_LETTERS:
             return []
         variants = (_match_case("".join(letters), word) for letters in product(*choices))
-        known = [variant for variant in variants if variant.lower() != lowered and self.is_correct(variant)]
+        known = [variant for variant in variants if variant.lower() != lowered and self._is_known_variant(variant)]
         # where several spellings are known, the one that follows the current rule is meant
         return [variant for variant in known if _follows_modern_rule(variant)] or known if len(known) > 1 else known
+
+    def _is_known_variant(self, variant: str) -> bool:
+        """True for a variant the dictionary or the user knows; the many wrong variants stay out of the cache of words."""
+        return self._dictionary_knows(_normalized(variant)) or self.is_accepted(variant)
 
     def restore_edits(self, text: str) -> list[Edit]:
         """Edits that give the Romanian letters to words typed without them, where only one spelling fits."""

@@ -38,6 +38,7 @@ class LibraryTree(QTreeView):
     entry_moved = pyqtSignal(object, object)
     spelling_requested = pyqtSignal(object)
     entry_deleted = pyqtSignal(object)
+    deletion_finished = pyqtSignal(object)
     compare_requested = pyqtSignal(object)
     compare_toggled = pyqtSignal(object)
     batch_requested = pyqtSignal(object, str)
@@ -202,11 +203,27 @@ class LibraryTree(QTreeView):
         )
         if answer != QMessageBox.StandardButton.Yes:
             return
+        neighbor = self._neighbor_of_selection()
         for path in paths:
             if move_to_trash(path):
                 self.entry_deleted.emit(path)
             else:
                 QMessageBox.critical(self, "Не удалось удалить", str(path))
+        self.deletion_finished.emit(neighbor)
+
+    def _neighbor_of_selection(self) -> Path | None:
+        """The row above the selection to continue from after a deletion, the row below when the selection starts at the top."""
+        doomed = self.selected_paths()
+        rows = sorted(self.selectionModel().selectedRows(), key=lambda index: self.visualRect(index).top())
+        for index, step in ((rows[0], self.indexAbove), (rows[-1], self.indexBelow)):
+            neighbor = step(index)
+            while neighbor.isValid() and any(
+                path == self.library.path_of(neighbor) or path in self.library.path_of(neighbor).parents for path in doomed
+            ):
+                neighbor = step(neighbor)
+            if neighbor.isValid():
+                return self.library.path_of(neighbor)
+        return None
 
     def move_selected(self) -> None:
         """Ask for a folder and move the selection into it."""

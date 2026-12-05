@@ -2,9 +2,9 @@
 from functools import partial
 from pathlib import Path
 
-from PyQt6.QtCore import Qt
-from PyQt6.QtWidgets import QDialog, QMessageBox, QProgressDialog
+from PyQt6.QtWidgets import QDialog, QMessageBox
 
+from components.timed_progress_dialog import TimedProgressDialog
 from core.models import DEFAULT_FONT_FAMILY
 from core.storage.library_files import list_poems
 from core.text.batch_plan import BatchPlan
@@ -12,8 +12,8 @@ from core.text.find_replace import replace_finder
 from core.text.rich_edit import apply_to_poem, apply_to_text
 from core.text.title_case import SENTENCE, UPPER
 from core.workers.batch_worker import BatchWorker
-from helpers.elapsed import ElapsedClock
 from ui.dialogs.batch_dialog import BatchDialog
+from ui.dialogs.batch_review_dialog import BatchReviewDialog
 
 # the ticks of the dialog when it opens from the context menu
 _PRESETS = {
@@ -96,33 +96,32 @@ class LibraryBatchMixin:
             return
         # committing may have renamed an open file
         files = [path for path in files if path.exists()]
-        progress = QProgressDialog(title, "", 0, len(files), self)
-        progress.setCancelButton(None)
-        progress.setWindowModality(Qt.WindowModality.WindowModal)
-        progress.setMinimumDuration(0)
-        progress.setAutoClose(False)
-        progress.setAutoReset(False)
-        clock = ElapsedClock(progress)
-        clock.show_in(progress.setLabelText, title)
+        progress = TimedProgressDialog(title, len(files), self)
         worker = BatchWorker(files, change, rename, self.tree.library.root)
         worker.progress.connect(progress.setValue)
         worker.finished.connect(progress.accept)
         worker.start()
         progress.exec()
         worker.wait()
-        clock.stop()  # the hidden dialog stays a child of the page
 
-        for old, _, poem in worker.changed:
-            self.index.set_poem(old, poem)  # the index still knows the old paths; the worker wrote this very poem
-        moves = [(old, new) for old, new, _ in worker.changed if old != new]
+        for change in worker.changed:
+            self.index.set_poem(change.old_path, change.poem)  # the index still knows the old paths
+        moves = [(change.old_path, change.new_path) for change in worker.changed if change.renamed]
         if moves:
             self.apply_moves(moves)
         else:
             self.apply_index()
         self.editor.reload()
-        report = f"Изменено файлов: {len(worker.changed)} из {len(files)} за {clock.text()}."
+        errors = worker.errors[:_LISTED_ERRORS]
         if worker.changed:
-            report += f"\nКопии оригиналов: {worker.backup_folder}"
-        if worker.errors:
-            report += "\n\nОшибки:\n" + "\n".join(worker.errors[:_LISTED_ERRORS])
+            review = BatchReviewDialog(
+                title, worker.changed, len(files), progress.elapsed_text(), errors, worker.backup_folder, self,
+            )
+            review.exec()
+            if review.chosen_path is not None:
+                self._open_file(review.chosen_path)
+            return
+        report = f"Изменено файлов: 0 из {len(files)} за {progress.elapsed_text()}."
+        if errors:
+            report += "\n\nОшибки:\n" + "\n".join(errors)
         QMessageBox.information(self, title, report)

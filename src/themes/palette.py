@@ -24,6 +24,8 @@ PALETTES = {
         "selection_bg": "#4a55b5",
         "selection_text": "#ffffff",
         "success": "#5fcf8a",
+        "diff_removed": "#5a2a2e",
+        "diff_added": "#1e4a31",
     },
     "light": {
         "accent": "#4f46e5",
@@ -48,6 +50,8 @@ PALETTES = {
         "selection_bg": "#b4d3ff",
         "selection_text": "#101114",
         "success": "#15803d",
+        "diff_removed": "#ffd5d2",
+        "diff_added": "#c8efd3",
     },
 }
 

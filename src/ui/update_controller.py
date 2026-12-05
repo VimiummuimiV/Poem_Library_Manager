@@ -1,13 +1,13 @@
 """Checking for updates: once a day in the background and on demand, then installing the one the user accepts."""
 from PyQt6.QtCore import QObject, Qt, pyqtSignal
-from PyQt6.QtWidgets import QApplication, QMessageBox, QProgressDialog, QWidget
+from PyQt6.QtWidgets import QApplication, QMessageBox, QWidget
 
+from components.timed_progress_dialog import TimedProgressDialog
 from core.web.updater import (
     UpdateInfo, check_for_update, is_check_due, is_configured, is_development_checkout, relaunch_application,
     save_check_result, saved_update, stage_update,
 )
 from core.workers.call_worker import CallWorker
-from helpers.elapsed import ElapsedClock
 from helpers.lifetime import run_after_delay
 from ui.dialogs.update_dialog import UpdateDialog
 
@@ -75,19 +75,13 @@ class UpdateController(QObject):
             self._install(info)
 
     def _install(self, info: UpdateInfo) -> None:
-        progress = QProgressDialog("Скачивание обновления…", "", 0, 0, self._window)
-        progress.setCancelButton(None)
-        progress.setWindowModality(Qt.WindowModality.WindowModal)
-        progress.setMinimumDuration(0)
-        clock = ElapsedClock(progress)
-        clock.show_in(progress.setLabelText, "Скачивание обновления…")
+        progress = TimedProgressDialog("Скачивание обновления…", 0, self._window)
         self._worker = CallWorker(lambda: stage_update(info))
         self._worker.done.connect(lambda _result, error: self._on_staged(progress, error))
         self._worker.start()
         progress.exec()
-        clock.stop()
 
-    def _on_staged(self, progress: QProgressDialog, error: str) -> None:
+    def _on_staged(self, progress: TimedProgressDialog, error: str) -> None:
         self._worker.wait()
         progress.accept()
         if error:

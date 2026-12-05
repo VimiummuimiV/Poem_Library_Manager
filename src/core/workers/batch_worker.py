@@ -5,13 +5,13 @@ from pathlib import Path
 from PyQt6.QtCore import QThread, pyqtSignal
 
 from core.models import PoemDocument
-from core.storage.batch_edit import create_backup_folder, edit_file
+from core.storage.batch_edit import FileChange, create_backup_folder, edit_file
 from core.storage.docx_files import free_parsed_documents
 from core.text.spelling import spell_checker
 
 
 class BatchWorker(QThread):
-    """Applies one change to every file and collects what changed (old path, new path, written poem) and what failed."""
+    """Applies one change to every file and collects what changed and what failed."""
 
     progress = pyqtSignal(int)
 
@@ -24,7 +24,7 @@ class BatchWorker(QThread):
         self._change = change
         self._rename = rename
         self._root = root
-        self.changed: list[tuple[Path, Path, PoemDocument]] = []
+        self.changed: list[FileChange] = []
         self.errors: list[str] = []
         self.backup_folder: Path | None = None
 
@@ -40,9 +40,9 @@ class BatchWorker(QThread):
             if self.isInterruptionRequested():
                 return
             try:
-                result = edit_file(path, self._change, self._rename, self._root, self.backup_folder)
-                if result is not None:
-                    self.changed.append((path, *result))
+                change = edit_file(path, self._change, self._rename, self._root, self.backup_folder)
+                if change is not None:
+                    self.changed.append(change)
             except Exception as error:
                 self.errors.append(f"{path.name}: {error}")
             free_parsed_documents(number)

@@ -142,6 +142,7 @@ class LibraryPage(LibraryCompareMixin, LibraryBatchMixin, LibraryOrderMixin, Lib
         self.tree.file_selected.connect(self._open_file)
         self.tree.entry_moved.connect(self._on_entry_moved)
         self.tree.entry_deleted.connect(self._on_entry_deleted)
+        self.tree.deletion_finished.connect(self._on_deletion_finished)
         self.tree.compare_requested.connect(self.show_compare)
         self.tree.batch_requested.connect(self.run_batch)
         self.tree.number_requested.connect(self.change_number)
@@ -456,6 +457,15 @@ class LibraryPage(LibraryCompareMixin, LibraryBatchMixin, LibraryOrderMixin, Lib
             self.show_editor()
         self.tree.refresh()
         self.apply_index()
+
+    def _on_deletion_finished(self, neighbor: Path | None) -> None:
+        """Continue from the row above the deleted ones: it opens when the open poem went away, else it is only marked."""
+        if neighbor is None:
+            return
+        if self.editor.current_path is None and neighbor.is_file():
+            self._open_file(neighbor)
+        else:
+            self.tree.select_path(neighbor, silent=True)
 
     def _on_editor_renamed(self, old: Path, new: Path) -> None:
         was_selected = old in self.tree.selected_paths()

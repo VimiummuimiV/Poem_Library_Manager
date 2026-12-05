@@ -3,6 +3,7 @@ import shutil
 from collections.abc import Callable
 from datetime import datetime
 from pathlib import Path
+from typing import NamedTuple
 
 from core.models import PoemDocument
 from core.storage.library_files import rename_entry
@@ -17,19 +18,33 @@ def create_backup_folder() -> Path:
     return folder
 
 
-def _backup(path: Path, root: Path, backup_folder: Path) -> None:
+class FileChange(NamedTuple):
+    """What a batch change did to one file: its paths, the poem written and the copy of the original."""
+
+    old_path: Path
+    new_path: Path
+    poem: PoemDocument
+    backup: Path
+    text_changed: bool
+
+    @property
+    def renamed(self) -> bool:
+        """True when the file got another name."""
+        return self.old_path != self.new_path
+
+
+def _backup(path: Path, root: Path, backup_folder: Path) -> Path:
     target = backup_folder / (path.relative_to(root) if path.is_relative_to(root) else path.name)
     target.parent.mkdir(parents=True, exist_ok=True)
     shutil.copy2(path, target)
+    return target
 
 
 def edit_file(
     path: Path, change: Callable[[PoemDocument], PoemDocument], rename: Callable[[str], str] | None, root: Path,
     backup_folder: Path,
-) -> tuple[Path, PoemDocument] | None:
-    """Change one poem, and its name with the function when given; returns its new path and the written poem.
-
-    None when nothing changed.
+) -> FileChange | None:
+    """Change one poem, and its name with the function when given; returns what was done, None when nothing changed.
 
     Collections are skipped: they are rebuilt from their poems.
     """
@@ -40,7 +55,8 @@ def edit_file(
     stem = path.stem if rename is None else rename(path.stem)
     if changed == poem and stem == path.stem:
         return None
-    _backup(path, root, backup_folder)
+    backup = _backup(path, root, backup_folder)
     if changed != poem:
         write_poem(path, changed)
-    return rename_entry(path, stem), changed
+    text_changed = (changed.title, changed.body) != (poem.title, poem.body)
+    return FileChange(path, rename_entry(path, stem), changed, backup, text_changed)
