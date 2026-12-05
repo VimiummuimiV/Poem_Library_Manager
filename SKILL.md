@@ -47,19 +47,19 @@ src/                 source root
     storage/         docx_files, poem_files, library_files, library_index, numbering,
                      collection_files, batch_edit, export, backup, source_scan, source_files, library_archive
     text/            transliteration, similarity, search, find_replace, rich_edit, dashes, punctuation,
-                     diacritics, spelling, batch_plan, duplicates, poem_text
+                     diacritics, spelling, title_case, batch_plan, duplicates, poem_text
     state/           json_state, ui_state, collection_sources
     workers/         QThread workers (index, duplicate, batch, dictionary, scan, export, restore, call_worker for one function); the only core/ files that import Qt
     web/             updater.py: self-update from GitHub (urllib only), REPOSITORY must be set
   helpers/           data (folders), files (names, trash), fonts (bundled fonts), dependencies, lifetime (is_alive, run_after_delay)
   components/        widgets and behaviors used by more than one screen: icon_button, badge_button, toggle_panel, scaled_dialog,
                      scrollable_container, auto_scroll, auto_repeat, zoom_shortcuts, suggestion_loader, progress_indicator,
-                     stat_card, elided_label
+                     stat_card, elided_label, scroll_top_button
   ui/ui_main_window.py  main window: module bar (analysis, library) and the screens
   ui/analysis/       TXT analysis screen (ui_analysis, analysis_actions)
   ui/library/        ui_library (LibraryPage) plus mixins library_<topic> (compare, batch, order, archive); library_tree, library_model,
                      library_delegate; poem_editor, format_bar, find_bar, spelling_panel, compare_panel; sheet_area, sheet_header,
-                     sheet_text, poem_sheet, rich_text, spell_highlighter, diacritic_inputs; collection_view
+                     sheet_text, sheet_title, spelling_menu, poem_sheet, rich_text, spell_highlighter, diacritic_inputs; collection_view
   ui/search/         global search panel
   ui/dialogs/        one file per dialog (batch_dialog, update_dialog, ...), plus guide_content and shared dialog widgets
   ui/                update_controller.py (update checks of the main window)
@@ -76,7 +76,7 @@ A new file goes to the folder that owns its kind of code. No folder for a single
 
 - User data lives in `Documents/Poem_Library_Manager_Data` through `get_data_dir()` (QStandardPaths), never next to the sources: `data/` (JSON state), `exports/`, `backups/`.
 - `config` holds only settings the user chooses. Remembered UI state goes to `ui_state`; a feature's own records get their own `JsonState` file private to one module. No migration code.
-- A batch change is a `BatchPlan` (core/text/batch_plan.py): any steps together (script, Romanian letters, dashes, commas, ellipsis, fonts); the dialog, the context menu presets and collections reuse it and `SCRIPT_FINDERS`. Never write a second path for one more step.
+- A batch change is a `BatchPlan` (core/text/batch_plan.py): any steps together (script, Romanian letters, dashes, commas, ellipsis, title case, fonts); the dialog, the context menu presets and collections reuse it and `SCRIPT_FINDERS`. Never write a second path for one more step.
 - Romanian letters are restored only through `SpellChecker.autocorrection` (one dictionary-valid variant, the 1993 rule î/â breaks ties); live typing, names, batch and the review pane share it.
 - The file name and the title of a poem share only the name without the number (`sync_file_name`, `name_part`): a rename of the name in the tree rewrites the title with `retitle_to_name`. A number is only in the file name; numbering, reset and renumbering never touch a title, and a number the user typed in a title stays.
 - Bundled resources are found with `get_resource_dir(name)`. Fonts are registered once in `main.py` by `load_bundled_fonts()`; a new font goes to `fonts/` with its license.
@@ -102,6 +102,9 @@ A new file goes to the folder that owns its kind of code. No folder for a single
 - Hyphen `-` joins words; the dash is the en dash `–` (`DASH` in core/text/dashes.py). The long dash `—` is always replaced by it in poem text.
 - Collections are DOCX files marked by the document category; they are excluded from the index and batch changes and are rebuilt from their poems, not edited.
 - Duplicates compare the body letters only, across scripts; title, case, punctuation, digits and diacritics are ignored. Alike keys are compared exhaustively, so there is no candidate gate; after a change of the comparison check that the pairs found equal the old ones on a test library.
+- Cyrillic to Latin: where the Cyrillic spelling leaves two readings (ж as j or soft g, е after a vowel as e or ie, я after к or г as ea or ia) `_convert_cyrillic_word` takes the one the dictionary knows, the literal one otherwise. Never a list of words: only the sunt-forms are exceptions. Typing ж for ӂ is common in sources, so ninje/jerul must come out as ninge/gerul.
+- Title case (`core/text/title_case.py`, `title_case` step of `BatchPlan`, the Aa button of the format bar): ALL CAPITALS or a capital first letter with small letters after it, for the title and the name part of the file name; the number of the file stays. The button changes the title and saves with the rename.
+- Spelling: a part after a hyphen that begins with n or m and a consonant is checked with the î it lost (a-ncercat, s-a-ncins). The words the user added are `personal_words.json` in the data folder; the library ZIP carries them (`words` of its manifest) and an import adds them.
 - Romanian text uses comma letters ș ț, `â` and `sunt`. Cyrillic keeps ӂ and ж distinct.
 - Spell checking is Latin only.
 
@@ -116,6 +119,7 @@ A new file goes to the folder that owns its kind of code. No folder for a single
 
 - CPU-bound work never runs as pure Python in a `QThread` (it holds the GIL and freezes the window): use processes, or native libraries that release the GIL (`rapidfuzz`, `numpy`) with all cores. Slow standard-library pieces are replaced by pip modules; `rapidfuzz` and `numpy` are in `requirements.txt`.
 - After loading millions of objects that live forever (the dictionary) call `gc.freeze()`, with `gc.disable()` while loading: a full collection of them stalls the window.
+- Open a long poem (4000 words, 700+ errors) and its duplicate on the desk: each must take well under a second on the GUI thread.
 - Test speed and stalls on a library of at least 600 poems made from copies, Cyrillic variants, typos and injected misspellings, offscreen, with a 10 ms timer measuring the worst gap of the GUI thread.
 
 ## Qt practices
@@ -123,6 +127,10 @@ A new file goes to the folder that owns its kind of code. No folder for a single
 - Long work runs in a `QThread` worker with signals; workers are stopped or waited for on close. A restart of background work never `wait()`s on the GUI thread (a worker may sit in one long step): `requestInterruption()`, disconnect its signals, keep it until `finished`. Requests that come together (export, folder change, focus) are merged by a short timer into one index build.
 - Sheets are proxy widgets in a graphics view: build popups without a parent, use window shortcuts, check Esc conflicts. `SheetArea.remove_sheet` destroys the sheet (`deleteLater`), so every holder of it is rebound first (`PoemEditor._activate`, `FormatBar.set_sheet`).
 - A syntax highlighter emits `textChanged`; detect edits by comparing content.
+- Loading text into a `QTextEdit` whose signals have listeners that read the whole document (`PoemSheet._on_body_changed`, the highlighter's cursor slot) blocks its signals (`QSignalBlocker`) and reads once afterwards: a poem of 4000 words once froze the window for 9 s, 3400 full reads at 4 ms each.
+- The context menu of a poem input (text and title) is built by `spelling_menu`: the forms of a selected letter (a: ă â, i: î, s: ș, t: ț, ж: ӂ, `letter_replacements`), else the corrections of the misspelled word, then the editing actions. A menu of a sheet has no parent.
+- The status bar under a desk (`SheetArea`): state, selected lines (empty lines count, as in Sublime Text; the tooltip gives the non-empty ones), error badge, duplicates badge (`add_status_widget`), zoom. A badge of a sheet goes there, not into a toolbar.
+- A trash button of a duplicate asks first; a right click on it deletes without asking (the file still goes to the system trash).
 - The library tree uses its own model, not `QFileSystemModel`.
 - Middle button: plain press is `AutoScroller` (tree and sheet desks, vertical only); Shift + middle button pans the sheet desk in `_SheetView`, as in Blender. A new mouse gesture is handled in the view or an event filter before proxy widgets see it.
 - A dialog whose content scales (the guide) resizes with it, never beyond 90% of the screen, and stays on the screen.
@@ -140,5 +148,5 @@ A new file goes to the folder that owns its kind of code. No folder for a single
 
 - Files use CRLF. Never ship `__pycache__` or `.pyc`.
 - Deliver changed files in their folder structure and list files to delete.
-- Verify before delivering: pyflakes, an offscreen run exercising the changed behaviour (for a crash: first reproduce it on the old code, then show it gone), a look at both themes, every icon and `$token` exists. Say what could not be tested (for example Windows-only behaviour).
+- Verify before delivering: pyflakes, an offscreen run exercising the changed behaviour (for a crash: first reproduce it on the old code, then show it gone), a look at both themes, every icon and `$token` exists. Say what could not be tested (for example Windows-only behaviour). Offscreen test scripts that start the index need an `if __name__ == "__main__"` guard (processes are spawned), and a right click on a button in a sheet needs a real right press first before the context menu event reaches the proxy widget.
 - If a request is ambiguous and a wrong guess is costly, ask first.
