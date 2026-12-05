@@ -48,7 +48,8 @@ class PoemEditor(QWidget):
         open_button = IconButton("line/file-edit-line.svg", "Открыть файл DOCX или TXT (Ctrl+O)")
         self._save_button = IconButton("line/save-line.svg", "Сохранить (Ctrl+S)")
         self._save_as_button = IconButton("line/save-3-line.svg", "Сохранить как…")
-        find_button = IconButton("line/find-replace-line.svg", "Найти и заменить (Ctrl+H)")
+        find_button = IconButton("line/search-line.svg", "Найти в стихе (Ctrl+F)")
+        replace_button = IconButton("line/find-replace-line.svg", "Найти и заменить (Ctrl+H)")
         self._sync_button = IconButton("line/link-m-line.svg", "", checkable=True)
         self._autosave_button = IconButton("line/timer-line.svg", "", checkable=True)
         self._paper_button = IconButton("line/contrast-2-line.svg", "Тёмный лист (в тёмной теме)", checkable=True)
@@ -66,7 +67,7 @@ class PoemEditor(QWidget):
         self.spelling = SpellingPanel()
 
         file_layout = QHBoxLayout()
-        for button in (open_button, self._save_button, self._save_as_button, find_button,
+        for button in (open_button, self._save_button, self._save_as_button, find_button, replace_button,
                        self._sync_button, self._autosave_button, self._paper_button):
             file_layout.addWidget(button)
         file_layout.addStretch()
@@ -92,6 +93,7 @@ class PoemEditor(QWidget):
         self._save_button.clicked.connect(self._save_active)
         self._save_as_button.clicked.connect(self._save_as)
         find_button.clicked.connect(self.toggle_find)
+        replace_button.clicked.connect(self.toggle_replace)
         self._sync_button.toggled.connect(self._on_sync_toggled)
         self._autosave_button.toggled.connect(self._on_autosave_toggled)
         self._copies_button.clicked.connect(self.compare_requested)
@@ -106,7 +108,8 @@ class PoemEditor(QWidget):
         add_zoom_shortcuts(self, self._step_zoom, self._reset_zoom)
         QShortcut(QKeySequence.StandardKey.Save, self, self._save_active)
         QShortcut(QKeySequence.StandardKey.Open, self, self._choose_file)
-        QShortcut(QKeySequence("Ctrl+H"), self, self.toggle_find)
+        QShortcut(QKeySequence.StandardKey.Find, self, self.toggle_find)
+        QShortcut(QKeySequence("Ctrl+H"), self, self.toggle_replace)
         QShortcut(QKeySequence(Qt.Key.Key_F7), self, self.toggle_spelling)
         QShortcut(QKeySequence(Qt.Key.Key_Escape), self, self._escape)
 
@@ -207,8 +210,12 @@ class PoemEditor(QWidget):
         self.spelling.toggle_panel(sheet or self._active)
 
     def toggle_find(self) -> None:
-        """Show or hide the find and replace bar."""
-        self.find_bar.toggle_panel(self._active.selected_text())
+        """Show or hide the search in the open poem."""
+        self.find_bar.toggle_panel(self.selected_text(), False)
+
+    def toggle_replace(self) -> None:
+        """Show or hide find and replace."""
+        self.find_bar.toggle_panel(self.selected_text(), True)
 
     def go_to_line(self, number: int) -> None:
         """Select a line of the left poem (0 is the title)."""
@@ -257,6 +264,8 @@ class PoemEditor(QWidget):
         sheet.language_changed.connect(partial(self._on_language, sheet))
         sheet.state_changed.connect(self._show_state)
         sheet.selection_changed.connect(partial(self._show_selection, sheet))
+        sheet.edited.connect(self.find_bar.refresh)
+        sheet.text_shown.connect(self.find_bar.refresh)
         if spell_checker.is_ready:
             sheet.body_edit.highlighter.rehighlight()
 
@@ -280,6 +289,7 @@ class PoemEditor(QWidget):
             self.format_bar.set_sheet(sheet)
         else:
             self.format_bar.refresh()
+        self.find_bar.refresh()
         self._show_state()
         self._update_buttons()
 

@@ -4,10 +4,9 @@ import shutil
 from dataclasses import replace
 from datetime import datetime
 from pathlib import Path
-from typing import NamedTuple
 
 from PyQt6.QtCore import QSignalBlocker, QTimer, pyqtSignal
-from PyQt6.QtGui import QColor, QTextCharFormat, QTextCursor
+from PyQt6.QtGui import QTextCursor
 from PyQt6.QtWidgets import QApplication, QFrame, QMessageBox, QTextEdit, QVBoxLayout
 
 from core.models import Line, PoemDocument
@@ -15,27 +14,15 @@ from core.storage.library_files import NEW_POEM_NAME, rename_entry
 from core.storage.numbering import split_number, stem_keeping_number
 from core.storage.poem_files import is_text_file, read_poem, write_poem
 from core.text.poem_text import count_selected_lines, detect_language, display_title, file_stem
-from core.text.spelling import spell_checker
-from themes.theme import theme_manager
 from settings.config import config
 from ui.library.rich_text import load_lines, read_lines
 from ui.library.sheet_header import SheetHeader
+from ui.library.sheet_marks import SheetMarksMixin
 from ui.library.sheet_text import SheetTextEdit
 from ui.library.sheet_title import SheetTitleEdit
 
 SHEET_WIDTH = 794
 _ERROR_CHECK_DELAY_MS = 400
-TITLE_REGION = "title"
-BODY_REGION = "body"
-
-
-class Misspelling(NamedTuple):
-    """A misspelled word: the part of the sheet it is in, where, and the word."""
-
-    region: str
-    start: int
-    end: int
-    word: str
 _PAPER_MARGINS = (64, 40, 64, 48)
 _AUTOSAVE_DELAY_MS = 2000
 _COPY_NUMBER = re.compile(r" \(\d+\)$")
@@ -44,7 +31,7 @@ _BODY_HINT = "Текст стихотворения. Диакритика: кл�
 _NO_DOCUMENT_HINT = "Выбери стихотворение в дереве слева или открой файл"
 
 
-class PoemSheet(QFrame):
+class PoemSheet(SheetMarksMixin, QFrame):
     """Edits one poem file; saves by itself and names a library file after the title."""
 
     saved = pyqtSignal(object, object)
@@ -57,6 +44,7 @@ class PoemSheet(QFrame):
     errors_changed = pyqtSignal(int)
     language_changed = pyqtSignal(str)
     selection_changed = pyqtSignal()
+    text_shown = pyqtSignal()
 
     def __init__(self, minimum_height: int, parent=None):
         super().__init__(parent)
@@ -73,6 +61,8 @@ class PoemSheet(QFrame):
         self.error_count = 0
         self.language = ""
         self._body_lines: list[Line] = []
+        self._found_marks: list[QTextEdit.ExtraSelection] = []
+        self._error_mark: QTextEdit.ExtraSelection | None = None
         self._minimum_height = minimum_height
 
         self.header = SheetHeader()
@@ -146,16 +136,6 @@ class PoemSheet(QFrame):
         self.refresh_errors()
         return True
 
-    def misspellings(self) -> list[Misspelling]:
-        """Return the misspelled words of the title and of the text, in reading order."""
-        found = []
-        parts = [(BODY_REGION, self.body_edit.toPlainText())]
-        if not self.is_plain_text:
-            parts.insert(0, (TITLE_REGION, self.title_edit.text()))
-        for region, text in parts:
-            found += [Misspelling(region, start, end, text[start:end]) for start, end in spell_checker.misspelled_spans(text)]
-        return found
-
     def refresh_errors(self) -> None:
         """Count the misspelled words again and say so when the count or the script of the text changed."""
         self._set_language(detect_language(f"{self.title_edit.text()}\n{self.body_edit.toPlainText()}"))
@@ -168,40 +148,6 @@ class PoemSheet(QFrame):
         if language != self.language:
             self.language = language
             self.language_changed.emit(language)
-
-    def highlight_error(self, error: Misspelling) -> None:
-        """Mark one misspelled word and bring it into view."""
-        if error.region == TITLE_REGION:
-            self.body_edit.setExtraSelections([])
-            self.title_edit.setFocus()
-            self.title_edit.setSelection(error.start, error.end - error.start)
-            return
-        cursor = self.body_edit.textCursor()
-        cursor.setPosition(error.start)
-        cursor.setPosition(error.end, QTextCursor.MoveMode.KeepAnchor)
-        marker = QTextEdit.ExtraSelection()
-        marker.cursor = cursor
-        marker.format = QTextCharFormat()
-        marker.format.setBackground(QColor(theme_manager.tokens["spelling_error"]).lighter(170))
-        marker.format.setForeground(QColor("#000000"))
-        self.body_edit.setExtraSelections([marker])
-        self.body_edit.setTextCursor(cursor)
-        self.body_edit.ensureCursorVisible()
-
-    def clear_error_highlight(self) -> None:
-        """Remove the mark of the word being checked."""
-        self.body_edit.setExtraSelections([])
-
-    def replace_error(self, error: Misspelling, replacement: str) -> None:
-        """Replace one misspelled word, keeping the formatting of the text around it."""
-        if error.region == TITLE_REGION:
-            text = self.title_edit.text()
-            self.title_edit.setText(text[: error.start] + replacement + text[error.end:])
-            return
-        cursor = self.body_edit.textCursor()
-        cursor.setPosition(error.start)
-        cursor.setPosition(error.end, QTextCursor.MoveMode.KeepAnchor)
-        cursor.insertText(replacement)
 
     def show_new_title(self, title: str) -> None:
         """Show a title that was written into the file from outside; it is not an edit."""
@@ -353,6 +299,9 @@ class PoemSheet(QFrame):
         with QSignalBlocker(self.body_edit):  # every inserted line would otherwise read the whole text again
             load_lines(self.body_edit, poem)
         self._body_lines = read_lines(self.body_edit)
+        self._found_marks, self._error_mark = [], None  # they marked the previous text
+        self._show_marks()
+        self.text_shown.emit()
 
     def _set_state(self, text: str) -> None:
         self.state_text = text
@@ -365,6 +314,7 @@ class PoemSheet(QFrame):
         self.body_edit.setPlaceholderText(_BODY_HINT if editable else _NO_DOCUMENT_HINT)
 
     def _on_focused(self) -> None:
+        self.title_edit.deselect()  # the current place is in the text now
         self.focused.emit(self)
 
     def _on_title_edited(self) -> None:

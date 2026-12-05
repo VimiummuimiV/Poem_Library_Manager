@@ -9,7 +9,7 @@ from core.state import collection_sources
 from core.storage.collection_files import CollectionOptions, is_collection
 from core.storage.library_files import list_poems
 from core.text.spelling import spell_checker
-from helpers.files import unique_path
+from helpers.files import portable_path, unique_path
 
 _MANIFEST = "library.json"
 _FILES_FOLDER = "library/"
@@ -33,14 +33,14 @@ def export_library(root: Path, target: Path) -> int:
     files = list_poems([root])
     if not any(not is_collection(path) for path in files):
         raise ArchiveError("В библиотеке нет стихотворений для экспорта.")
-    folders = sorted(str(path.relative_to(root)) for path in root.rglob("*") if path.is_dir())
+    folders = sorted(path.relative_to(root).as_posix() for path in root.rglob("*") if path.is_dir())
     recipes = {}
     for path in files:
         recipe = collection_sources.recall(path) if is_collection(path) else None
         if recipe is not None:
             sources, options = recipe
-            recipes[str(path.relative_to(root))] = {
-                "sources": [str(source.relative_to(root)) for source in sources if source.is_relative_to(root)],
+            recipes[path.relative_to(root).as_posix()] = {
+                "sources": [source.relative_to(root).as_posix() for source in sources if source.is_relative_to(root)],
                 "options": asdict(options),
             }
     manifest = {
@@ -89,7 +89,7 @@ def import_library(source: Path, target: Path, on_conflict: str) -> tuple[int, i
     with zipfile.ZipFile(source) as archive:
         manifest = _manifest(archive)
         for folder in manifest["folders"]:
-            _safe_path(root, folder).mkdir(parents=True, exist_ok=True)
+            _safe_path(root, portable_path(folder)).mkdir(parents=True, exist_ok=True)
         for name in _members(archive):
             relative = name[len(_FILES_FOLDER):]
             destination = _safe_path(root, relative)
@@ -118,5 +118,10 @@ def _safe_path(root: Path, relative: str) -> Path:
 def _restore_recipes(recipes: dict, target: Path, renamed: dict[str, str]) -> None:
     """Remember the collections again, with the paths of this computer."""
     for relative, recipe in recipes.items():
-        sources = [target / renamed.get(source, source) for source in recipe["sources"]]
-        collection_sources.remember(target / renamed.get(relative, relative), sources, CollectionOptions(**recipe["options"]))
+        # archives made on Windows before may hold backslashes
+        relative, *sources = (portable_path(path) for path in (relative, *recipe["sources"]))
+        collection_sources.remember(
+            target / renamed.get(relative, relative),
+            [target / renamed.get(source, source) for source in sources],
+            CollectionOptions(**recipe["options"]),
+        )

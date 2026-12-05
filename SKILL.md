@@ -51,14 +51,14 @@ src/                 source root
     state/           json_state, ui_state, collection_sources
     workers/         QThread workers (index, duplicate, batch, dictionary, scan, export, restore, call_worker for one function); the only core/ files that import Qt
     web/             updater.py: self-update from GitHub (urllib only), REPOSITORY must be set
-  helpers/           data (folders), files (names, trash), fonts (bundled fonts), dependencies, lifetime (is_alive, run_after_delay)
+  helpers/           data (folders), files (names, trash, portable_path), fonts (bundled fonts), dependencies, lifetime (is_alive, run_after_delay)
   components/        widgets and behaviors used by more than one screen: icon_button, badge_button, toggle_panel, scaled_dialog,
                      scrollable_container, auto_scroll, auto_repeat, zoom_shortcuts, suggestion_loader, progress_indicator,
                      stat_card, elided_label, scroll_top_button
   ui/ui_main_window.py  main window: module bar (analysis, library) and the screens
   ui/analysis/       TXT analysis screen (ui_analysis, analysis_actions)
   ui/library/        ui_library (LibraryPage) plus mixins library_<topic> (compare, batch, order, archive); library_tree, library_model,
-                     library_delegate; poem_editor, format_bar, find_bar, spelling_panel, compare_panel; sheet_area, sheet_header,
+                     library_delegate; poem_editor, format_bar, find_bar, spelling_panel, compare_panel; sheet_area, sheet_header, sheet_marks (mixin of poem_sheet),
                      sheet_text, sheet_title, spelling_menu, poem_sheet, rich_text, spell_highlighter, diacritic_inputs; collection_view
   ui/search/         global search panel
   ui/dialogs/        one file per dialog (batch_dialog, update_dialog, ...), plus guide_content and shared dialog widgets
@@ -93,6 +93,7 @@ A new file goes to the folder that owns its kind of code. No folder for a single
 - Duplicate comparison is optional work: `auto_duplicates` or a button start `DuplicateWorker` (`DuplicateFinder.add_all`) after the index; one saved poem goes through `DuplicateFinder.add`; `LibraryIndex.duplicates_ready` says whether it ran, and nothing is compared while it is off. A poem that sits inside a longer file is a `Match` with a relation (contains/inside) and is never removed by a bulk delete.
 - The library moves between computers as one ZIP (`library_archive`: files, folders, collection recipes with relative paths); conflicts are skipped, replaced or kept both.
 - Windows paths compare ignoring case: detect a rename by comparing `.name`.
+- A file that travels between computers (SQLite backup, library ZIP) may come from another system: relative paths are written with `as_posix()`, and every stored path is read through `portable_path` (`helpers/files.py`). On Linux `Path` takes a Windows path for one long name, which once became the folder names of an export.
 - After renames or moves call `LibraryPage.apply_moves`, so index, open sheets, tree and collection recipes follow.
 - Save the open poem (`editor.commit()`) before any action that renames or rewrites files.
 
@@ -137,6 +138,8 @@ A new file goes to the folder that owns its kind of code. No folder for a single
 - Middle button: plain press is `AutoScroller` (tree and sheet desks, vertical only); Shift + middle button pans the sheet desk in `_SheetView`, as in Blender. A new mouse gesture is handled in the view or an event filter before proxy widgets see it.
 - A dialog whose content scales (the guide) resizes with it, never beyond 90% of the screen, and stays on the screen.
 - Misspellings of a sheet come from `PoemSheet.misspellings()`; red `errorBadge` (status bar of the left desk, sheet header of copies, tree row of the open file) and `SpellingPanel` (F7) use them. The misspelled words of the whole library are found once, in the index read (`IndexEntry.words`, `check_spelling`, `LibraryIndex.error_counts`): the index worker looks up every word once, words the user added or skipped (`is_accepted`) are applied when the counts are made. The tree shows a badge on every file with errors; its click opens the file and the pane.
+- Ctrl+F searches the open poem, Ctrl+Shift+F the whole library, Ctrl+H replaces. Ctrl+F and Ctrl+H are two modes of the one `FindBar`; never a second search field for a sheet.
+- Places of a sheet (find, spelling) live in `sheet_marks.py`: `find_spans`, `misspellings`, `current_span`, `select_span`, `replace_span`. Extra selections of `body_edit` are set only there (`mark_found`, `highlight_error`), or one mark erases the other.
 - Panels and their buttons (search, find and replace, spelling pane, compare, guide) use `TogglePanel.toggle_panel`: the same button or hotkey opens and closes. A new panel gets it, not its own show/hide code.
 - Slow dictionary work never blocks a menu or a pane: show `quick_suggestions` at once and add `dictionary_suggestions` through `SuggestionLoader`.
 - What the editor fixes while typing is one button that opens `TypingDialog`; a new fix is one more line of `OPTIONS` there plus its setting in config.json, never another toolbar button.

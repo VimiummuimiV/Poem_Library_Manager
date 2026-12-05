@@ -14,6 +14,8 @@ PALETTES = {
         "duplicate": "#e3a93c",
         "duplicate_soft": "#463a1e",
         "spelling_error": "#e5484d",
+        "found_bg": "#6b5718",
+        "found_text": "#ffffff",
         "desk_bg": "#101114",
         "paper_bg": "#1d1e23",
         "paper_border": "#3a3d46",
@@ -36,6 +38,8 @@ PALETTES = {
         "duplicate": "#b7791f",
         "duplicate_soft": "#ffefc7",
         "spelling_error": "#d92d20",
+        "found_bg": "#ffe27a",
+        "found_text": "#101114",
         "desk_bg": "#d5d8df",
         "paper_bg": "#ffffff",
         "paper_border": "#b9bdc7",
@@ -48,7 +52,7 @@ PALETTES = {
 }
 
 # the paper of the dark theme when the user prefers white sheets
-_WHITE_PAPER_KEYS = ("paper_bg", "paper_text", "paper_muted", "selection_bg", "selection_text")
+_WHITE_PAPER_KEYS = ("paper_bg", "paper_text", "paper_muted", "selection_bg", "selection_text", "found_bg", "found_text")
 
 
 def palette(theme: str, dark_paper: bool) -> dict[str, str]:

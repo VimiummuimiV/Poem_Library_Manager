@@ -41,7 +41,7 @@ class MainWindow(QMainWindow):
         sidebar.setFixedWidth(_SIDEBAR_WIDTH)
         sidebar_layout = QVBoxLayout(sidebar)
         search_button = IconButton(
-            "line/search-line.svg", "Поиск по всем стихам (Ctrl+F)", size=_SIDEBAR_BUTTON_SIZE,
+            "line/search-line.svg", "Поиск по всем стихам (Ctrl+Shift+F)", size=_SIDEBAR_BUTTON_SIZE,
             icon_size=_SIDEBAR_ICON_SIZE, object_name="sidebarButton",
         )
         sidebar_layout.addWidget(search_button)
@@ -86,7 +86,7 @@ class MainWindow(QMainWindow):
         self._modules = group
 
         search_button.clicked.connect(self._toggle_search)
-        QShortcut(QKeySequence.StandardKey.Find, self, self._toggle_search)
+        QShortcut(QKeySequence("Ctrl+Shift+F"), self, self._toggle_search)
         self._search_panel.result_chosen.connect(self._open_search_result)
         group.idClicked.connect(self._show_page)
         theme_button.clicked.connect(theme_manager.toggle)

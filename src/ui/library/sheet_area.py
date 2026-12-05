@@ -220,11 +220,8 @@ class SheetArea(QWidget):
         self.reveal_cursor(sheet)
 
     def reveal_cursor(self, sheet: PoemSheet) -> None:
-        """Scroll so that the text cursor of a sheet is visible."""
-        edit = sheet.body_edit
-        rectangle = edit.cursorRect()
-        top_left = edit.viewport().mapTo(sheet, rectangle.topLeft())
-        scene_rectangle = self._sheets[sheet].mapRectToScene(QRectF(top_left.x(), top_left.y(), 1, rectangle.height()))
+        """Scroll so that the current place of a sheet is visible."""
+        scene_rectangle = self._sheets[sheet].mapRectToScene(QRectF(sheet.current_rectangle()))
         self._view.ensureVisible(scene_rectangle, _CURSOR_MARGIN, _CURSOR_MARGIN)
 
     def fit_width(self) -> None:

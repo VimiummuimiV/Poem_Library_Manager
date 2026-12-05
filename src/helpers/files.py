@@ -1,7 +1,7 @@
 """File name helpers shared by the export and the library."""
 import re
 import unicodedata
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 
 from PyQt6.QtCore import QFile, QUrl
 from PyQt6.QtGui import QDesktopServices
@@ -13,6 +13,12 @@ _MAXIMUM_NAME_LENGTH = 100
 def show_in_file_manager(folder: Path) -> None:
     """Open a folder in the system file manager."""
     QDesktopServices.openUrl(QUrl.fromLocalFile(str(folder)))
+
+
+def portable_path(stored: str) -> str:
+    """Return a path saved on any system with separators this one understands."""
+    # only a path starting with "/" is surely not from Windows; elsewhere a backslash would become part of a name
+    return stored if stored.startswith("/") else PureWindowsPath(stored).as_posix()
 
 
 def safe_filename(text: str, fallback: str) -> str:

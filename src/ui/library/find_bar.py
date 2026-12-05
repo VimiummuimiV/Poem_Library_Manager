@@ -1,19 +1,26 @@
-"""Find and replace in the open poem, and replace in every poem of the library."""
-from PyQt6.QtCore import Qt, pyqtSignal
-from PyQt6.QtGui import QTextCursor
+"""Find, or find and replace, in the open poem; replace in every poem of the library."""
+from PyQt6.QtCore import QSignalBlocker, Qt, pyqtSignal
 from PyQt6.QtWidgets import QCheckBox, QFrame, QGridLayout, QLabel, QLineEdit, QPushButton
 
 from components.auto_repeat import repeat_while_held
 from components.icon_button import IconButton
 from components.toggle_panel import TogglePanel
-from core.text.find_replace import find_matches, replace_finder
+from core.text.find_replace import replace_finder
 from core.text.rich_edit import apply_to_text
+from helpers.lifetime import is_alive
+from themes.theme import theme_manager
 from ui.library.poem_sheet import PoemSheet
 from ui.library.rich_text import replace_in_edit
+from ui.library.sheet_marks import BODY_REGION, TITLE_REGION, Span
+
+
+def _place(region: str, position: int) -> tuple[bool, int]:
+    """Reading order: the title before the text."""
+    return region == BODY_REGION, position
 
 
 class FindBar(TogglePanel, QFrame):
-    """Two fields and the usual buttons; works on the sheet returned by current_sheet."""
+    """One field to find with, a second row to replace with; works on the sheet returned by current_sheet."""
 
     replace_everywhere_requested = pyqtSignal(str, str, bool, bool)
     reveal_requested = pyqtSignal(object)
@@ -21,6 +28,8 @@ class FindBar(TogglePanel, QFrame):
     def __init__(self, current_sheet, parent=None):
         super().__init__(parent)
         self._current_sheet = current_sheet
+        self._marked_sheet: PoemSheet | None = None
+        self._replacing = False
         self._find_edit = QLineEdit()
         self._find_edit.setPlaceholderText("Найти")
         self._replace_edit = QLineEdit()
@@ -35,6 +44,7 @@ class FindBar(TogglePanel, QFrame):
         replace_button = QPushButton("Заменить")
         replace_all_button = QPushButton("Заменить всё")
         everywhere_button = QPushButton("Заменить во всех файлах…")
+        self._replace_widgets = (self._replace_edit, replace_button, replace_all_button, everywhere_button)
 
         main_layout = QGridLayout(self)
         main_layout.setContentsMargins(0, 0, 0, 0)
@@ -52,7 +62,10 @@ class FindBar(TogglePanel, QFrame):
         main_layout.setColumnStretch(0, 1)
         self.hide()
 
-        self._find_edit.textChanged.connect(lambda: self._result_label.clear())
+        self._find_edit.textChanged.connect(self._search_from_here)
+        self._case_box.toggled.connect(self._search_from_here)
+        self._word_box.toggled.connect(self._search_from_here)
+        theme_manager.theme_changed.connect(self.refresh)
         previous_button.clicked.connect(lambda: self.find(forward=False))
         next_button.clicked.connect(lambda: self.find(forward=True))
         close_button.clicked.connect(self.hide)
@@ -65,13 +78,22 @@ class FindBar(TogglePanel, QFrame):
         """Hide the bar."""
         self.hide()
 
-    def open_panel(self, selected: str) -> None:
-        """Show the bar, searching for the selected text."""
+    def is_open_for(self, selected: str, replacing: bool) -> bool:
+        """True when the bar is shown in this mode; the key of the other mode switches it."""
+        return self.isVisible() and replacing == self._replacing
+
+    def open_panel(self, selected: str, replacing: bool) -> None:
+        """Show the bar, with or without the replace row, searching for the selected text."""
+        self._replacing = replacing
+        for widget in self._replace_widgets:
+            widget.setVisible(replacing)
         if selected and "\n" not in selected:
-            self._find_edit.setText(selected)
+            with QSignalBlocker(self._find_edit):
+                self._find_edit.setText(selected)
         self.show()
         self._find_edit.setFocus()
         self._find_edit.selectAll()
+        self._search_from_here()
 
     def keyPressEvent(self, event):
         """Enter finds the next or previous match, Esc closes."""
@@ -82,35 +104,72 @@ class FindBar(TogglePanel, QFrame):
         else:
             super().keyPressEvent(event)
 
-    def find(self, forward: bool = True) -> None:
-        """Select the next match after the cursor (or the previous one), wrapping around."""
+    def showEvent(self, event):
+        """Mark the matches again."""
+        super().showEvent(event)
+        self.refresh()
+
+    def hideEvent(self, event):
+        """Take the marks off the text."""
+        super().hideEvent(event)
+        self._unmark()
+
+    def find(self, forward: bool = True, from_current: bool = False) -> None:
+        """Select the next match (or the previous one), wrapping around; from_current may keep the selected one."""
         sheet = self._current_sheet()
-        spans = self._spans(sheet)
+        spans = self._mark(sheet)
         if not spans:
-            self._result_label.setText("Не найдено")
+            self._show_result(spans, None)
             return
-        cursor = sheet.body_edit.textCursor()
+        current = sheet.current_span()
         if forward:
-            number = next((index for index, span in enumerate(spans) if span[0] >= cursor.selectionEnd()), 0)
+            boundary = _place(current.region, current.start if from_current else current.end)
+            number = next((index for index, span in enumerate(spans) if _place(span.region, span.start) >= boundary), 0)
         else:
-            earlier = [index for index, span in enumerate(spans) if span[1] <= cursor.selectionStart()]
+            boundary = _place(current.region, current.start)
+            earlier = [index for index, span in enumerate(spans) if _place(span.region, span.end) <= boundary]
             number = earlier[-1] if earlier else len(spans) - 1
-        cursor.setPosition(spans[number][0])
-        cursor.setPosition(spans[number][1], QTextCursor.MoveMode.KeepAnchor)
-        sheet.body_edit.setTextCursor(cursor)
-        self._result_label.setText(f"{number + 1} из {len(spans)}")
+        sheet.select_span(spans[number])
+        self._show_result(spans, number)
         self.reveal_requested.emit(sheet)
 
-    def _spans(self, sheet: PoemSheet) -> list[tuple[int, int]]:
-        spans = []
-        block = sheet.body_edit.document().begin()
-        while block.isValid():
-            spans.extend(
-                (block.position() + start, block.position() + end)
-                for start, end in find_matches(block.text(), *self._options())
-            )
-            block = block.next()
+    def refresh(self) -> None:
+        """Mark the matches of the current sheet again, after its text or the sheet changed; nothing moves."""
+        if not self.isVisible():
+            return
+        sheet = self._current_sheet()
+        spans = self._mark(sheet)
+        current = sheet.current_span()
+        self._show_result(spans, spans.index(current) if current in spans else None)
+
+    def _search_from_here(self) -> None:
+        """Search while the query is typed: the match under the cursor stays selected while it still fits."""
+        if self._find_edit.text():
+            self.find(from_current=True)
+        else:
+            self.refresh()
+
+    def _mark(self, sheet: PoemSheet) -> list[Span]:
+        if sheet is not self._marked_sheet:
+            self._unmark()
+            self._marked_sheet = sheet
+        spans = sheet.find_spans(*self._options())
+        sheet.mark_found(spans)
         return spans
+
+    def _unmark(self) -> None:
+        if self._marked_sheet is not None and is_alive(self._marked_sheet.body_edit):
+            self._marked_sheet.mark_found([])
+        self._marked_sheet = None
+
+    def _show_result(self, spans: list[Span], number: int | None) -> None:
+        if not self._find_edit.text():
+            text = ""
+        elif not spans:
+            text = "Не найдено"
+        else:
+            text = f"Найдено: {len(spans)}" if number is None else f"{number + 1} из {len(spans)}"
+        self._result_label.setText(text)
 
     def _options(self) -> tuple[str, bool, bool]:
         return self._find_edit.text(), self._case_box.isChecked(), self._word_box.isChecked()
@@ -121,9 +180,15 @@ class FindBar(TogglePanel, QFrame):
 
     def _replace_current(self) -> None:
         sheet = self._current_sheet()
-        cursor = sheet.body_edit.textCursor()
-        if sheet.path is not None and (cursor.selectionStart(), cursor.selectionEnd()) in self._spans(sheet):
-            replace_in_edit(sheet.body_edit, self._finder(), selection_only=True)
+        current = sheet.current_span()
+        if sheet.path is not None and current in sheet.find_spans(*self._options()):
+            if current.region == TITLE_REGION:
+                edits = self._finder()(sheet.title_edit.text())
+                replacement = next(text for start, _, text in edits if start == current.start)
+                sheet.replace_span(current, replacement)
+                sheet.select_span(Span(TITLE_REGION, current.start, current.start + len(replacement)))
+            else:
+                replace_in_edit(sheet.body_edit, self._finder(), selection_only=True)
         self.find()
 
     def _replace_all(self) -> None:

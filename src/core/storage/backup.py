@@ -7,6 +7,7 @@ from pathlib import Path
 
 from core.models import PoemOccurrence
 from core.text.poem_text import normalize_poem
+from helpers.files import portable_path
 
 _SCHEMA_VERSION = 2
 _SCHEMA = f"""
@@ -91,6 +92,6 @@ def load_backup(path: Path) -> list[list[PoemOccurrence]]:
     grouped: dict[int, list[tuple[bool, PoemOccurrence]]] = defaultdict(list)
     for poem_id, source, block_number, heading, text, language, is_canonical in rows:
         grouped[poem_id].append(
-            (not is_canonical, PoemOccurrence(Path(source), heading, text, block_number, language))
+            (not is_canonical, PoemOccurrence(Path(portable_path(source)), heading, text, block_number, language))
         )
     return [[item for _, item in sorted(copies, key=lambda copy: copy[0])] for copies in grouped.values()]

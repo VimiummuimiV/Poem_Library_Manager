@@ -6,7 +6,8 @@ from components.icon_button import IconButton
 from components.suggestion_loader import SuggestionLoader
 from components.toggle_panel import TogglePanel
 from core.text.spelling import spell_checker
-from ui.library.poem_sheet import Misspelling, PoemSheet
+from ui.library.poem_sheet import PoemSheet
+from ui.library.sheet_marks import Misspelling
 
 _PANEL_WIDTH = 270
 
@@ -126,7 +127,7 @@ class SpellingPanel(TogglePanel, QFrame):
     def _replace(self) -> None:
         replacement = self._replacement_edit.text().strip()
         if replacement and self._errors:
-            self._sheet.replace_error(self._errors[self._position], replacement)
+            self._sheet.replace_span(self._errors[self._position], replacement)
             self.refresh()
 
     def _replace_all(self) -> None:
@@ -136,7 +137,7 @@ class SpellingPanel(TogglePanel, QFrame):
         word = self._errors[self._position].word.casefold()
         # from the end, so that the places of the earlier ones stay right
         for error in reversed([error for error in self._errors if error.word.casefold() == word]):
-            self._sheet.replace_error(error, replacement)
+            self._sheet.replace_span(error, replacement)
         self.refresh()
 
     def _skip(self) -> None:
