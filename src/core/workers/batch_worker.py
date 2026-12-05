@@ -7,6 +7,7 @@ from PyQt6.QtCore import QThread, pyqtSignal
 from core.models import PoemDocument
 from core.storage.batch_edit import create_backup_folder, edit_file
 from core.storage.docx_files import free_parsed_documents
+from core.text.spelling import spell_checker
 
 
 class BatchWorker(QThread):
@@ -29,6 +30,7 @@ class BatchWorker(QThread):
 
     def run(self):
         """Change the files one by one."""
+        spell_checker.wait_until_loaded()  # the transliteration chooses between readings by the dictionary
         try:
             self.backup_folder = create_backup_folder()
         except OSError as error:

@@ -14,6 +14,8 @@ WORD_PATTERN = re.compile(r"[^\W\d_]+(?:[-’'][^\W\d_]+)*")
 _LATIN_ONLY = re.compile(r"[A-Za-zĂÂÎȘȚŞŢăâîșțşţ’'-]+")
 _CEDILLA_TO_COMMA = str.maketrans("şţŞŢ", "șțȘȚ")
 _LETTER_VARIANTS = {"a": "aăâ", "ă": "ăâa", "â": "âîa", "i": "iî", "î": "îâi", "s": "sș", "t": "tț"}
+# a part after a hyphen that begins with n or m and a consonant lost its î: s-a-ncins, a-ncercat
+_ELIDED_START = re.compile(r"(?<=[-'])(?=[nmNM][^\W\d_aeiouyăâîAEIOUYĂÂÎ])")
 _MAXIMUM_VARIABLE_LETTERS = 8
 _MAXIMUM_SUGGESTIONS = 7
 _LOAD_TIMEOUT_SECONDS = 10
@@ -29,6 +31,10 @@ _OLD_FORMS = {
 
 def _normalized(word: str) -> str:
     return word.translate(_CEDILLA_TO_COMMA).replace("’", "'")
+
+
+def _restored_i(match: re.Match) -> str:
+    return "Î" if match.string[match.end():][:2].isupper() else "î"
 
 
 def _follows_modern_rule(word: str) -> bool:
@@ -82,15 +88,19 @@ class SpellChecker:
             return False
         word = _normalized(word)
         if word not in self._known:
-            self._known[word] = self._dictionary.lookup(word.replace("'", "-")) or all(
-                self._dictionary.lookup(part) for part in re.split(r"[-']", word) if part
-            )
+            self._known[word] = self._lookup(word) or self._lookup(_ELIDED_START.sub(_restored_i, word))
         return not self._known[word]
+
+    def _lookup(self, word: str) -> bool:
+        """True when the dictionary knows the word, or every part of it between hyphens."""
+        return self._dictionary.lookup(word.replace("'", "-")) or all(
+            self._dictionary.lookup(part) for part in re.split(r"[-']", word) if part
+        )
 
     def is_accepted(self, word: str) -> bool:
         """True for a word the user added to the dictionary or skipped."""
         folded = _normalized(word).casefold()
-        return folded in self._ignored or folded in self._words.get("words", [])
+        return folded in self._ignored or folded in self.added_words()
 
     def autocorrection(self, word: str) -> str | None:
         """Return the only safe correction of an unknown word, None when there is doubt."""
@@ -128,10 +138,17 @@ class SpellChecker:
             found.setdefault(suggestion)
         return list(found)[:_MAXIMUM_SUGGESTIONS]
 
+    def added_words(self) -> list[str]:
+        """Return the words the user added to the dictionary, sorted."""
+        return self._words.get("words", [])
+
     def add_word(self, word: str) -> None:
         """Remember a word as correct."""
-        words = self._words.get("words", [])
-        self._words.set("words", sorted({*words, word.casefold()}))
+        self.add_words([word])
+
+    def add_words(self, words: list[str]) -> None:
+        """Remember several words as correct."""
+        self._words.set("words", sorted({*self.added_words(), *(word.casefold() for word in words)}))
 
     def ignore_word(self, word: str) -> None:
         """Accept a word until the application closes."""

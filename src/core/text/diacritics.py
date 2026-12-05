@@ -16,6 +16,16 @@ def _ordered_variants(base: str, before_letter: str, following: str) -> tuple[st
     return variants[::-1] if _NASAL_CLUSTER.match(following) else variants
 
 
+def letter_replacements(character: str) -> list[str]:
+    """Return the other forms of a letter that has special ones (a: ă â; t: ț; ж: ӂ), empty for any other."""
+    lowered = character.lower()
+    base = _BASE_LETTER.get(lowered, lowered)
+    if base not in _VARIANTS:
+        return []
+    forms = [form for form in (*_VARIANTS[base], base) if form != lowered]
+    return [form.upper() if character.isupper() else form for form in forms]
+
+
 def next_diacritic_variant(before: str, following: str = "") -> str | None:
     """Return the replacement for the last letter of before (cycling through its variants), or None."""
     if not before:

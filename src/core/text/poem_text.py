@@ -7,6 +7,7 @@ from pathlib import Path
 from helpers.files import safe_filename
 
 LANGUAGES = ("Latin", "Cyrillic", "Mixed", "Other")
+_LINE_BREAKS = re.compile("[\n\u2028\u2029]")
 _CEDILLA_TO_COMMA = str.maketrans("şţ", "șț")
 
 
@@ -44,6 +45,16 @@ def detect_language(text: str) -> str:
     if latin > cyrillic:
         return "Latin"
     return "Mixed"
+
+
+def count_selected_lines(selection: str) -> tuple[int, int]:
+    """Return the lines a selection spans (empty ones count, as in Sublime Text) and how many of them have text."""
+    if not selection:
+        return 0, 0
+    lines = _LINE_BREAKS.split(selection)
+    if len(lines) > 1 and not lines[-1]:
+        lines.pop()  # the selection ends where the next line begins: that line holds nothing selected
+    return len(lines), sum(bool(line.strip()) for line in lines)
 
 
 def read_txt(path: Path) -> tuple[str, str]:

@@ -11,6 +11,7 @@ from PyQt6.QtWidgets import (
 from components.elided_label import ElidedLabel
 from components.icon_button import IconButton, load_icon
 from components.progress_indicator import ProgressIndicator
+from components.scroll_top_button import ScrollTopButton
 from core.models import PoemDocument
 from core.state import collection_sources
 from core.state.ui_state import get_library_root, ui_state
@@ -102,13 +103,17 @@ class LibraryPage(LibraryCompareMixin, LibraryBatchMixin, LibraryOrderMixin, Lib
         self._duplicates_button.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
 
         header_layout = QHBoxLayout()
-        header_layout.addWidget(open_button)
-        header_layout.addWidget(self._path_label, 1)
         for button in (new_folder_button, new_poem_button, self._script_button, self._duplicates_button, archive_button, self._expand_button, self._collapse_button):
             header_layout.addWidget(button)
+        header_layout.addStretch()
+        path_layout = QHBoxLayout()
+        path_layout.addWidget(open_button)
+        path_layout.addWidget(self._path_label, 1)
+        path_layout.addWidget(ScrollTopButton(self.tree))
         tree_layout = QVBoxLayout()
         tree_layout.setContentsMargins(0, 0, 0, 0)
         tree_layout.addLayout(header_layout)
+        tree_layout.addLayout(path_layout)
         tree_layout.addWidget(self._progress_indicator)
         tree_layout.addWidget(self.tree, 1)
         tree_panel = QWidget()

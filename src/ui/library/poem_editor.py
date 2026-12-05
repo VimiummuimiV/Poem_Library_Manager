@@ -62,6 +62,7 @@ class PoemEditor(QWidget):
         self.splitter = QSplitter(Qt.Orientation.Horizontal)
         self.splitter.addWidget(self.area)
         self.splitter.addWidget(self.compare)
+        self.area.add_status_widget(self._copies_button)
         self.spelling = SpellingPanel()
 
         file_layout = QHBoxLayout()
@@ -69,7 +70,6 @@ class PoemEditor(QWidget):
                        self._sync_button, self._autosave_button, self._paper_button):
             file_layout.addWidget(button)
         file_layout.addStretch()
-        file_layout.addWidget(self._copies_button)
         main_layout = QVBoxLayout(self)
         main_layout.addLayout(file_layout)
         main_layout.addWidget(self.format_bar)
@@ -255,6 +255,7 @@ class PoemEditor(QWidget):
         sheet.focused.connect(self._activate)
         sheet.errors_changed.connect(partial(self._on_errors, sheet))
         sheet.state_changed.connect(self._show_state)
+        sheet.selection_changed.connect(partial(self._show_selection, sheet))
         if spell_checker.is_ready:
             sheet.body_edit.highlighter.rehighlight()
 
@@ -280,6 +281,10 @@ class PoemEditor(QWidget):
     def _show_state(self) -> None:
         self.area.state_label.setText(self.sheet.state_text)
         self.compare.area.state_label.setText("" if self._active is self.sheet else self._active.state_text)
+
+    def _show_selection(self, sheet: PoemSheet) -> None:
+        area = self.area if sheet is self.sheet else self.compare.area
+        area.show_selection(*sheet.selected_line_counts())
 
     def _update_buttons(self) -> None:
         for button in (self._save_button, self._save_as_button):

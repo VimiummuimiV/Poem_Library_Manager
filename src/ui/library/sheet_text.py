@@ -1,10 +1,9 @@
 """The text of a poem sheet: grows with its content, checks spelling and fixes typing as you go."""
 import math
 import re
-from functools import partial
 
 from PyQt6.QtCore import Qt, pyqtSignal
-from PyQt6.QtGui import QAction, QFont, QKeySequence, QTextCharFormat, QTextCursor
+from PyQt6.QtGui import QFont, QKeySequence, QTextBlock, QTextCharFormat, QTextCursor
 from PyQt6.QtWidgets import QMenu, QTextEdit
 
 from components.suggestion_loader import SuggestionLoader
@@ -16,8 +15,10 @@ from settings.config import config
 from ui.library.diacritic_inputs import apply_diacritic, is_diacritic_key
 from ui.library.rich_text import replace_range
 from ui.library.spell_highlighter import SpellHighlighter
+from ui.library.spelling_menu import add_edit_actions, add_spelling_actions
 
 _WORD_SEPARATORS = " .,!?:;…»”)\"\r"
+_DASH_SEPARATORS = " \r"
 _TYPED_DASH = re.compile(r"(?:^|[ \t])-$")
 _MINIMUM_HEIGHT = 200
 _DELETE_KEYS = (Qt.Key.Key_Backspace, Qt.Key.Key_Delete)
@@ -98,68 +99,28 @@ class SheetTextEdit(QTextEdit):
             super().insertFromMimeData(source)
 
     def contextMenuEvent(self, event):
-        """Spelling suggestions for the clicked word, then the usual editing actions."""
+        """Replacements for the selected letter or the clicked word, then the usual editing actions."""
         menu = QMenu()
-        self._add_spelling_actions(menu, self.cursorForPosition(event.pos()))
-        has_selection = self.textCursor().hasSelection()
-        for label, action, enabled in (
-            ("Отменить", self.undo, self.document().isUndoAvailable()),
-            ("Повторить", self.redo, self.document().isRedoAvailable()),
-            (None, None, False),
-            ("Вырезать", self.cut, has_selection),
-            ("Копировать", self.copy, has_selection),
-            ("Вставить", self.paste, self.canPaste()),
-            ("Выделить всё", self.selectAll, True),
-        ):
-            if label is None:
-                menu.addSeparator()
-            else:
-                menu.addAction(label, action).setEnabled(enabled)
+        block, first, last = self._selected_range(self.cursorForPosition(event.pos()))
+        add_spelling_actions(
+            menu, self._suggestions, block.text(), first, last,
+            lambda start, end, text: self._replace_word(block.position() + start, block.position() + end, text),
+            self.highlighter.rehighlight,
+        )
+        add_edit_actions(
+            menu, self, self.document().isUndoAvailable(), self.document().isRedoAvailable(),
+            self.textCursor().hasSelection(), self.canPaste(),
+        )
         menu.exec(event.globalPos())
         self._suggestions.cancel()  # the menu is gone: a late answer is not for it
 
-    def _add_spelling_actions(self, menu: QMenu, clicked: QTextCursor) -> None:
-        if not config.get("spell_check"):
-            return
-        block, offset = clicked.block(), clicked.positionInBlock()
-        match = next((found for found in WORD_PATTERN.finditer(block.text()) if found.start() <= offset <= found.end()), None)
-        if match is None or spell_checker.is_correct(match.group()):
-            return
-        start, end = block.position() + match.start(), block.position() + match.end()
-        word = match.group()
-        shown: list[str] = []
-
-        def add_suggestions(suggestions: list[str], before: QAction | None) -> None:
-            for suggestion in suggestions:
-                if suggestion in shown:
-                    continue
-                shown.append(suggestion)
-                action = QAction(suggestion, menu)
-                action.triggered.connect(partial(self._replace_word, start, end, suggestion))
-                font = action.font()
-                font.setBold(True)
-                action.setFont(font)
-                menu.insertAction(before, action)
-
-        add_suggestions(spell_checker.quick_suggestions(word), None)
-        status = menu.addAction("Подбираю варианты…")
-        status.setEnabled(False)
-        menu.addAction("Добавить в словарь", partial(self._accept_word, spell_checker.add_word, word))
-        menu.addAction("Пропустить слово", partial(self._accept_word, spell_checker.ignore_word, word))
-        menu.addSeparator()
-
-        def show_found(found: list[str]) -> None:
-            add_suggestions(found, status)
-            if shown:
-                status.setVisible(False)
-            else:
-                status.setText("Нет вариантов")
-
-        self._suggestions.load(word, show_found)
-
-    def _accept_word(self, accept, word: str) -> None:
-        accept(word)
-        self.highlighter.rehighlight()
+    def _selected_range(self, clicked: QTextCursor) -> tuple[QTextBlock, int, int]:
+        """Return the line and the range in it of the selection when it lies in one line, else of the click."""
+        cursor = self.textCursor()
+        block = self.document().findBlock(cursor.selectionStart())
+        if cursor.hasSelection() and cursor.selectionEnd() <= block.position() + block.length() - 1:
+            return block, cursor.selectionStart() - block.position(), cursor.selectionEnd() - block.position()
+        return clicked.block(), clicked.positionInBlock(), clicked.positionInBlock()
 
     def _replace_word(self, start: int, end: int, replacement: str) -> None:
         cursor = QTextCursor(self.document())
@@ -197,7 +158,7 @@ class SheetTextEdit(QTextEdit):
         position = self.textCursor().position() - 1
         block = self.document().findBlock(position)
         before = block.text()[: position - block.position()]
-        if separator == " " and config.get("live_dashes") and _TYPED_DASH.search(before):
+        if separator in _DASH_SEPARATORS and config.get("live_dashes") and _TYPED_DASH.search(before):
             self._replace_word(position - 1, position, DASH)
             return
         if not config.get("autocorrect"):

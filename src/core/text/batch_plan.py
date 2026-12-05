@@ -1,10 +1,12 @@
 """A batch change as a plan of steps; any combination of steps can be asked for at once."""
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from core.models import PoemDocument
+from core.storage.numbering import numbered_stem, split_number
 from core.text.punctuation import punctuation_finder
 from core.text.rich_edit import EditFinder, apply_to_poem, apply_to_text, with_fonts
 from core.text.spelling import restore_edits
+from core.text.title_case import change_case
 from core.text.transliteration import cyrillic_edits, latin_edits
 
 # the keys are the names of the scripts used everywhere else
@@ -20,17 +22,20 @@ class BatchPlan:
     dashes: bool = False
     commas: bool = False
     ellipsis: bool = False
+    title_case: str = ""
     title_font: str | None = None
     body_font: str | None = None
     rename_files: bool = True
 
     def is_empty(self) -> bool:
         """True when the plan changes nothing."""
-        return not (self._letter_finders() or self._punctuation_finder() or self.title_font or self.body_font)
+        return not (
+            self._letter_finders() or self._punctuation_finder() or self.title_case or self.title_font or self.body_font
+        )
 
     def renames(self) -> bool:
         """True when the file names are changed too."""
-        return self.rename_files and bool(self._letter_finders())
+        return self.rename_files and bool(self._letter_finders() or self.title_case)
 
     def change(self, poem: PoemDocument) -> PoemDocument:
         """Return the poem with every step of the plan applied."""
@@ -39,13 +44,15 @@ class BatchPlan:
             finders.append(punctuation)
         for find_edits in finders:
             poem = apply_to_poem(poem, find_edits)
-        return with_fonts(poem, self.title_font, self.body_font)
+        poem = with_fonts(poem, self.title_font, self.body_font)
+        return replace(poem, title=change_case(poem.title, self.title_case))
 
     def new_name(self, stem: str) -> str:
-        """Return a file name with the steps that change letters applied."""
+        """Return a file name with the steps that change letters or capitals applied; its number stays."""
         for find_edits in self._letter_finders():
             stem = apply_to_text(stem, find_edits)
-        return stem
+        number, name = split_number(stem)
+        return numbered_stem(number, change_case(name, self.title_case)) if self.title_case else stem
 
     def _letter_finders(self) -> list[EditFinder]:
         finders = [SCRIPT_FINDERS[self.script]] if self.script else []

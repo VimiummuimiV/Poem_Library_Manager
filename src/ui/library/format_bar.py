@@ -12,6 +12,7 @@ from components.scrollable_container import ScrollableContainer
 from core.text.poem_text import detect_language
 from core.text.punctuation import punctuation_edits
 from core.text.rich_edit import apply_to_text
+from core.text.title_case import change_case, next_case
 from core.text.transliteration import cyrillic_edits, latin_edits
 from helpers.lifetime import is_alive
 from ui.dialogs.typing_dialog import TypingDialog
@@ -82,13 +83,16 @@ class FormatBar(ScrollableContainer):
         punctuation_button = self._add_button(
             "line/text-line.svg", "Исправить тире и пробелы после запятых (выделенное или весь стих)"
         )
+        case_button = self._add_button(
+            "line/case-line.svg", "Название стиха: ВСЕ ПРОПИСНЫЕ ⇄ с большой буквы; имя файла следует за ним"
+        )
         self.toolbar.addSeparator()
         typing_button = self._add_button("line/magic-line.svg", "Автоисправление при наборе…")
         typing_button.clicked.connect(self._open_typing_settings)
 
         self._formatting_widgets = (
             self._font_box, self._size_box, self._bold_button, self._italic_button, self._underline_button,
-            self._strike_button, color_button, highlight_button, clear_button, *alignment_buttons,
+            self._strike_button, color_button, highlight_button, clear_button, *alignment_buttons, case_button,
         )
         self._text_widgets = (script_button, punctuation_button)
         self._font_box.textActivated.connect(self._set_family)
@@ -101,6 +105,7 @@ class FormatBar(ScrollableContainer):
         clear_button.clicked.connect(self._clear_formatting)
         script_button.clicked.connect(self._convert_script)
         punctuation_button.clicked.connect(self._fix_punctuation)
+        case_button.clicked.connect(self._toggle_title_case)
         self.set_widget(self.toolbar)
         self.set_sheet(None)
 
@@ -228,6 +233,12 @@ class FormatBar(ScrollableContainer):
         to_cyrillic = detect_language(sample) == "Latin"
         find_edits = cyrillic_edits if to_cyrillic else latin_edits
         self._apply_to_sheet(find_edits)
+
+    def _toggle_title_case(self) -> None:
+        sheet = self._sheet
+        title = sheet.title_edit.text()
+        sheet.title_edit.setText(change_case(title, next_case(title)))
+        sheet.save_with_rename()
 
     def _fix_punctuation(self) -> None:
         self._apply_to_sheet(punctuation_edits)

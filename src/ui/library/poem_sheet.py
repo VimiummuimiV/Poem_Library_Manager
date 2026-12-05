@@ -14,14 +14,14 @@ from core.models import Line, PoemDocument
 from core.storage.library_files import NEW_POEM_NAME, rename_entry
 from core.storage.numbering import split_number, stem_keeping_number
 from core.storage.poem_files import is_text_file, read_poem, write_poem
-from core.text.poem_text import display_title, file_stem
+from core.text.poem_text import count_selected_lines, display_title, file_stem
 from core.text.spelling import spell_checker
 from themes.theme import theme_manager
 from settings.config import config
-from ui.library.diacritic_inputs import DiacriticLineEdit
 from ui.library.rich_text import load_lines, read_lines
 from ui.library.sheet_header import SheetHeader
 from ui.library.sheet_text import SheetTextEdit
+from ui.library.sheet_title import SheetTitleEdit
 
 SHEET_WIDTH = 794
 _ERROR_CHECK_DELAY_MS = 400
@@ -55,6 +55,7 @@ class PoemSheet(QFrame):
     focused = pyqtSignal(object)
     resized = pyqtSignal()
     errors_changed = pyqtSignal(int)
+    selection_changed = pyqtSignal()
 
     def __init__(self, minimum_height: int, parent=None):
         super().__init__(parent)
@@ -74,7 +75,7 @@ class PoemSheet(QFrame):
 
         self.header = SheetHeader()
         self.header.hide()
-        self.title_edit = DiacriticLineEdit()
+        self.title_edit = SheetTitleEdit()
         self.title_edit.setObjectName("sheetTitle")
         self.title_edit.setPlaceholderText(_TITLE_HINT)
         self.body_edit = SheetTextEdit()
@@ -104,9 +105,11 @@ class PoemSheet(QFrame):
         self.body_edit.textChanged.connect(self._on_body_changed)
         self.body_edit.focused.connect(self._on_focused)
         self.body_edit.height_changed.connect(self.fit_height)
+        self.body_edit.selectionChanged.connect(self.selection_changed)
         self._autosave_timer.timeout.connect(self._autosave)
         self._error_timer.timeout.connect(self.refresh_errors)
         self.title_edit.textChanged.connect(self._error_timer.start)
+        self.title_edit.word_accepted.connect(self.refresh_errors)
         self.body_edit.textChanged.connect(self._error_timer.start)
 
     @property
@@ -319,6 +322,10 @@ class PoemSheet(QFrame):
         """Return the selected text of the poem, empty when nothing is selected."""
         return self.body_edit.textCursor().selectedText().replace("\u2029", "\n")
 
+    def selected_line_counts(self) -> tuple[int, int]:
+        """Return the lines the selection spans and how many of them are not empty."""
+        return count_selected_lines(self.selected_text())
+
     def update_autosave(self) -> None:
         """Start or stop the autosave timer after the setting changed."""
         if config.get("autosave") and self._dirty:
@@ -334,7 +341,8 @@ class PoemSheet(QFrame):
         self.resized.emit()
 
     def _show_lines(self, poem: PoemDocument) -> None:
-        load_lines(self.body_edit, poem)
+        with QSignalBlocker(self.body_edit):  # every inserted line would otherwise read the whole text again
+            load_lines(self.body_edit, poem)
         self._body_lines = read_lines(self.body_edit)
 
     def _set_state(self, text: str) -> None:

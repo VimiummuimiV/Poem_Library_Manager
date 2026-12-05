@@ -32,9 +32,9 @@ class LibraryCompareMixin:
         else:
             self.show_compare(path)
 
-    def delete_copy(self, path: Path) -> None:
-        """Move one compared duplicate to the trash; the left file stays."""
-        self._delete_compared("Удалить дубликат", lambda shown: [path])
+    def delete_copy(self, path: Path, confirm: bool = True) -> None:
+        """Move one compared duplicate to the trash, without asking when confirm is False; the left file stays."""
+        self._delete_compared("Удалить дубликат", lambda shown: [path], confirm)
 
     def delete_group(self, kind: str) -> None:
         """Delete the left file, every copy, or every shown poem written in one script."""
@@ -66,7 +66,7 @@ class LibraryCompareMixin:
         self.editor.show_compare([other for other in others if other is not None])
         self.apply_index()
 
-    def _delete_compared(self, title: str, choose) -> None:
+    def _delete_compared(self, title: str, choose, confirm: bool = True) -> None:
         """Trash the files choose picks from the shown ones (the left one first); one always remains."""
         if not self.editor.commit() or self.editor.current_path is None:
             return
@@ -81,7 +81,7 @@ class LibraryCompareMixin:
                 self, title, "Это все копии стиха. Хотя бы одна должна остаться, поэтому ничего не удалено."
             )
             return
-        if not self._confirm_trash(title, victims, remaining):
+        if confirm and not self._confirm_trash(title, victims, remaining):
             return
         primary = self.editor.current_path
         for path in victims:

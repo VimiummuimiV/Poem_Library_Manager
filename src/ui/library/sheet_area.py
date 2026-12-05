@@ -115,6 +115,8 @@ class SheetArea(QWidget):
         self.state_label = QLabel()
         self.state_label.setObjectName("mutedLabel")
         self.state_label.setWordWrap(True)
+        self.selection_label = QLabel()
+        self.selection_label.setObjectName("mutedLabel")
         self.error_badge = BadgeButton("line/error-warning-line.svg", "Ошибок: {count}. Проверить орфографию (F7)", "errorBadge", "spelling_error")
         fit_button = IconButton("line/expand-width-line.svg", "Масштаб по ширине")
         smaller_button = IconButton("line/subtract-line.svg", "Уменьшить (Ctrl −, Ctrl + колесо)")
@@ -127,15 +129,16 @@ class SheetArea(QWidget):
         self._percent_button.setObjectName("zoomPercent")
         self._percent_button.setToolTip("Вернуть 100% (Ctrl 0)")
 
-        zoom_layout = QHBoxLayout()
-        zoom_layout.addWidget(self.state_label, 1)
-        zoom_layout.addWidget(self.error_badge)
+        self._zoom_layout = QHBoxLayout()
+        self._zoom_layout.addWidget(self.state_label, 1)
+        self._zoom_layout.addWidget(self.selection_label)
+        self._zoom_layout.addWidget(self.error_badge)
         for widget in (fit_button, smaller_button, self._slider, larger_button, self._percent_button):
-            zoom_layout.addWidget(widget)
+            self._zoom_layout.addWidget(widget)
         main_layout = QVBoxLayout(self)
         main_layout.setContentsMargins(0, 0, 0, 0)
         main_layout.addWidget(self._view, 1)
-        main_layout.addLayout(zoom_layout)
+        main_layout.addLayout(self._zoom_layout)
 
         self._slider.valueChanged.connect(self._apply_zoom)
         self._view.zoom_requested.connect(self._zoom_at)
@@ -167,6 +170,15 @@ class SheetArea(QWidget):
     def sheets(self) -> list[PoemSheet]:
         """The sheets from top to bottom."""
         return list(self._sheets)
+
+    def add_status_widget(self, widget: QWidget) -> None:
+        """Put a widget in the status bar, after the error badge."""
+        self._zoom_layout.insertWidget(self._zoom_layout.indexOf(self.error_badge) + 1, widget)
+
+    def show_selection(self, lines: int, filled: int) -> None:
+        """Say how many lines are selected (the tooltip: how many of them have text); nothing when none."""
+        self.selection_label.setText(f"Выделено строк: {lines}" if lines else "")
+        self.selection_label.setToolTip(f"Непустых: {filled}" if lines else "")
 
     def add_sheet(self, sheet: PoemSheet) -> None:
         """Put a sheet under the others."""

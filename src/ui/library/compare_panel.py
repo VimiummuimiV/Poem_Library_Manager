@@ -3,7 +3,7 @@ from collections.abc import Callable
 from functools import partial
 from pathlib import Path
 
-from PyQt6.QtCore import pyqtSignal
+from PyQt6.QtCore import Qt, pyqtSignal
 from PyQt6.QtWidgets import QHBoxLayout, QLabel, QMenu, QToolButton, QVBoxLayout, QWidget
 
 from components.icon_button import IconButton
@@ -28,7 +28,7 @@ class ComparePanel(QWidget):
     """Sheets of the duplicates, one under another, with deleting and swapping."""
 
     close_requested = pyqtSignal()
-    delete_requested = pyqtSignal(object)
+    delete_requested = pyqtSignal(object, bool)
     bulk_delete_requested = pyqtSignal(str)
     promote_requested = pyqtSignal(object)
     spelling_requested = pyqtSignal(object)
@@ -76,12 +76,15 @@ class ComparePanel(QWidget):
             promote_button = IconButton("line/arrow-left-line.svg", "Показать слева: поменять местами с левым файлом")
             folder_button = IconButton("line/folder-open-line.svg", "Показать в папке")
             delete_button = IconButton(
-                "line/delete-bin-line.svg", "Удалить этот дубликат в корзину", object_name="dangerButton"
+                "line/delete-bin-line.svg", "Удалить этот дубликат в корзину (правая кнопка: без подтверждения)",
+                object_name="dangerButton",
             )
+            delete_button.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
             promote_button.clicked.connect(partial(self._request, self.promote_requested, sheet))
             folder_button.clicked.connect(partial(self._show_in_folder, sheet))
             sheet.header.error_badge.clicked.connect(partial(self._request, self.spelling_requested, sheet))
-            delete_button.clicked.connect(partial(self._request, self.delete_requested, sheet))
+            delete_button.clicked.connect(partial(self._request_delete, sheet, True))
+            delete_button.customContextMenuRequested.connect(partial(self._request_delete, sheet, False))
             sheet.header.add_actions(promote_button, folder_button, delete_button)
             sheet.header.show()
             self._connect_sheet(sheet)
@@ -119,6 +122,9 @@ class ComparePanel(QWidget):
 
     def _request(self, signal, sheet: PoemSheet) -> None:
         signal.emit(sheet.path)
+
+    def _request_delete(self, sheet: PoemSheet, confirm: bool, *_) -> None:
+        self.delete_requested.emit(sheet.path, confirm)
 
     def _show_in_folder(self, sheet: PoemSheet) -> None:
         show_in_file_manager(sheet.path.parent)

@@ -11,6 +11,7 @@ from core.storage.poem_files import read_poem
 from core.text.batch_plan import BatchPlan
 from core.text.find_replace import replace_finder
 from core.text.rich_edit import apply_to_poem, apply_to_text
+from core.text.title_case import SENTENCE, UPPER
 from core.workers.batch_worker import BatchWorker
 from ui.dialogs.batch_dialog import BatchDialog
 
@@ -20,6 +21,8 @@ _PRESETS = {
     "cyrillic": BatchPlan(script="Cyrillic"),
     "letters": BatchPlan(romanian_letters=True),
     "punctuation": BatchPlan(dashes=True, commas=True, ellipsis=True),
+    "title_upper": BatchPlan(title_case=UPPER),
+    "title_sentence": BatchPlan(title_case=SENTENCE),
     "font": BatchPlan(title_font=DEFAULT_FONT_FAMILY, body_font=DEFAULT_FONT_FAMILY),
     "custom": BatchPlan(),
 }

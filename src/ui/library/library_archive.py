@@ -57,6 +57,7 @@ class LibraryArchiveMixin:
         except (ArchiveError, OSError) as error:
             QMessageBox.critical(self, _TITLE, f"Не удалось импортировать: {error}")
             return
+        self.refresh_spelling()
         self.reload()
         self.status_message.emit(f"Импортировано файлов: {written}, пропущено: {skipped}. Папка: {target}")
 

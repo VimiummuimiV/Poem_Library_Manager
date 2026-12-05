@@ -1,4 +1,4 @@
-"""Moving a library to another computer: one ZIP with the poem files, the folders and the recipes of the collections."""
+"""Moving a library to another computer: one ZIP with the poem files, the folders, the recipes of the collections and the added words."""
 import json
 import zipfile
 from dataclasses import asdict
@@ -8,6 +8,7 @@ from pathlib import Path
 from core.state import collection_sources
 from core.storage.collection_files import CollectionOptions, is_collection
 from core.storage.library_files import list_poems
+from core.text.spelling import spell_checker
 from helpers.files import unique_path
 
 _MANIFEST = "library.json"
@@ -42,7 +43,13 @@ def export_library(root: Path, target: Path) -> int:
                 "sources": [str(source.relative_to(root)) for source in sources if source.is_relative_to(root)],
                 "options": asdict(options),
             }
-    manifest = {"format": _FORMAT_VERSION, "created": datetime.now().isoformat(timespec="seconds"), "folders": folders, "collections": recipes}
+    manifest = {
+        "format": _FORMAT_VERSION,
+        "created": datetime.now().isoformat(timespec="seconds"),
+        "folders": folders,
+        "collections": recipes,
+        "words": spell_checker.added_words(),
+    }
     with zipfile.ZipFile(target, "w", zipfile.ZIP_STORED) as archive:  # DOCX files are compressed already
         archive.writestr(_MANIFEST, json.dumps(manifest, ensure_ascii=False, indent=2))
         for path in files:
@@ -97,6 +104,7 @@ def import_library(source: Path, target: Path, on_conflict: str) -> tuple[int, i
             destination.write_bytes(archive.read(name))
             written += 1
     _restore_recipes(manifest["collections"], target, renamed)
+    spell_checker.add_words(manifest.get("words", []))
     return written, skipped
 
 

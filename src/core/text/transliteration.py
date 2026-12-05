@@ -1,7 +1,9 @@
 """Romanian transliteration between Moldovan Cyrillic and Latin."""
 import re
+from itertools import combinations
 
 from core.text.rich_edit import Edit, apply_to_text
+from core.text.spelling import spell_checker
 
 _CYRILLIC_WORD = re.compile(r"[а-яёӂъ]+", re.IGNORECASE)
 _LATIN_WORD = re.compile(r"[a-zăâîșț]+", re.IGNORECASE)
@@ -16,6 +18,9 @@ _CYRILLIC_SIMPLE = {
 _CYRILLIC_VOWELS = ("а", "е", "и", "о", "у", "ы", "э", "ю", "я")
 _SOFT_CYRILLIC_VOWELS = ("е", "и")
 _CYRILLIC_EXCEPTIONS = {"сынт": "sunt", "сынтем": "suntem", "сынтець": "sunteți"}
+_HIATUS_BEFORE_E = ("а", "э", "о", "у", "ы")
+_BACK_CONSONANTS = ("к", "г")
+_MAXIMUM_UNSURE_LETTERS = 4
 
 _LATIN_SIMPLE = {
     "a": "а", "b": "б", "c": "к", "d": "д", "e": "е", "f": "ф", "g": "г", "h": "х", "i": "и",
@@ -43,12 +48,21 @@ def _match_word_case(converted: str, word: str) -> str:
     return converted.capitalize() if word[0].isupper() else converted
 
 
-def _cyrillic_letter(letter: str, before: str, after: str) -> str:
+def _is_unsure(letter: str, before: str) -> bool:
+    """True for a letter the Cyrillic spelling leaves open: ж (j or soft g), е after a vowel (e or ie), я after к or г (ea or ia)."""
+    return letter == "ж" or (letter == "е" and before in _HIATUS_BEFORE_E) or (letter == "я" and before in _BACK_CONSONANTS)
+
+
+def _cyrillic_letter(letter: str, before: str, after: str, other_reading: bool = False) -> str:
+    if other_reading:
+        if letter == "ж":
+            return _cyrillic_letter("ӂ", before, after)
+        return "ie" if letter == "е" else "ia"
     if letter == "ы":
         return "î" if not before or not after else "â"
-    if letter == "к" and after in _SOFT_CYRILLIC_VOWELS:
+    if letter == "к" and (after in _SOFT_CYRILLIC_VOWELS or after == "я"):
         return "ch"
-    if letter == "г" and after in _SOFT_CYRILLIC_VOWELS:
+    if letter == "г" and (after in _SOFT_CYRILLIC_VOWELS or after == "я"):
         return "gh"
     if letter == "ӂ":
         if after == "а":
@@ -63,16 +77,32 @@ def _cyrillic_letter(letter: str, before: str, after: str) -> str:
     return _CYRILLIC_SIMPLE.get(letter, letter)
 
 
-def _convert_cyrillic_word(word: str) -> str:
+def _convert_letters(word: str, other_readings: tuple[int, ...] = ()) -> str:
+    """Convert the letters of a word; the letters at other_readings are read their second way."""
     lower = word.lower()
-    if lower in _CYRILLIC_EXCEPTIONS:
-        return _match_word_case(_CYRILLIC_EXCEPTIONS[lower], word)
     converted = []
     for index, letter in enumerate(lower):
         before = lower[index - 1] if index else ""
         after = lower[index + 1] if index + 1 < len(lower) else ""
-        converted.append(_match_case(_cyrillic_letter(letter, before, after), word, index))
+        converted.append(_match_case(_cyrillic_letter(letter, before, after, index in other_readings), word, index))
     return "".join(converted)
+
+
+def _convert_cyrillic_word(word: str) -> str:
+    """Convert a word; where its spelling is open, the reading that makes a dictionary word wins, the first one otherwise."""
+    lower = word.lower()
+    if lower in _CYRILLIC_EXCEPTIONS:
+        return _match_word_case(_CYRILLIC_EXCEPTIONS[lower], word)
+    literal = _convert_letters(word)
+    unsure = [index for index, letter in enumerate(lower) if _is_unsure(letter, lower[index - 1] if index else "")]
+    if not unsure or len(unsure) > _MAXIMUM_UNSURE_LETTERS or spell_checker.is_correct(literal):
+        return literal
+    for count in range(1, len(unsure) + 1):
+        for chosen in combinations(unsure, count):
+            candidate = _convert_letters(word, chosen)
+            if spell_checker.is_correct(candidate):
+                return candidate
+    return literal
 
 
 def latin_edits(text: str) -> list[Edit]:
