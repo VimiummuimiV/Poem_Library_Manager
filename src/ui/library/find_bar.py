@@ -4,9 +4,11 @@ from PyQt6.QtWidgets import QCheckBox, QFrame, QGridLayout, QLabel, QLineEdit, Q
 
 from components.auto_repeat import repeat_while_held
 from components.icon_button import IconButton
+from components.smart_search_button import SmartSearchButton
 from components.toggle_panel import TogglePanel
-from core.text.find_replace import replace_finder
+from core.text.find_replace import find_matches, replace_finder
 from core.text.rich_edit import apply_to_text
+from core.text.search import find_smart_matches
 from helpers.lifetime import is_alive
 from themes.theme import theme_manager
 from ui.library.poem_sheet import PoemSheet
@@ -34,6 +36,7 @@ class FindBar(TogglePanel, QFrame):
         self._find_edit.setPlaceholderText("Найти")
         self._replace_edit = QLineEdit()
         self._replace_edit.setPlaceholderText("Заменить на")
+        self._smart_button = SmartSearchButton()
         self._case_box = QCheckBox("Учитывать регистр")
         self._word_box = QCheckBox("Слово целиком")
         self._result_label = QLabel()
@@ -51,20 +54,22 @@ class FindBar(TogglePanel, QFrame):
         main_layout.addWidget(self._find_edit, 0, 0)
         main_layout.addWidget(previous_button, 0, 1)
         main_layout.addWidget(next_button, 0, 2)
-        main_layout.addWidget(self._case_box, 0, 3)
-        main_layout.addWidget(self._word_box, 0, 4)
-        main_layout.addWidget(self._result_label, 0, 5)
-        main_layout.addWidget(close_button, 0, 6)
+        main_layout.addWidget(self._smart_button, 0, 3)
+        main_layout.addWidget(self._case_box, 0, 4)
+        main_layout.addWidget(self._word_box, 0, 5)
+        main_layout.addWidget(self._result_label, 0, 6)
+        main_layout.addWidget(close_button, 0, 7)
         main_layout.addWidget(self._replace_edit, 1, 0)
-        main_layout.addWidget(replace_button, 1, 1, 1, 3)
-        main_layout.addWidget(replace_all_button, 1, 4)
-        main_layout.addWidget(everywhere_button, 1, 5, 1, 2)
+        main_layout.addWidget(replace_button, 1, 1, 1, 4)
+        main_layout.addWidget(replace_all_button, 1, 5)
+        main_layout.addWidget(everywhere_button, 1, 6, 1, 2)
         main_layout.setColumnStretch(0, 1)
         self.hide()
 
         self._find_edit.textChanged.connect(self._search_from_here)
         self._case_box.toggled.connect(self._search_from_here)
         self._word_box.toggled.connect(self._search_from_here)
+        self._smart_button.toggled.connect(self._on_smart_toggled)
         theme_manager.theme_changed.connect(self.refresh)
         previous_button.clicked.connect(lambda: self.find(forward=False))
         next_button.clicked.connect(lambda: self.find(forward=True))
@@ -87,6 +92,8 @@ class FindBar(TogglePanel, QFrame):
         self._replacing = replacing
         for widget in self._replace_widgets:
             widget.setVisible(replacing)
+        self._smart_button.setVisible(not replacing)  # a replacement must hit exactly what was typed
+        self._update_case_box()
         if selected and "\n" not in selected:
             with QSignalBlocker(self._find_edit):
                 self._find_edit.setText(selected)
@@ -144,16 +151,26 @@ class FindBar(TogglePanel, QFrame):
 
     def _search_from_here(self) -> None:
         """Search while the query is typed: the match under the cursor stays selected while it still fits."""
-        if self._find_edit.text():
+        if self.isVisible() and self._find_edit.text():
             self.find(from_current=True)
         else:
             self.refresh()
+
+    def _on_smart_toggled(self) -> None:
+        self._update_case_box()
+        self._search_from_here()
+
+    def _is_smart(self) -> bool:
+        return not self._replacing and self._smart_button.isChecked()
+
+    def _update_case_box(self) -> None:
+        self._case_box.setEnabled(not self._is_smart())
 
     def _mark(self, sheet: PoemSheet) -> list[Span]:
         if sheet is not self._marked_sheet:
             self._unmark()
             self._marked_sheet = sheet
-        spans = sheet.find_spans(*self._options())
+        spans = sheet.find_spans(self._matches)
         sheet.mark_found(spans)
         return spans
 
@@ -174,6 +191,12 @@ class FindBar(TogglePanel, QFrame):
     def _options(self) -> tuple[str, bool, bool]:
         return self._find_edit.text(), self._case_box.isChecked(), self._word_box.isChecked()
 
+    def _matches(self, text: str) -> list[tuple[int, int]]:
+        query, match_case, whole_word = self._options()
+        if self._is_smart():
+            return find_smart_matches(text, query, whole_word)
+        return find_matches(text, query, match_case, whole_word)
+
     def _finder(self):
         query, match_case, whole_word = self._options()
         return replace_finder(query, self._replace_edit.text(), match_case, whole_word)
@@ -181,7 +204,7 @@ class FindBar(TogglePanel, QFrame):
     def _replace_current(self) -> None:
         sheet = self._current_sheet()
         current = sheet.current_span()
-        if sheet.path is not None and current in sheet.find_spans(*self._options()):
+        if sheet.path is not None and current in sheet.find_spans(self._matches):
             if current.region == TITLE_REGION:
                 edits = self._finder()(sheet.title_edit.text())
                 replacement = next(text for start, _, text in edits if start == current.start)

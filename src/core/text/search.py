@@ -1,22 +1,32 @@
-"""Searching poems line by line, ignoring case, diacritics and script."""
+"""Searching all poems or one text, ignoring case, diacritics and script."""
 import re
+from collections.abc import Callable
 from dataclasses import dataclass
+from functools import lru_cache
+from operator import contains, eq
 from pathlib import Path
 
-from core.text.similarity import fold_text
+from core.text.find_replace import find_matches
+from core.text.similarity import search_forms
 
 _WORD = re.compile(r"\w+")
 _MAXIMUM_POEMS = 100
 _MAXIMUM_LINES_PER_POEM = 5
 _TITLE_LINE_NUMBER = 0
+_CACHED_WORDS = 65536
+
+# the same words are folded again and again, above all while a query is typed
+_smart_forms = lru_cache(maxsize=_CACHED_WORDS)(search_forms)
+# a word or a query word: its spellings, compared pair by pair
+_Forms = tuple[str, ...]
 
 
 @dataclass(frozen=True)
 class _Word:
     start: int
     end: int
-    smart: str
-    exact: str
+    smart: _Forms
+    exact: _Forms
 
 
 @dataclass(frozen=True)
@@ -57,12 +67,54 @@ class SearchResults:
     root: Path
 
 
+def _fits(word: _Forms, wanted: _Forms, test: Callable[[str, str], bool]) -> bool:
+    """True when the test holds for one of the spellings."""
+    return any(map(test, word, wanted))
+
+
+def _query_words(query: str, smart: bool) -> list[_Forms]:
+    forms = (_smart_forms(word) if smart else (word.casefold(),) for word in _WORD.findall(query))
+    return [wanted for wanted in forms if all(wanted)]  # a sign alone may fold to nothing
+
+
 def _build_line(number: int, text: str) -> _Line:
     words = tuple(
-        _Word(match.start(), match.end(), fold_text(match.group()), match.group().casefold())
+        _Word(match.start(), match.end(), _smart_forms(match.group()), (match.group().casefold(),))
         for match in _WORD.finditer(text)
     )
     return _Line(number, text, words)
+
+
+def _phrase_fits(words: tuple[_Word, ...], wanted: list[_Forms], whole_word: bool) -> bool:
+    """True when neighbouring words hold the query: a phrase may begin and end inside a word."""
+    if whole_word:
+        tests = [eq] * len(wanted)
+    elif len(wanted) == 1:
+        tests = [contains]
+    else:
+        tests = [str.endswith, *[eq] * (len(wanted) - 2), str.startswith]
+    return all(_fits(word.smart, query, test) for word, query, test in zip(words, wanted, tests))
+
+
+def find_smart_matches(text: str, query: str, whole_word: bool) -> list[tuple[int, int]]:
+    """Return the spans of the words that hold the query, whatever their case, diacritics and script."""
+    wanted = _query_words(query, True)
+    if not wanted:  # only punctuation or signs: nothing to fold
+        return find_matches(text, query, False, whole_word)
+    spans = []
+    offset = 0
+    for line in text.split("\n"):
+        words = _build_line(0, line).words
+        index = 0
+        while index <= len(words) - len(wanted):
+            group = words[index: index + len(wanted)]
+            if _phrase_fits(group, wanted, whole_word):
+                spans.append((offset + group[0].start, offset + group[-1].end))
+                index += len(wanted)
+            else:
+                index += 1
+        offset += len(line) + 1
+    return spans
 
 
 class SearchableDocument:
@@ -73,17 +125,17 @@ class SearchableDocument:
         self._lines = [_build_line(_TITLE_LINE_NUMBER, title)] if title.strip() else []
         self._lines += [_build_line(number, text) for number, text in enumerate(body.split("\n"), 1) if text.strip()]
 
-    def search(self, path: Path, words: list[str], smart: bool) -> SearchHit | None:
+    def search(self, path: Path, words: list[_Forms], smart: bool) -> SearchHit | None:
         """Return the hit when every query word occurs somewhere in the poem."""
-        found: set[str] = set()
+        found: set[_Forms] = set()
         line_hits: list[LineHit] = []
         score = 0
         for line in self._lines:
             spans = []
-            matched: set[str] = set()
+            matched: set[_Forms] = set()
             for word in line.words:
                 folded = word.smart if smart else word.exact
-                contained = {query for query in words if query in folded}
+                contained = {query for query in words if _fits(folded, query, contains)}
                 if contained:
                     spans.append((word.start, word.end))
                     matched |= contained
@@ -99,7 +151,7 @@ class SearchableDocument:
 
 def search_documents(documents: dict[Path, SearchableDocument], query: str, smart: bool) -> tuple[list[SearchHit], int]:
     """Search every document; returns the best poems and the total number of matching poems."""
-    words = list(dict.fromkeys(fold_text(word) if smart else word.casefold() for word in _WORD.findall(query)))
+    words = list(dict.fromkeys(_query_words(query, smart)))
     if not words:
         return [], 0
     hits = [hit for path, document in documents.items() if (hit := document.search(path, words, smart))]

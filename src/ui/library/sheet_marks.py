@@ -1,11 +1,11 @@
 """Places in the title and the text of a poem sheet: misspelled and found words, selecting, marking, replacing."""
+from collections.abc import Callable
 from typing import NamedTuple
 
 from PyQt6.QtCore import QPoint, QRect, QSize
 from PyQt6.QtGui import QColor, QTextCharFormat, QTextCursor
 from PyQt6.QtWidgets import QTextEdit
 
-from core.text.find_replace import find_matches
 from core.text.spelling import spell_checker
 from themes.theme import theme_manager
 from ui.library.rich_text import replace_range
@@ -42,13 +42,9 @@ class SheetMarksMixin:
             for start, end in spell_checker.misspelled_spans(text)
         ]
 
-    def find_spans(self, query: str, match_case: bool, whole_word: bool) -> list[Span]:
-        """Return every occurrence of query in the title and in the text, in reading order."""
-        return [
-            Span(region, start, end)
-            for region, text in self._text_parts()
-            for start, end in find_matches(text, query, match_case, whole_word)
-        ]
+    def find_spans(self, find: Callable[[str], list[tuple[int, int]]]) -> list[Span]:
+        """Return every place find reports in the title and in the text, in reading order."""
+        return [Span(region, start, end) for region, text in self._text_parts() for start, end in find(text)]
 
     def current_span(self) -> Span:
         """The selection of the title when it has one, else the selection or the cursor of the text."""

@@ -11,9 +11,9 @@ from PyQt6.QtWidgets import (
 )
 
 from components.icon_button import IconButton
+from components.smart_search_button import SmartSearchButton
 from components.toggle_panel import TogglePanel
 from core.text.search import LineHit, SearchHit, SearchResults
-from settings.config import config
 from themes.theme import theme_manager
 from ui.search.search_delegate import HTML_ROLE, HtmlDelegate
 
@@ -76,8 +76,7 @@ class SearchPanel(TogglePanel, QFrame):
         self._input = QLineEdit()
         self._input.setPlaceholderText("Поиск по всем стихам: слово, строка, заголовок")
         self._input.setClearButtonEnabled(True)
-        self._smart_button = IconButton("line/magic-line.svg", "", checkable=True)
-        self._smart_button.setChecked(config.get("smart_search"))
+        self._smart_button = SmartSearchButton()
         close_button = IconButton("line/close-line.svg", "Закрыть (Esc)")
         self._summary_label = QLabel()
         self._summary_label.setObjectName("mutedLabel")
@@ -99,7 +98,6 @@ class SearchPanel(TogglePanel, QFrame):
         main_layout.addWidget(self._summary_label)
         main_layout.addWidget(self._results)
 
-        self._update_smart_tooltip()
         self._input.installEventFilter(self)
         self._results.installEventFilter(self)
         self._input.textChanged.connect(self._timer.start)
@@ -227,13 +225,6 @@ class SearchPanel(TogglePanel, QFrame):
         self.hide()
         self.result_chosen.emit(item.data(0, _PATH_ROLE), item.data(0, _LINE_ROLE))
 
-    def _on_smart_toggled(self, checked: bool) -> None:
-        config.set("smart_search", checked)
-        self._update_smart_tooltip()
-        self._run_search()
-
-    def _update_smart_tooltip(self) -> None:
-        state = "включён" if self._smart_button.isChecked() else "выключен"
-        self._smart_button.setToolTip(
-            f"Умный поиск: {state}. Не различает регистр, диакритику и письмо (кириллица ⇄ латиница)"
-        )
+    def _on_smart_toggled(self) -> None:
+        if self.isVisible():
+            self._run_search()

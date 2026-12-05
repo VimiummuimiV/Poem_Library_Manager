@@ -11,10 +11,27 @@ _SPELLING_VARIANTS = (("gh", "g"), ("ch", "c"), ("ea", "ia"), ("ie", "e"))
 _REPEATED_LETTER = re.compile(r"(.)\1+")
 
 
+def _lower_latin(text: str) -> str:
+    return cyrillic_to_latin(text).casefold()
+
+
+def _without_diacritics(latin: str) -> str:
+    return "".join(character for character in unicodedata.normalize("NFKD", latin) if not unicodedata.combining(character))
+
+
+def _old_and_new_spelling(latin: str) -> str:
+    return _without_diacritics(latin.replace("â", "a").replace("î", "a"))
+
+
 def fold_text(text: str) -> str:
     """Return the text in Latin, lower case, without diacritics (â and î are the same letter)."""
-    latin = cyrillic_to_latin(text).casefold().replace("â", "a").replace("î", "a")
-    return "".join(character for character in unicodedata.normalize("NFKD", latin) if not unicodedata.combining(character))
+    return _old_and_new_spelling(_lower_latin(text))
+
+
+def search_forms(word: str) -> tuple[str, str]:
+    """Return the folded word, and the word as typed without diacritics, where î is i."""
+    latin = _lower_latin(word)
+    return _old_and_new_spelling(latin), _without_diacritics(latin)
 
 
 def similarity_key(text: str) -> str:
