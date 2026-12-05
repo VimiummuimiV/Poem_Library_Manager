@@ -4,17 +4,17 @@ import re
 import unicodedata
 from pathlib import Path
 
+from core.text.diacritics import CEDILLA_TO_COMMA
 from helpers.files import safe_filename
 
 LANGUAGES = ("Latin", "Cyrillic", "Mixed", "Other")
 _LINE_BREAKS = re.compile("[\n\u2028\u2029]")
-_CEDILLA_TO_COMMA = str.maketrans("şţ", "șț")
 
 
 def normalize_poem(text: str) -> str:
     """Normalize typography and spacing but keep words, punctuation and line order."""
     text = unicodedata.normalize("NFKC", text).casefold().replace("\u00a0", " ")
-    text = text.translate(_CEDILLA_TO_COMMA)
+    text = text.translate(CEDILLA_TO_COMMA)
     text = text.replace("\u2018", "'").replace("\u2019", "'")
     text = text.replace("\u201c", '"').replace("\u201d", '"')
     text = re.sub(r"[‐‑‒–—―]", "-", text)

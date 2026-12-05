@@ -2,12 +2,12 @@
 import re
 from itertools import combinations
 
+from core.text.diacritics import CEDILLA_TO_COMMA
 from core.text.rich_edit import Edit, apply_to_text
 from core.text.spelling import spell_checker
 
 _CYRILLIC_WORD = re.compile(r"[а-яёӂъ]+", re.IGNORECASE)
 _LATIN_WORD = re.compile(r"[a-zăâîșț]+", re.IGNORECASE)
-_CEDILLA_TO_COMMA = str.maketrans("şţŞŢ", "șțȘȚ")
 
 _CYRILLIC_SIMPLE = {
     "а": "a", "б": "b", "в": "v", "г": "g", "д": "d", "е": "e", "ё": "io", "ж": "j", "з": "z",
@@ -172,5 +172,5 @@ def _convert_latin_word(word: str) -> str:
 
 def cyrillic_edits(text: str) -> list[Edit]:
     """Edits that turn Romanian Latin words into Moldovan Cyrillic; the final i and sunt-forms are heuristic."""
-    words = _LATIN_WORD.finditer(text.translate(_CEDILLA_TO_COMMA))
+    words = _LATIN_WORD.finditer(text.translate(CEDILLA_TO_COMMA))
     return [(*match.span(), _convert_latin_word(match.group())) for match in words]

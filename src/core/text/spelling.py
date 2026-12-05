@@ -8,11 +8,11 @@ from pathlib import Path
 from spylls.hunspell import Dictionary
 
 from core.state.json_state import JsonState
+from core.text.diacritics import CEDILLA_TO_COMMA
 from core.text.rich_edit import Edit
 
 WORD_PATTERN = re.compile(r"[^\W\d_]+(?:[-’'][^\W\d_]+)*")
 _LATIN_ONLY = re.compile(r"[A-Za-zĂÂÎȘȚŞŢăâîșțşţ’'-]+")
-_CEDILLA_TO_COMMA = str.maketrans("şţŞŢ", "șțȘȚ")
 _LETTER_VARIANTS = {"a": "aăâ", "ă": "ăâa", "â": "âîa", "i": "iî", "î": "îâi", "s": "sș", "t": "tț"}
 # a part after a hyphen that begins with n or m and a consonant lost its î: s-a-ncins, a-ncercat
 _ELIDED_START = re.compile(r"(?<=[-'])(?=[nmNM][^\W\d_aeiouyăâîAEIOUYĂÂÎ])")
@@ -30,7 +30,7 @@ _OLD_FORMS = {
 
 
 def _normalized(word: str) -> str:
-    return word.translate(_CEDILLA_TO_COMMA).replace("’", "'")
+    return word.translate(CEDILLA_TO_COMMA).replace("’", "'")
 
 
 def _restored_i(match: re.Match) -> str:
@@ -127,7 +127,7 @@ class SpellChecker:
         if self._dictionary is None:
             return []
         if word not in self._suggestion_cache:
-            suggestions = self._dictionary.suggest(word.translate(_CEDILLA_TO_COMMA))
+            suggestions = self._dictionary.suggest(word.translate(CEDILLA_TO_COMMA))
             self._suggestion_cache[word] = list(islice(suggestions, _MAXIMUM_SUGGESTIONS))
         return self._suggestion_cache[word]
 
@@ -156,7 +156,7 @@ class SpellChecker:
 
     def _diacritic_variants(self, word: str) -> list[str]:
         """Known words that differ from word only in diacritics."""
-        lowered = word.lower().translate(_CEDILLA_TO_COMMA)
+        lowered = word.lower().translate(CEDILLA_TO_COMMA)
         choices = [_LETTER_VARIANTS.get(letter, letter) for letter in lowered]
         if sum(len(choice) > 1 for choice in choices) > _MAXIMUM_VARIABLE_LETTERS:
             return []

@@ -1,6 +1,7 @@
 """Choosing the diacritic for a typed letter: Romanian Latin, and the Moldovan ӂ for a Cyrillic ж."""
 import re
 
+CEDILLA_TO_COMMA = str.maketrans("şţŞŢ", "șțȘȚ")
 _VARIANTS = {"a": ("ă", "â"), "i": ("î",), "s": ("ș",), "t": ("ț",), "ж": ("ӂ",)}
 _BASE_LETTER = {"ă": "a", "â": "a", "î": "i", "ș": "s", "ț": "t", "ş": "s", "ţ": "t", "ӂ": "ж"}
 _NASAL_CLUSTER = re.compile(r"[nm][bcdfghjklmnpqrstvwxzșț]")
