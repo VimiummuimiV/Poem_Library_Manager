@@ -4,7 +4,7 @@ from pathlib import Path
 
 from PyQt6.QtCore import QTimer, Qt, pyqtSignal
 from PyQt6.QtWidgets import (
-    QApplication, QFileDialog, QHBoxLayout, QMenu, QMessageBox, QSplitter, QStackedWidget, QToolButton,
+    QApplication, QFileDialog, QHBoxLayout, QLabel, QMenu, QMessageBox, QSplitter, QStackedWidget, QToolButton,
     QVBoxLayout, QWidget,
 )
 
@@ -59,6 +59,9 @@ class LibraryPage(LibraryCompareMixin, LibraryBatchMixin, LibraryOrderMixin, Lib
 
         open_button = IconButton("line/folder-open-line.svg", "Открыть папку библиотеки")
         self._path_label = ElidedLabel()
+        self._count_label = QLabel()
+        self._count_label.setObjectName("mutedLabel")
+        self._count_label.setToolTip("Всего стихов в библиотеке, без сборников")
         new_folder_button = IconButton("line/folder-add-line.svg", "Новая папка")
         new_poem_button = IconButton("line/file-add-line.svg", "Новое стихотворение")
         self._script_button = IconButton("line/translate-line.svg", "Кириллица и латиница: выделить или транслитерировать")
@@ -106,6 +109,7 @@ class LibraryPage(LibraryCompareMixin, LibraryBatchMixin, LibraryOrderMixin, Lib
         for button in (new_folder_button, new_poem_button, self._script_button, self._duplicates_button, archive_button, self._expand_button, self._collapse_button):
             header_layout.addWidget(button)
         header_layout.addStretch()
+        header_layout.addWidget(self._count_label)
         path_layout = QHBoxLayout()
         path_layout.addWidget(open_button)
         path_layout.addWidget(self._path_label, 1)
@@ -127,6 +131,8 @@ class LibraryPage(LibraryCompareMixin, LibraryBatchMixin, LibraryOrderMixin, Lib
         main_layout = QVBoxLayout(self)
         main_layout.addWidget(splitter)
 
+        self.tree.library.poem_count_changed.connect(self._show_poem_count)
+        self._show_poem_count(0)
         open_button.clicked.connect(self._choose_root)
         new_folder_button.clicked.connect(self.tree.create_folder_here)
         new_poem_button.clicked.connect(self.tree.create_poem_here)
@@ -238,6 +244,9 @@ class LibraryPage(LibraryCompareMixin, LibraryBatchMixin, LibraryOrderMixin, Lib
         is_reading = self._views.currentWidget() is self.collection_view
         self.tree.library.set_open_path(self.collection_view.path if is_reading else self.editor.current_path)
         self.apply_index()
+
+    def _show_poem_count(self, count: int) -> None:
+        self._count_label.setText(f"Стихов: {count}")
 
     def selected_text(self) -> str:
         """Return the text selected in the editor."""

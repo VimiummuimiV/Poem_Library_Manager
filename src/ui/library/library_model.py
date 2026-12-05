@@ -12,6 +12,7 @@ from themes.theme import theme_manager
 
 _PATH_ROLE = Qt.ItemDataRole.UserRole + 1
 _FOLDER_ROLE = Qt.ItemDataRole.UserRole + 2
+_COUNT_ROLE = Qt.ItemDataRole.UserRole + 3
 _FOLDER_ICON = "line/folder-line.svg"
 _POEM_ICON = "line/file-word-line.svg"
 _COLLECTION_ICON = "line/file-list-3-line.svg"
@@ -28,21 +29,26 @@ def _entries(folder: Path) -> list[tuple[Path, bool]]:
     return sorted(shown, key=lambda entry: (not entry[1], natural_key(entry[0].name)))
 
 
+def _is_collection_path(path: Path) -> bool:
+    return path.parent.name == COLLECTIONS_FOLDER or path.name.startswith(COLLECTION_PREFIX)
+
+
 def _icon_name(path: Path, is_folder: bool) -> str:
     if is_folder:
         return _FOLDER_ICON
-    is_collection = path.parent.name == COLLECTIONS_FOLDER or path.name.startswith(COLLECTION_PREFIX)
-    return _COLLECTION_ICON if is_collection else _POEM_ICON
+    return _COLLECTION_ICON if _is_collection_path(path) else _POEM_ICON
 
 
 class LibraryModel(QStandardItemModel):
     """Mirrors the library folder; renaming is only requested here and done by the tree."""
 
     rename_requested = pyqtSignal(object, str)
+    poem_count_changed = pyqtSignal(int)
 
     def __init__(self, parent=None):
         super().__init__(parent)
         self.root = Path()
+        self.poem_count = 0  # every poem of the library; collections are not poems
         self.open_path: Path | None = None
         self._copies: dict[Path, list[Path]] = {}
         self._errors: dict[Path, int] = {}
@@ -56,7 +62,12 @@ class LibraryModel(QStandardItemModel):
 
     def refresh(self) -> bool:
         """Bring the tree in line with the disk; returns True when something changed."""
-        return self._sync(self.invisibleRootItem(), self.root)
+        changed = self._sync(self.invisibleRootItem(), self.root)
+        total = self._count_poems(self.invisibleRootItem())
+        if total != self.poem_count:
+            self.poem_count = total
+            self.poem_count_changed.emit(total)
+        return changed
 
     def path_of(self, index: QModelIndex) -> Path:
         """Return the file or folder of an index, the root for an invalid one."""
@@ -65,6 +76,10 @@ class LibraryModel(QStandardItemModel):
     def is_folder(self, index: QModelIndex) -> bool:
         """True for a folder (and for the root)."""
         return not index.isValid() or bool(index.data(_FOLDER_ROLE))
+
+    def poem_count_of(self, index: QModelIndex) -> int:
+        """Return how many poems lie in a folder and below it (0 for a file)."""
+        return index.data(_COUNT_ROLE) or 0
 
     def index_of(self, path: Path) -> QModelIndex:
         """Return the index of a path, invalid when it is not in the tree."""
@@ -156,6 +171,20 @@ class LibraryModel(QStandardItemModel):
             if is_folder:
                 changed = self._sync(item, path) or changed
         return changed
+
+    def _count_poems(self, parent: QStandardItem) -> int:
+        """Store on every folder below parent the poems in it, and return the poems of parent."""
+        total = 0
+        for row in range(parent.rowCount()):
+            item = parent.child(row)
+            if item.data(_FOLDER_ROLE):
+                count = self._count_poems(item)
+                if item.data(_COUNT_ROLE) != count:
+                    item.setData(count, _COUNT_ROLE)
+                total += count
+            elif not _is_collection_path(Path(item.data(_PATH_ROLE))):
+                total += 1
+        return total
 
     def _reset_icons(self) -> None:
         def reset(parent: QStandardItem) -> None:

@@ -1,7 +1,7 @@
-"""Draws the marks of the library tree: the open file, its misspelled words and the duplicate counter."""
+"""Draws the marks of the library tree: the open file, its misspelled words, the duplicate counter and the poems of a folder."""
 from PyQt6.QtCore import QRect, Qt
 from PyQt6.QtGui import QColor, QFont, QPainter
-from PyQt6.QtWidgets import QStyledItemDelegate, QStyleOptionViewItem
+from PyQt6.QtWidgets import QStyle, QStyledItemDelegate, QStyleOptionViewItem
 
 from components.icon_button import load_icon
 from themes.theme import theme_manager
@@ -15,7 +15,7 @@ _RADIUS = 6
 
 
 class LibraryDelegate(QStyledItemDelegate):
-    """The open file gets an accent bar and an eye; duplicates get a badge with their number of copies."""
+    """The open file gets an accent bar and an eye; duplicates get a badge with their number of copies; a folder shows its poems."""
 
     def badge_rect(self, row: QRect) -> QRect:
         """Return where the duplicate badge of a row is."""
@@ -34,6 +34,8 @@ class LibraryDelegate(QStyledItemDelegate):
         reserved = _BADGE_WIDTH + 2 * _BADGE_MARGIN if model.copies_of(path) else 0
         if model.errors_of(path):
             reserved += _BADGE_WIDTH + _BADGE_MARGIN
+        if count := model.poem_count_of(index):
+            reserved += option.fontMetrics.horizontalAdvance(str(count)) + _BADGE_MARGIN
         if path == model.open_path:
             reserved += _MARK_SPACE
             option.font.setWeight(QFont.Weight.Bold)
@@ -79,5 +81,12 @@ class LibraryDelegate(QStyledItemDelegate):
             load_icon("line/eye-line.svg", QColor(tokens["accent"])).paint(
                 painter, right - _ICON_SIZE - _BADGE_MARGIN, option.rect.center().y() - _ICON_SIZE // 2,
                 _ICON_SIZE, _ICON_SIZE,
+            )
+        if count := model.poem_count_of(index):
+            is_selected = option.state & QStyle.StateFlag.State_Selected
+            painter.setPen(option.palette.highlightedText().color() if is_selected else QColor(tokens["text_muted"]))
+            painter.drawText(
+                option.rect.adjusted(0, 0, -_BADGE_MARGIN, 0),
+                Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter, str(count),
             )
         painter.restore()
