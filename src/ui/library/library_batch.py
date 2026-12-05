@@ -7,7 +7,6 @@ from PyQt6.QtWidgets import QDialog, QMessageBox, QProgressDialog
 
 from core.models import DEFAULT_FONT_FAMILY
 from core.storage.library_files import list_poems
-from core.storage.poem_files import read_poem
 from core.text.batch_plan import BatchPlan
 from core.text.find_replace import replace_finder
 from core.text.rich_edit import apply_to_poem, apply_to_text
@@ -24,7 +23,14 @@ _PRESETS = {
     "title_upper": BatchPlan(title_case=UPPER),
     "title_sentence": BatchPlan(title_case=SENTENCE),
     "font": BatchPlan(title_font=DEFAULT_FONT_FAMILY, body_font=DEFAULT_FONT_FAMILY),
-    "custom": BatchPlan(),
+    "custom": BatchPlan(
+        romanian_letters=True,
+        dashes=True,
+        commas=True,
+        ellipsis=True,
+        title_font=DEFAULT_FONT_FAMILY,
+        body_font=DEFAULT_FONT_FAMILY,
+    ),
 }
 _BATCH_TITLE = "Пакетная обработка"
 _LISTED_ERRORS = 10
@@ -102,14 +108,14 @@ class LibraryBatchMixin:
         progress.exec()
         worker.wait()
 
-        self.apply_moves([(old, new) for old, new in worker.changed if old != new])
-        for _, new in worker.changed:
-            try:
-                self.index.set_poem(new, read_poem(new))
-            except Exception as error:
-                worker.errors.append(f"{new.name}: {error}")
+        for old, _, poem in worker.changed:
+            self.index.set_poem(old, poem)  # the index still knows the old paths; the worker wrote this very poem
+        moves = [(old, new) for old, new, _ in worker.changed if old != new]
+        if moves:
+            self.apply_moves(moves)
+        else:
+            self.apply_index()
         self.editor.reload()
-        self.apply_index()
         report = f"Изменено файлов: {len(worker.changed)} из {len(files)}."
         if worker.changed:
             report += f"\nКопии оригиналов: {worker.backup_folder}"

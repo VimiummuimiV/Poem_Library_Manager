@@ -76,7 +76,7 @@ A new file goes to the folder that owns its kind of code. No folder for a single
 
 - User data lives in `Documents/Poem_Library_Manager_Data` through `get_data_dir()` (QStandardPaths), never next to the sources: `data/` (JSON state), `exports/`, `backups/`.
 - `config` holds only settings the user chooses. Remembered UI state goes to `ui_state`; a feature's own records get their own `JsonState` file private to one module. No migration code.
-- A batch change is a `BatchPlan` (core/text/batch_plan.py): any steps together (script, Romanian letters, dashes, commas, ellipsis, title case, fonts); the dialog, the context menu presets and collections reuse it and `SCRIPT_FINDERS`. Never write a second path for one more step.
+- A batch change is a `BatchPlan` (core/text/batch_plan.py): any steps together (script, Romanian letters, dashes, commas, ellipsis, title case, fonts); the dialog, the context menu presets and collections reuse it and `SCRIPT_FINDERS`. Never write a second path for one more step. The preset "Всё сразу" (`custom`) ticks every step that can be ticked together (letters, punctuation, fonts); script and title case are radio choices and stay "Не менять". A preset is never an empty plan: the dialog's OK is disabled for it.
 - Romanian letters are restored only through `SpellChecker.autocorrection` (one dictionary-valid variant, the 1993 rule î/â breaks ties); live typing, names, batch and the review pane share it.
 - The file name and the title of a poem share only the name without the number (`sync_file_name`, `name_part`): a rename of the name in the tree rewrites the title with `retitle_to_name`. A number is only in the file name; numbering, reset and renumbering never touch a title, and a number the user typed in a title stays.
 - Bundled resources are found with `get_resource_dir(name)`. Fonts are registered once in `main.py` by `load_bundled_fonts()`; a new font goes to `fonts/` with its license.
@@ -120,6 +120,7 @@ A new file goes to the folder that owns its kind of code. No folder for a single
 
 - CPU-bound work never runs as pure Python in a `QThread` (it holds the GIL and freezes the window): use processes, or native libraries that release the GIL (`rapidfuzz`, `numpy`) with all cores. Slow standard-library pieces are replaced by pip modules; `rapidfuzz` and `numpy` are in `requirements.txt`.
 - After loading millions of objects that live forever (the dictionary) call `gc.freeze()`, with `gc.disable()` while loading: a full collection of them stalls the window.
+- A batch change reads and writes every file once: `edit_file` returns the written poem, `BatchWorker.changed` carries `(old path, new path, poem)`, and the page indexes those poems by their old paths (`index.set_poem`) before `apply_moves`, which ends with the one `apply_index`; no `read_poem` of a file the worker just wrote, and no `tree.refresh` when no file was renamed. What is left is the DOCX read and write of each file (about 45 ms).
 - Open a long poem (4000 words, 700+ errors) and its duplicate on the desk: each must take well under a second on the GUI thread.
 - Test speed and stalls on a library of at least 600 poems made from copies, Cyrillic variants, typos and injected misspellings, offscreen, with a 10 ms timer measuring the worst gap of the GUI thread.
 

@@ -11,7 +11,7 @@ from core.text.spelling import spell_checker
 
 
 class BatchWorker(QThread):
-    """Applies one change to every file and collects what changed and what failed."""
+    """Applies one change to every file and collects what changed (old path, new path, written poem) and what failed."""
 
     progress = pyqtSignal(int)
 
@@ -24,7 +24,7 @@ class BatchWorker(QThread):
         self._change = change
         self._rename = rename
         self._root = root
-        self.changed: list[tuple[Path, Path]] = []
+        self.changed: list[tuple[Path, Path, PoemDocument]] = []
         self.errors: list[str] = []
         self.backup_folder: Path | None = None
 
@@ -40,9 +40,9 @@ class BatchWorker(QThread):
             if self.isInterruptionRequested():
                 return
             try:
-                new_path = edit_file(path, self._change, self._rename, self._root, self.backup_folder)
-                if new_path is not None:
-                    self.changed.append((path, new_path))
+                result = edit_file(path, self._change, self._rename, self._root, self.backup_folder)
+                if result is not None:
+                    self.changed.append((path, *result))
             except Exception as error:
                 self.errors.append(f"{path.name}: {error}")
             free_parsed_documents(number)

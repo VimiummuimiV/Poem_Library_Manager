@@ -26,8 +26,10 @@ def _backup(path: Path, root: Path, backup_folder: Path) -> None:
 def edit_file(
     path: Path, change: Callable[[PoemDocument], PoemDocument], rename: Callable[[str], str] | None, root: Path,
     backup_folder: Path,
-) -> Path | None:
-    """Change one poem, and its name with the function when given; returns its path, None when nothing changed.
+) -> tuple[Path, PoemDocument] | None:
+    """Change one poem, and its name with the function when given; returns its new path and the written poem.
+
+    None when nothing changed.
 
     Collections are skipped: they are rebuilt from their poems.
     """
@@ -41,4 +43,4 @@ def edit_file(
     _backup(path, root, backup_folder)
     if changed != poem:
         write_poem(path, changed)
-    return rename_entry(path, stem)
+    return rename_entry(path, stem), changed
