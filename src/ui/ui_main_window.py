@@ -2,11 +2,11 @@
 from PyQt6.QtCore import QByteArray
 from PyQt6.QtGui import QKeySequence, QShortcut
 from PyQt6.QtWidgets import (
-    QButtonGroup, QFrame, QHBoxLayout, QMainWindow, QStackedWidget, QVBoxLayout, QWidget,
+    QApplication, QButtonGroup, QFrame, QHBoxLayout, QMainWindow, QStackedWidget, QVBoxLayout, QWidget,
 )
 
 from components.icon_button import IconButton
-from components.loading_overlay import LoadingOverlay, keep_turning
+from components.loading_screen import LoadingScreen
 from core.state.ui_state import ui_state
 from core.workers.dictionary_worker import DictionaryWorker
 from themes.theme import theme_manager
@@ -29,9 +29,9 @@ _LAST_RESTORED_PAGE = _LIBRARY_PAGE
 
 
 class MainWindow(QMainWindow):
-    """Hosts the analysis, library and review modules; it shows itself at once under a loading screen while the pages are built."""
+    """Hosts the analysis, library and review modules; it shows itself at once, and the loading screen covers it while the pages are built."""
 
-    def __init__(self):
+    def __init__(self, loading: LoadingScreen):
         super().__init__()
         self._is_loading = True
         self.setWindowTitle("Poem Library")
@@ -40,20 +40,16 @@ class MainWindow(QMainWindow):
         geometry = ui_state.get("window_geometry")
         if geometry:
             self.restoreGeometry(QByteArray.fromBase64(geometry.encode()))
-        self.setWindowOpacity(0)  # the native window is white until its first paint; it stays invisible till then
-        loading = LoadingOverlay(self)
-        loading.start()
+        self.setWindowOpacity(0)  # a native window is white until its first paint, so it stays invisible till then
         self.show()
-        loading.repaint()
-        keep_turning()
+        self.repaint()
+        QApplication.processEvents()
         self.setWindowOpacity(1)
+        loading.cover(self.geometry())
 
         self._analysis_page = AnalysisPage()
-        keep_turning()
         self._library_page = LibraryPage()
-        keep_turning()
         self._review_page = ReviewPage()
-        keep_turning()
         self._pages = QStackedWidget()
         self._pages.addWidget(self._analysis_page)
         self._pages.addWidget(self._library_page)
@@ -106,8 +102,6 @@ class MainWindow(QMainWindow):
         content_layout.addWidget(sidebar)
         content_layout.addWidget(self._pages, 1)
         self.setCentralWidget(central)
-        loading.raise_()
-        keep_turning()
         self._search_panel = SearchPanel(self._library_page.search, self._library_page.is_indexing, central)
         self._modules = group
 
@@ -140,6 +134,8 @@ class MainWindow(QMainWindow):
         group.button(page_index).setChecked(True)
         self._pages.setCurrentIndex(page_index)
         self._is_loading = False
+        self.repaint()  # the pages are painted before the loading screen goes away
+        QApplication.processEvents()
         loading.finish()
 
     def closeEvent(self, event):
