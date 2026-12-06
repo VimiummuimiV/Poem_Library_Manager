@@ -1,27 +1,30 @@
 """The loading screen: a separate process, so its spinner keeps turning while the main process is busy building the window."""
+import math
 import multiprocessing
 import sys
 import time
 from multiprocessing.connection import Connection
 
-from PyQt6.QtCore import QRect, QRectF, Qt, QTimer
-from PyQt6.QtGui import QColor, QPainter, QPen
+from PyQt6.QtCore import QPointF, QRect, QRectF, Qt, QTimer
+from PyQt6.QtGui import QColor, QPainter, QPainterPath, QPen
 from PyQt6.QtWidgets import QApplication, QWidget
 
 _CONTEXT = multiprocessing.get_context("spawn")  # never fork in a Qt app
-_SPINNER_SIZE = 48
-_LINE_WIDTH = 5
+_SPINNER_SIZE = 104
+_LINE_WIDTH = 7
 _FRAME_INTERVAL_MS = 16
 _POLL_INTERVAL_MS = 10
 _TURN_SECONDS = 1.0  # one turn of the arc
 _SWEEP = 100  # degrees, the length of the arc
+_WAVE_COUNT = 6  # waves around the ring; a whole number, so the ring closes
+_WAVE_AMPLITUDE = 4  # pixels
+_STEP_DEGREES = 2  # the ring is drawn as a polyline with this angular step
 _FULL_TURN = 360
-_DEGREE_UNITS = 16  # Qt measures arc angles in sixteenths of a degree
 _TRACK_ALPHA = 40
 
 
 class _Spinner(QWidget):
-    """A frameless window over the client area of the main window: the background color and a circular arc turning at a constant speed, its angle follows the clock."""
+    """A frameless window over the client area of the main window: the background color and an arc running at a constant speed along a wavy ring, its angle follows the clock."""
 
     def __init__(self, background: str, accent: str):
         super().__init__()
@@ -43,22 +46,37 @@ class _Spinner(QWidget):
         self.show()
 
     def paintEvent(self, event):
-        """Fill with the background and draw the arc."""
+        """Fill with the background, draw the wavy ring and the arc on it."""
         painter = QPainter(self)
         painter.fillRect(self.rect(), self._background)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-        elapsed = time.monotonic() - self._started_at
-        start = -elapsed / _TURN_SECONDS * _FULL_TURN  # minus: clockwise
-        square = QRectF(0, 0, _SPINNER_SIZE - _LINE_WIDTH, _SPINNER_SIZE - _LINE_WIDTH)
-        square.moveCenter(QRectF(self.rect()).center())
+        center = QRectF(self.rect()).center()
+        radius = (_SPINNER_SIZE - _LINE_WIDTH) / 2 - _WAVE_AMPLITUDE
+        start = -(time.monotonic() - self._started_at) / _TURN_SECONDS * _FULL_TURN  # minus: clockwise
         track = QColor(self._accent)
         track.setAlpha(_TRACK_ALPHA)
-        painter.setPen(QPen(track, _LINE_WIDTH))
-        painter.drawEllipse(square)
-        arc_pen = QPen(self._accent, _LINE_WIDTH)
-        arc_pen.setCapStyle(Qt.PenCapStyle.RoundCap)
-        painter.setPen(arc_pen)
-        painter.drawArc(square, int(start * _DEGREE_UNITS), -_SWEEP * _DEGREE_UNITS)
+        painter.setPen(self._pen(track))
+        painter.drawPath(_wavy_path(center, radius, 0, _FULL_TURN))
+        painter.setPen(self._pen(self._accent))
+        painter.drawPath(_wavy_path(center, radius, start, -_SWEEP))
+
+    def _pen(self, color: QColor) -> QPen:
+        pen = QPen(color, _LINE_WIDTH)
+        pen.setCapStyle(Qt.PenCapStyle.RoundCap)
+        pen.setJoinStyle(Qt.PenJoinStyle.RoundJoin)
+        return pen
+
+
+def _wavy_path(center: QPointF, radius: float, start: float, sweep: float) -> QPainterPath:
+    """A piece of the wavy ring from the start angle over the sweep (degrees, counterclockwise positive)."""
+    path = QPainterPath()
+    steps = max(1, round(abs(sweep) / _STEP_DEGREES))
+    for step in range(steps + 1):
+        angle = math.radians(start + sweep * step / steps)
+        distance = radius + _WAVE_AMPLITUDE * math.sin(_WAVE_COUNT * angle)
+        point = QPointF(center.x() + distance * math.cos(angle), center.y() - distance * math.sin(angle))
+        path.moveTo(point) if step == 0 else path.lineTo(point)
+    return path
 
 
 def _run(connection: Connection, background: str, accent: str) -> None:
