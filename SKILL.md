@@ -88,6 +88,7 @@ A component made of more than one file (a main class with files only it uses) li
 - The file name and the title of a poem share only the name without the number (`sync_file_name`, `name_part`): a rename of the name in the tree rewrites the title with `retitle_to_name`. A number is only in the file name; numbering, reset and renumbering never touch a title, and a number the user typed in a title stays.
 - Bundled resources are found with `get_resource_dir(name)`. Fonts are registered once in `main.py` by `load_bundled_fonts()`; a new font goes to `fonts/` with its license.
 - The default font of new poems and exports is `DEFAULT_FONT_FAMILY` (Fira Sans), never a literal name elsewhere.
+- Page margins are the settings `margin_top`, `margin_bottom`, `margin_left`, `margin_right` (centimeters, `PageDialog` with presets in `_PRESETS`, the sidebar button of the main window; a new preset is one more tuple there). `set_margins` of `docx_files.py` writes them: `new_document` for every new DOCX (poem, batch, export, collection) and `margin_files.apply_margins` in place for the existing ones (only `w:pgMar` of document.xml, backup first, nothing touched when the values already match); OK of `PageDialog` runs `MarginsWorker` over the whole library through `LibraryPage.apply_page_margins`. Never a second place that sets a margin.
 - A new dependency is added to `requirements.txt`.
 
 ## File safety

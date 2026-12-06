@@ -2,7 +2,7 @@
 from PyQt6.QtCore import QByteArray
 from PyQt6.QtGui import QKeySequence, QShortcut
 from PyQt6.QtWidgets import (
-    QApplication, QButtonGroup, QFrame, QHBoxLayout, QMainWindow, QStackedWidget, QVBoxLayout, QWidget,
+    QApplication, QButtonGroup, QDialog, QFrame, QHBoxLayout, QMainWindow, QStackedWidget, QVBoxLayout, QWidget,
 )
 
 from components.icon_button import IconButton
@@ -12,6 +12,7 @@ from core.workers.dictionary_worker import DictionaryWorker
 from themes.theme import theme_manager
 from ui.analysis.ui_analysis import AnalysisPage
 from ui.dialogs.guide.guide_dialog import show_guide
+from ui.dialogs.page_dialog import PageDialog
 from ui.library.ui_library import LibraryPage
 from ui.review.ui_review import ReviewPage
 from ui.search.ui_search import SearchPanel
@@ -89,6 +90,11 @@ class MainWindow(QMainWindow):
             icon_size=_SIDEBAR_ICON_SIZE, object_name="sidebarButton",
         )
         sidebar_layout.addWidget(self._update_button)
+        page_button = IconButton(
+            "line/page-margin-line.svg", "Поля страницы для всех DOCX", size=_SIDEBAR_BUTTON_SIZE,
+            icon_size=_SIDEBAR_ICON_SIZE, object_name="sidebarButton",
+        )
+        sidebar_layout.addWidget(page_button)
         theme_button = IconButton(
             "line/contrast-2-line.svg", "Тема: светлая / тёмная", size=_SIDEBAR_BUTTON_SIZE,
             icon_size=_SIDEBAR_ICON_SIZE, object_name="sidebarButton",
@@ -110,6 +116,7 @@ class MainWindow(QMainWindow):
         self._search_panel.result_chosen.connect(self._open_search_result)
         group.idClicked.connect(self._show_page)
         theme_button.clicked.connect(theme_manager.toggle)
+        page_button.clicked.connect(self._show_page_settings)
         self._analysis_page.status_message.connect(self._show_status)
         self._library_page.status_message.connect(self._show_status)
         self._library_page.batch_finished.connect(self._show_review)
@@ -168,6 +175,12 @@ class MainWindow(QMainWindow):
     def _open_search_result(self, path, line: int) -> None:
         self._modules.button(1).click()
         self._library_page.open_result(path, line)
+
+    def _show_page_settings(self) -> None:
+        dialog = PageDialog(self)
+        if dialog.exec() == QDialog.DialogCode.Accepted:
+            dialog.apply()
+            self._library_page.apply_page_margins()
 
     def _show_guide(self) -> None:
         view = "analysis" if self._pages.currentWidget() is self._analysis_page else "library"

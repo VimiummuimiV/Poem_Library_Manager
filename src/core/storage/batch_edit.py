@@ -45,7 +45,8 @@ class BatchReview(NamedTuple):
     root: Path
 
 
-def _backup(path: Path, root: Path, backup_folder: Path) -> Path:
+def backup_file(path: Path, root: Path, backup_folder: Path) -> Path:
+    """Copy a file into the backup folder, keeping its place below the library root."""
     target = backup_folder / (path.relative_to(root) if path.is_relative_to(root) else path.name)
     target.parent.mkdir(parents=True, exist_ok=True)
     shutil.copy2(path, target)
@@ -67,7 +68,7 @@ def edit_file(
     stem = path.stem if rename is None else rename(path.stem)
     if changed == poem and stem == path.stem:
         return None
-    backup = _backup(path, root, backup_folder)
+    backup = backup_file(path, root, backup_folder)
     if changed != poem:
         write_poem(path, changed)
     text_changed = (changed.title, changed.body) != (poem.title, poem.body)

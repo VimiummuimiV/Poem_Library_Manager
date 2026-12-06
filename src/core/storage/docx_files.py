@@ -14,6 +14,7 @@ from core.models import (
     COLLECTION_CATEGORY, DEFAULT_FONT_FAMILY, DEFAULT_FONT_SIZE, Line, PoemDocument, Run, TextStyle,
 )
 from core.text.poem_text import PROOFING, detect_language
+from settings.config import config
 
 _BLACK = "#000000"
 TITLE_STYLE = "Heading 1"
@@ -22,6 +23,8 @@ _TITLE_FONT_SIZE = Pt(16)
 _COLLECT_EVERY = 10
 _THEME_FONT_ATTRIBUTES = ("asciiTheme", "hAnsiTheme", "eastAsiaTheme", "cstheme")
 STANZA_GAP = Pt(12)
+_TWIPS_PER_CM = 1440 / 2.54
+_MARGIN_SETTINGS = (("top", "margin_top"), ("bottom", "margin_bottom"), ("left", "margin_left"), ("right", "margin_right"))
 _ALIGNMENTS = {
     "left": WD_ALIGN_PARAGRAPH.LEFT,
     "center": WD_ALIGN_PARAGRAPH.CENTER,
@@ -211,7 +214,7 @@ def write_body(document, lines: list[Line]) -> None:
 
 
 def new_document(font_family: str, font_size: float, title_font_family: str | None = None):
-    """Return an empty document with the base font and the look of poem titles (bold, in the base font by default)."""
+    """Return an empty document with the base font, the look of poem titles (bold, in the base font by default) and the page margins of the settings."""
     document = Document()
     _name_style_font(document.styles["Normal"], font_family)
     document.styles["Normal"].font.size = Pt(font_size)
@@ -219,7 +222,20 @@ def new_document(font_family: str, font_size: float, title_font_family: str | No
     title_font = document.styles[TITLE_STYLE].font
     title_font.size = _TITLE_FONT_SIZE
     title_font.color.rgb = RGBColor(0, 0, 0)
+    set_margins(document.element)
     return document
+
+
+def set_margins(document_element) -> bool:
+    """Write the page margins of the settings into every section of a document tree; True when any value differed."""
+    changed = False
+    for margins in document_element.iter(qn("w:pgMar")):
+        for side, setting in _MARGIN_SETTINGS:
+            value = str(round(config.get(setting) * _TWIPS_PER_CM))
+            if margins.get(qn(f"w:{side}")) != value:
+                margins.set(qn(f"w:{side}"), value)
+                changed = True
+    return changed
 
 
 def mark_proofing_language(document) -> None:

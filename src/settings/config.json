@@ -13,5 +13,9 @@
   "dark_paper": true,
   "auto_duplicates": true,
   "update_auto_check": true,
-  "update_interval_days": 1
+  "update_interval_days": 1,
+  "margin_top": 2.54,
+  "margin_bottom": 2.54,
+  "margin_left": 3.18,
+  "margin_right": 3.18
 }

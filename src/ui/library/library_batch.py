@@ -13,6 +13,7 @@ from core.text.find_replace import replace_finder
 from core.text.rich_edit import apply_to_poem, apply_to_text
 from core.text.title_case import SENTENCE, UPPER
 from core.workers.batch_worker import BatchWorker
+from core.workers.margins_worker import MarginsWorker
 from ui.dialogs.batch_dialog import BatchDialog
 
 # the ticks of the dialog when it opens from the context menu
@@ -34,6 +35,7 @@ _PRESETS = {
     ),
 }
 _BATCH_TITLE = "Пакетная обработка"
+_MARGINS_TITLE = "Поля страницы"
 _LISTED_ERRORS = 10
 
 
@@ -83,6 +85,26 @@ class LibraryBatchMixin:
                 "Замена во всех файлах", list(counts), partial(apply_to_poem, find_edits=finder),
                 partial(apply_to_text, find_edits=finder),
             )
+
+    def apply_page_margins(self) -> None:
+        """Write the page margins of the settings into every DOCX of the library, collections included."""
+        if not self.editor.commit():
+            return
+        files = list_poems([self.tree.library.root])
+        if not files:
+            return
+        progress = TimedProgressDialog(_MARGINS_TITLE, len(files), self)
+        worker = MarginsWorker(files, self.tree.library.root)
+        worker.progress.connect(progress.setValue)
+        worker.finished.connect(progress.accept)
+        worker.start()
+        progress.exec()
+        worker.wait()
+        self.status_message.emit(
+            f"{_MARGINS_TITLE}: изменено файлов {worker.changed} из {len(files)} за {progress.elapsed_text()}"
+        )
+        if worker.errors:
+            QMessageBox.warning(self, _MARGINS_TITLE, "Ошибки:\n" + "\n".join(worker.errors[:_LISTED_ERRORS]))
 
     def _confirm(self, title: str, question: str) -> bool:
         answer = QMessageBox.question(

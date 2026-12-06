@@ -4,3 +4,4 @@ pyqtdarktheme-fork
 spylls
 rapidfuzz
 numpy
+lxml
