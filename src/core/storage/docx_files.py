@@ -24,7 +24,8 @@ _COLLECT_EVERY = 10
 _THEME_FONT_ATTRIBUTES = ("asciiTheme", "hAnsiTheme", "eastAsiaTheme", "cstheme")
 STANZA_GAP = Pt(12)
 _TWIPS_PER_CM = 1440 / 2.54
-_MARGIN_SETTINGS = (("top", "margin_top"), ("bottom", "margin_bottom"), ("left", "margin_left"), ("right", "margin_right"))
+# page side -> setting, in centimeters
+MARGIN_SETTINGS = {"top": "margin_top", "bottom": "margin_bottom", "left": "margin_left", "right": "margin_right"}
 _ALIGNMENTS = {
     "left": WD_ALIGN_PARAGRAPH.LEFT,
     "center": WD_ALIGN_PARAGRAPH.CENTER,
@@ -230,7 +231,7 @@ def set_margins(document_element) -> bool:
     """Write the page margins of the settings into every section of a document tree; True when any value differed."""
     changed = False
     for margins in document_element.iter(qn("w:pgMar")):
-        for side, setting in _MARGIN_SETTINGS:
+        for side, setting in MARGIN_SETTINGS.items():
             value = str(round(config.get(setting) * _TWIPS_PER_CM))
             if margins.get(qn(f"w:{side}")) != value:
                 margins.set(qn(f"w:{side}"), value)

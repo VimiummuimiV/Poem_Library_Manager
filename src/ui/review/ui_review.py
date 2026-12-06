@@ -186,6 +186,11 @@ class ReviewPage(QWidget):
         """Save (or ask about) the edits of the poem on the right; False when the user cancelled."""
         return self._after.commit()
 
+    def refresh_page_margins(self) -> None:
+        """Show the page margins of the settings on both sheets."""
+        self._before.apply_page_margins()
+        self._after.apply_page_margins()
+
     def revert_change(self) -> None:
         """Put the old text back in place of the change under the cursor of the poem on the right."""
         old_text = self._before.body_edit.toPlainText()

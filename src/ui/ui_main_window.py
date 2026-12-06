@@ -180,6 +180,7 @@ class MainWindow(QMainWindow):
         dialog = PageDialog(self)
         if dialog.exec() == QDialog.DialogCode.Accepted:
             if dialog.apply():
+                self._review_page.refresh_page_margins()
                 self._library_page.apply_page_margins()
             else:
                 self._show_status("Поля страницы не изменились")

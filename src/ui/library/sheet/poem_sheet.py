@@ -10,6 +10,7 @@ from PyQt6.QtGui import QTextCursor
 from PyQt6.QtWidgets import QApplication, QFrame, QMessageBox, QTextEdit, QVBoxLayout
 
 from core.models import Line, PoemDocument
+from core.storage.docx_files import MARGIN_SETTINGS
 from core.storage.library_files import NEW_POEM_NAME, rename_entry
 from core.storage.numbering import split_number, stem_keeping_number
 from core.storage.poem_files import is_text_file, read_poem, write_poem
@@ -23,12 +24,19 @@ from ui.library.sheet.sheet_title import SheetTitleEdit
 
 SHEET_WIDTH = 794
 _ERROR_CHECK_DELAY_MS = 400
-_PAPER_MARGINS = (64, 40, 64, 48)
+_PIXELS_PER_CM = 96 / 2.54
 _AUTOSAVE_DELAY_MS = 2000
 _COPY_NUMBER = re.compile(r" \(\d+\)$")
 _TITLE_HINT = "Заголовок (Enter переименует файл)"
 _BODY_HINT = "Текст стихотворения. Диакритика: клавиша ` после буквы a, i, s, t или ж"
 _NO_DOCUMENT_HINT = "Выбери стихотворение в дереве слева или открой файл"
+
+
+def _paper_margins() -> tuple[int, int, int, int]:
+    """The page margins of the settings in pixels: left, top, right, bottom."""
+    return tuple(
+        round(config.get(MARGIN_SETTINGS[side]) * _PIXELS_PER_CM) for side in ("left", "top", "right", "bottom")
+    )
 
 
 class PoemSheet(SheetMarksMixin, QFrame):
@@ -81,7 +89,7 @@ class PoemSheet(SheetMarksMixin, QFrame):
         self._paper = QFrame()
         self._paper.setObjectName("sheetPaper")
         paper_layout = QVBoxLayout(self._paper)
-        paper_layout.setContentsMargins(*_PAPER_MARGINS)
+        paper_layout.setContentsMargins(*_paper_margins())
         paper_layout.addWidget(self.title_edit)
         paper_layout.addWidget(self.body_edit)
         paper_layout.addStretch()
@@ -288,6 +296,11 @@ class PoemSheet(SheetMarksMixin, QFrame):
             self._autosave_timer.start(_AUTOSAVE_DELAY_MS)
         else:
             self._autosave_timer.stop()
+
+    def apply_page_margins(self) -> None:
+        """Move the text away from the edges of the sheet by the page margins of the settings."""
+        self._paper.layout().setContentsMargins(*_paper_margins())
+        self.fit_height()
 
     def fit_height(self) -> None:
         """Make the sheet as tall as its content, at least one page."""

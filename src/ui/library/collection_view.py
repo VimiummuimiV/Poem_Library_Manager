@@ -95,6 +95,10 @@ class CollectionView(QWidget):
         self._list.setCurrentRow(max(0, min(row, len(poems) - 1)))
         return ""
 
+    def refresh_page_margins(self) -> None:
+        """Show the page margins of the settings on the sheet."""
+        self._sheet.apply_page_margins()
+
     def _current_source(self) -> Path | None:
         """The file of the shown poem, known while the collection still has the order it was built in."""
         row = self._list.currentRow()

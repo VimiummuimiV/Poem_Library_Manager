@@ -87,7 +87,9 @@ class LibraryBatchMixin:
             )
 
     def apply_page_margins(self) -> None:
-        """Write the page margins of the settings into every DOCX of the library, collections included."""
+        """Show the page margins of the settings on the sheets and write them into every DOCX of the library."""
+        self.editor.refresh_page_margins()
+        self.collection_view.refresh_page_margins()
         if not self.editor.commit():
             return
         files = list_poems([self.tree.library.root])

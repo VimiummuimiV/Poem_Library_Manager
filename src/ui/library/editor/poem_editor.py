@@ -122,6 +122,11 @@ class PoemEditor(QWidget):
         """The primary sheet and the compared ones."""
         return [self.sheet, *self.compare.area.sheets]
 
+    def refresh_page_margins(self) -> None:
+        """Show the page margins of the settings on every sheet."""
+        for sheet in self.sheets():
+            sheet.apply_page_margins()
+
     def active_sheet(self) -> PoemSheet:
         """The sheet the cursor was in last (the left one when that duplicate was removed)."""
         return self._active if is_alive(self._active.body_edit) else self.sheet
