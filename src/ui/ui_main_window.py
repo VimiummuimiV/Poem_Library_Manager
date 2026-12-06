@@ -1,9 +1,12 @@
 """The main window: a module bar on the left (analysis, library, batch review) and the module screens."""
-from PyQt6.QtCore import QByteArray
+from PyQt6.QtCore import QByteArray, QEventLoop
 from PyQt6.QtGui import QKeySequence, QShortcut
-from PyQt6.QtWidgets import QButtonGroup, QFrame, QHBoxLayout, QMainWindow, QStackedWidget, QVBoxLayout, QWidget
+from PyQt6.QtWidgets import (
+    QApplication, QButtonGroup, QFrame, QHBoxLayout, QMainWindow, QStackedWidget, QVBoxLayout, QWidget,
+)
 
 from components.icon_button import IconButton
+from components.loading_overlay import LoadingOverlay
 from core.state.ui_state import ui_state
 from core.workers.dictionary_worker import DictionaryWorker
 from themes.theme import theme_manager
@@ -26,17 +29,28 @@ _LAST_RESTORED_PAGE = _LIBRARY_PAGE
 
 
 class MainWindow(QMainWindow):
-    """Hosts the analysis, library and review modules."""
+    """Hosts the analysis, library and review modules; it shows itself at once under a loading screen while the pages are built."""
 
     def __init__(self):
         super().__init__()
+        self._is_loading = True
         self.setWindowTitle("Poem Library")
         self.setMinimumSize(*_MINIMUM_SIZE)
         self.resize(*_DEFAULT_SIZE)
+        geometry = ui_state.get("window_geometry")
+        if geometry:
+            self.restoreGeometry(QByteArray.fromBase64(geometry.encode()))
+        loading = LoadingOverlay(self)
+        loading.start()
+        self.show()
+        self._keep_turning()
 
         self._analysis_page = AnalysisPage()
+        self._keep_turning()
         self._library_page = LibraryPage()
+        self._keep_turning()
         self._review_page = ReviewPage()
+        self._keep_turning()
         self._pages = QStackedWidget()
         self._pages.addWidget(self._analysis_page)
         self._pages.addWidget(self._library_page)
@@ -89,6 +103,8 @@ class MainWindow(QMainWindow):
         content_layout.addWidget(sidebar)
         content_layout.addWidget(self._pages, 1)
         self.setCentralWidget(central)
+        loading.raise_()
+        self._keep_turning()
         self._search_panel = SearchPanel(self._library_page.search, self._library_page.is_indexing, central)
         self._modules = group
 
@@ -120,12 +136,14 @@ class MainWindow(QMainWindow):
         page_index = min(ui_state.get("page", 0), _LAST_RESTORED_PAGE)  # the review has nothing to show at the start
         group.button(page_index).setChecked(True)
         self._pages.setCurrentIndex(page_index)
-        geometry = ui_state.get("window_geometry")
-        if geometry:
-            self.restoreGeometry(QByteArray.fromBase64(geometry.encode()))
+        self._is_loading = False
+        loading.finish()
 
     def closeEvent(self, event):
-        """Save the open poem first; the user may cancel closing."""
+        """Save the open poem first; the user may cancel closing; a window still loading cannot be closed."""
+        if self._is_loading:
+            event.ignore()
+            return
         if not (self._library_page.commit() and self._review_page.commit()):
             event.ignore()
             return
@@ -138,8 +156,12 @@ class MainWindow(QMainWindow):
     def resizeEvent(self, event):
         """Keep the search panel centered."""
         super().resizeEvent(event)
-        if self._search_panel.isVisible():
+        if not self._is_loading and self._search_panel.isVisible():
             self._search_panel.reposition()
+
+    def _keep_turning(self) -> None:
+        """Let the loading screen repaint between the heavy steps of building the window; the user's input waits."""
+        QApplication.processEvents(QEventLoop.ProcessEventsFlag.ExcludeUserInputEvents)
 
     def _show_update_available(self, available: bool) -> None:
         self._update_button.setToolTip("Доступно обновление" if available else "Проверить обновления")

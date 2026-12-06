@@ -1,4 +1,5 @@
 """The tree model of the library: folders and poems in natural order, duplicates and the open file."""
+import os
 from pathlib import Path
 
 from PyQt6.QtCore import QModelIndex, Qt, pyqtSignal
@@ -89,7 +90,11 @@ class LibraryModel(QStandardItemModel):
         current = self.root
         for part in path.relative_to(self.root).parts:
             current /= part
-            item = next((item.child(row) for row in range(item.rowCount()) if item.child(row).data(_PATH_ROLE) == str(current)), None)
+            wanted = os.path.normcase(current)  # Windows paths compare ignoring case
+            item = next(
+                (item.child(row) for row in range(item.rowCount()) if os.path.normcase(item.child(row).data(_PATH_ROLE)) == wanted),
+                None,
+            )
             if item is None:
                 return QModelIndex()
         return item.index() if item is not self.invisibleRootItem() else QModelIndex()

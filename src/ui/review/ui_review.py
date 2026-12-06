@@ -10,6 +10,7 @@ from PyQt6.QtWidgets import (
 )
 
 from components.icon_button import IconButton
+from components.scroll_link import ScrollLink
 from core.storage.batch_edit import BatchReview, FileChange
 from core.storage.poem_files import read_poem
 from core.text.text_diff import Change, changes_between
@@ -229,8 +230,7 @@ class ReviewPage(QWidget):
         first.zoom_changed.connect(second.set_zoom)
         second.zoom_changed.connect(first.set_zoom)
         for first_bar, second_bar in zip(first.scroll_bars(), second.scroll_bars()):
-            first_bar.valueChanged.connect(second_bar.setValue)
-            second_bar.valueChanged.connect(first_bar.setValue)
+            ScrollLink(first_bar, second_bar)
 
     def _add_shortcut(self, key: str, action) -> None:
         shortcut = QShortcut(QKeySequence(key), self, activated=action)

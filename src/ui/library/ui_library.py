@@ -24,6 +24,7 @@ from core.text.duplicates import DuplicateFinder
 from core.text.search import SearchResults
 from core.workers.duplicate_worker import DuplicateWorker
 from core.workers.index_worker import IndexWorker
+from helpers.lifetime import run_after_delay
 from settings.config import config
 from ui.library.collection_view import CollectionView
 from ui.library.library_archive import LibraryArchiveMixin
@@ -198,8 +199,9 @@ class LibraryPage(LibraryCompareMixin, LibraryBatchMixin, LibraryOrderMixin, Lib
 
     def open_and_reveal(self, path: Path) -> None:
         """Open a poem and show its place in the tree: its folders expand and its row scrolls to the middle."""
+        self.tree.select_path(path, silent=True)  # first: the folders open even when the poem does not
         self.open_result(path, 1)
-        QTimer.singleShot(0, lambda: self.tree.select_path(path, silent=True))  # again, once the page has its final size
+        run_after_delay(self, 0, partial(self.tree.select_path, path, silent=True))  # again, once the page has its final size
 
     def reload_after_edits_elsewhere(self) -> None:
         """Read the tree, the open files and the duplicates again after files were edited in the review."""

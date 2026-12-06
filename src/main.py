@@ -31,8 +31,8 @@ def main() -> None:
     application.setDesktopFileName("Poem_Library_Manager")  # ties the window to its desktop entry on Linux
     application.setWindowIcon(QIcon(str(get_resource_dir("icons") / "app" / "app.svg")))
     theme_manager.apply()
-    window = MainWindow()
-    window.show()
+    window = MainWindow()  # shows itself under a loading screen while it is built
+    window.activateWindow()
     sys.exit(application.exec())
 
 
