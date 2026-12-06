@@ -80,6 +80,14 @@ class IconButton(QToolButton):
         self.setIcon(load_icon(icon_name))
         theme_manager.theme_changed.connect(self._refresh_icon)
 
+    def set_icon_name(self, icon_name: str, tooltip: str) -> None:
+        """Swap the icon and tooltip of a button with two states."""
+        if icon_name == self._icon_name:
+            return
+        self._icon_name = icon_name
+        self.setToolTip(tooltip)
+        self.setIcon(load_icon(icon_name))
+
     def _refresh_icon(self) -> None:
         self.setIcon(load_icon(self._icon_name))
 

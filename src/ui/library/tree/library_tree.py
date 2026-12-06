@@ -75,6 +75,10 @@ class LibraryTree(QTreeView):
         """Show the contents of root."""
         self.library.set_root(root)
 
+    def has_expanded_folder(self) -> bool:
+        """True when at least one folder is open."""
+        return any(self.isExpanded(index) for index in self.library.folder_indexes())
+
     def refresh(self, moved: list[tuple[Path, Path]] = ()) -> bool:
         """Read the disk again, keeping moved folders expanded; returns True when something changed."""
         expanded = [self.library.path_of(index) for index in self.library.folder_indexes() if self.isExpanded(index)]
