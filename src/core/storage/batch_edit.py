@@ -33,6 +33,18 @@ class FileChange(NamedTuple):
         return self.old_path != self.new_path
 
 
+class BatchReview(NamedTuple):
+    """The result of a batch change, as the review shows it."""
+
+    title: str
+    changes: list[FileChange]
+    total: int
+    elapsed: str
+    errors: list[str]
+    backup_folder: Path
+    root: Path
+
+
 def _backup(path: Path, root: Path, backup_folder: Path) -> Path:
     target = backup_folder / (path.relative_to(root) if path.is_relative_to(root) else path.name)
     target.parent.mkdir(parents=True, exist_ok=True)

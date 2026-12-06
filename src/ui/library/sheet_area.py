@@ -2,8 +2,8 @@
 from PyQt6.QtCore import QPoint, QPointF, QRectF, Qt, pyqtSignal
 from PyQt6.QtGui import QPainter, QTransform
 from PyQt6.QtWidgets import (
-    QAbstractScrollArea, QGraphicsScene, QGraphicsView, QHBoxLayout, QLabel, QSlider, QToolButton, QVBoxLayout,
-    QWidget,
+    QAbstractScrollArea, QGraphicsScene, QGraphicsView, QHBoxLayout, QLabel, QScrollBar, QSlider, QToolButton,
+    QVBoxLayout, QWidget,
 )
 
 from components.auto_repeat import repeat_while_held
@@ -97,6 +97,8 @@ class _SheetView(QGraphicsView):
 class SheetArea(QWidget):
     """Shows sheets one under another with a zoom panel at the bottom right."""
 
+    zoom_changed = pyqtSignal(int)
+
     def __init__(self, zoom_key: str, parent=None):
         super().__init__(parent)
         self._zoom_key = zoom_key
@@ -161,6 +163,10 @@ class SheetArea(QWidget):
     def set_zoom(self, percent: int) -> None:
         """Change the zoom."""
         self._slider.setValue(percent)
+
+    def scroll_bars(self) -> tuple[QScrollBar, QScrollBar]:
+        """The horizontal and the vertical scroll bar of the desk, for keeping two desks side by side at the same place."""
+        return self._view.horizontalScrollBar(), self._view.verticalScrollBar()
 
     def step_zoom(self, direction: int) -> None:
         """Zoom one step in (1) or out (-1)."""
@@ -249,6 +255,7 @@ class SheetArea(QWidget):
         self._view.setTransform(QTransform.fromScale(scale, scale))
         self._percent_button.setText(f"{percent}%")
         ui_state.set(self._zoom_key, percent)
+        self.zoom_changed.emit(percent)
         if self._content.isNull():
             return
         # keep the anchored scene point under the same pixel, but never push the sheets out of sight

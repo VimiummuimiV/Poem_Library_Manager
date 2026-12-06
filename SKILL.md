@@ -55,13 +55,14 @@ src/                 source root
   components/        widgets and behaviors used by more than one screen: icon_button, badge_button, toggle_panel, scaled_dialog, timed_progress_dialog,
                      scrollable_container, auto_scroll, auto_repeat, zoom_shortcuts, suggestion_loader, smart_search_button, progress_indicator,
                      stat_card, elided_label, scroll_top_button
-  ui/ui_main_window.py  main window: module bar (analysis, library) and the screens
+  ui/ui_main_window.py  main window: module bar (analysis, library, batch review) and the screens
   ui/analysis/       TXT analysis screen (ui_analysis, analysis_actions)
+  ui/review/         the third workspace: the result of a batch change (ui_review)
   ui/library/        ui_library (LibraryPage) plus mixins library_<topic> (compare, batch, order, archive); library_tree, library_model,
                      library_delegate; poem_editor, format_bar, find_bar, spelling_panel, compare_panel; sheet_area, sheet_header, sheet_marks (mixin of poem_sheet),
                      sheet_text, sheet_title, spelling_menu, poem_sheet, rich_text, spell_highlighter, diacritic_inputs; collection_view
   ui/search/         global search panel
-  ui/dialogs/        one file per dialog (batch_dialog, batch_review_dialog, update_dialog, ...), plus guide_content and shared dialog widgets
+  ui/dialogs/        one file per dialog (batch_dialog, update_dialog, ...), plus guide_content and shared dialog widgets
   ui/                update_controller.py (update checks of the main window)
   themes/            theme, palette, stylesheet, contrast (WCAG ratio, readable_color), styles/*.qss (common, sidebar, library, sheet, search)
   icons/line/        Remix icons, names end with -line.svg; a missing one is drawn in the same style (24 grid, currentColor)
@@ -155,7 +156,7 @@ A new file goes to the folder that owns its kind of code. No folder for a single
 - SQLite files of the TXT backup use `.db` (`.sqlite3` and `.sqlite` still open).
 - Updates: `core/web/updater.py` (never overwrite a git working copy), run through `UpdateController`; no new dependency for it.
 - A new hotkey or view feature is described in `ui/dialogs/guide_content.py`.
-- The result of a batch change is the `BatchReviewDialog`: the list of changed files (`FileChange` from `edit_file`, filtered by name, text, formatting), the text before (read from the backup copy only when the file is selected) and after side by side, changes marked by `core/text/text_diff.py` (by line, then by word), J / Ctrl+N and K / Ctrl+P between changes (a single letter is safe there: the panes are read-only and no other shortcut of the dialog uses it). It is a dialog, not a permanent view: the result belongs to one run. When nothing changed a message box is enough.
+- The result of a batch change is the third workspace (`ui/review/ui_review.py`, `ReviewPage`, page index 2 of the main window, reached through `LibraryPage.batch_finished` with a `BatchReview`): the list of changed files (`FileChange` from `edit_file`, filtered by name, text, formatting) and two `SheetArea`s side by side with the poem before (read-only, read from the backup copy only when the file is selected) and after (a normal editable `PoemSheet` that saves like the editor). The two areas share zoom (`SheetArea.zoom_changed`) and both scroll bars (`SheetArea.scroll_bars`), so Shift+MMB pan, Ctrl+MMB zoom, the wheel and Ctrl+wheel on either desk move both: two desks that belong together are always linked this way. Changes are marked by `core/text/text_diff.py` (by line, then by word) through `PoemSheet.show_changed_spans`, recomputed 300 ms after every edit; The current change is the one under the cursor of the poem on the right: it is stronger and underlined on both sides (`diff_*_current` tokens), the counter says "Изменение N из M", Ctrl+N / Ctrl+P (and two arrow buttons) move the cursor to the next / previous change, Ctrl+R puts the old text back in place of it. J / K step through the files (a bare letter fires only where nothing is typed, the editable text keeps it), Ctrl+J / Ctrl+K work inside the text too. Leaving the workspace commits the poem and, when files were edited, `LibraryPage.reload_after_edits_elsewhere` reads the tree, the open files and the index again. When nothing changed a message box is enough.
 
 ## Delivery and verification
 

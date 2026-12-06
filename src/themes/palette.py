@@ -26,6 +26,8 @@ PALETTES = {
         "success": "#5fcf8a",
         "diff_removed": "#5a2a2e",
         "diff_added": "#1e4a31",
+        "diff_removed_current": "#a33f48",
+        "diff_added_current": "#2f8a55",
     },
     "light": {
         "accent": "#4f46e5",
@@ -52,6 +54,8 @@ PALETTES = {
         "success": "#15803d",
         "diff_removed": "#ffd5d2",
         "diff_added": "#c8efd3",
+        "diff_removed_current": "#f08a84",
+        "diff_added_current": "#7fd39a",
     },
 }
 

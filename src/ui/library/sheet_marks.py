@@ -126,6 +126,23 @@ class SheetMarksMixin:
         mark.format.setForeground(foreground)
         return mark
 
+    def show_changed_spans(
+        self, spans: list[tuple[int, int]], background: QColor, current: int | None = None,
+        current_background: QColor | None = None,
+    ) -> None:
+        """Mark the parts of the text a batch change replaced, the current one stronger and underlined."""
+        self._changed_marks = []
+        for number, (start, end) in enumerate(spans):
+            if end > start:
+                mark = QTextEdit.ExtraSelection()
+                mark.cursor = self._body_cursor(Span(BODY_REGION, start, end))
+                mark.format = QTextCharFormat()
+                is_current = number == current and current_background is not None
+                mark.format.setBackground(current_background if is_current else background)
+                mark.format.setFontUnderline(is_current)
+                self._changed_marks.append(mark)
+        self._show_marks()
+
     def _show_marks(self) -> None:
         error = [] if self._error_mark is None else [self._error_mark]
-        self.body_edit.setExtraSelections(self._found_marks + error)
+        self.body_edit.setExtraSelections(self._changed_marks + self._found_marks + error)

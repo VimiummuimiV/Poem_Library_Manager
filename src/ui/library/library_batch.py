@@ -6,6 +6,7 @@ from PyQt6.QtWidgets import QDialog, QMessageBox
 
 from components.timed_progress_dialog import TimedProgressDialog
 from core.models import DEFAULT_FONT_FAMILY
+from core.storage.batch_edit import BatchReview
 from core.storage.library_files import list_poems
 from core.text.batch_plan import BatchPlan
 from core.text.find_replace import replace_finder
@@ -13,7 +14,6 @@ from core.text.rich_edit import apply_to_poem, apply_to_text
 from core.text.title_case import SENTENCE, UPPER
 from core.workers.batch_worker import BatchWorker
 from ui.dialogs.batch_dialog import BatchDialog
-from ui.dialogs.batch_review_dialog import BatchReviewDialog
 
 # the ticks of the dialog when it opens from the context menu
 _PRESETS = {
@@ -114,12 +114,10 @@ class LibraryBatchMixin:
         self.editor.reload()
         errors = worker.errors[:_LISTED_ERRORS]
         if worker.changed:
-            review = BatchReviewDialog(
-                title, worker.changed, len(files), progress.elapsed_text(), errors, worker.backup_folder, self,
-            )
-            review.exec()
-            if review.chosen_path is not None:
-                self._open_file(review.chosen_path)
+            self.batch_finished.emit(BatchReview(
+                title, worker.changed, len(files), progress.elapsed_text(), errors, worker.backup_folder,
+                self.tree.library.root,
+            ))
             return
         report = f"Изменено файлов: 0 из {len(files)} за {progress.elapsed_text()}."
         if errors:

@@ -62,6 +62,7 @@ class PoemSheet(SheetMarksMixin, QFrame):
         self.language = ""
         self._body_lines: list[Line] = []
         self._found_marks: list[QTextEdit.ExtraSelection] = []
+        self._changed_marks: list[QTextEdit.ExtraSelection] = []
         self._error_mark: QTextEdit.ExtraSelection | None = None
         self._minimum_height = minimum_height
 
@@ -299,7 +300,7 @@ class PoemSheet(SheetMarksMixin, QFrame):
         with QSignalBlocker(self.body_edit):  # every inserted line would otherwise read the whole text again
             load_lines(self.body_edit, poem)
         self._body_lines = read_lines(self.body_edit)
-        self._found_marks, self._error_mark = [], None  # they marked the previous text
+        self._found_marks, self._changed_marks, self._error_mark = [], [], None  # they marked the previous text
         self._show_marks()
         self.text_shown.emit()
 

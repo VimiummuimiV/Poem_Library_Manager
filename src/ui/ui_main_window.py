@@ -1,4 +1,4 @@
-"""The main window: a module bar on the left (analysis, library) and the module screens."""
+"""The main window: a module bar on the left (analysis, library, batch review) and the module screens."""
 from PyQt6.QtCore import QByteArray
 from PyQt6.QtGui import QKeySequence, QShortcut
 from PyQt6.QtWidgets import QButtonGroup, QFrame, QHBoxLayout, QMainWindow, QStackedWidget, QVBoxLayout, QWidget
@@ -10,6 +10,7 @@ from themes.theme import theme_manager
 from ui.analysis.ui_analysis import AnalysisPage
 from ui.dialogs.guide_dialog import show_guide
 from ui.library.ui_library import LibraryPage
+from ui.review.ui_review import ReviewPage
 from ui.search.ui_search import SearchPanel
 from ui.update_controller import UpdateController
 
@@ -19,10 +20,13 @@ _SIDEBAR_ICON_SIZE = 24
 _STATUS_DURATION_MS = 10000
 _MINIMUM_SIZE = (560, 420)
 _DEFAULT_SIZE = (1200, 760)
+_LIBRARY_PAGE = 1
+_REVIEW_PAGE = 2
+_LAST_RESTORED_PAGE = _LIBRARY_PAGE
 
 
 class MainWindow(QMainWindow):
-    """Hosts the analysis and library modules."""
+    """Hosts the analysis, library and review modules."""
 
     def __init__(self):
         super().__init__()
@@ -32,9 +36,11 @@ class MainWindow(QMainWindow):
 
         self._analysis_page = AnalysisPage()
         self._library_page = LibraryPage()
+        self._review_page = ReviewPage()
         self._pages = QStackedWidget()
         self._pages.addWidget(self._analysis_page)
         self._pages.addWidget(self._library_page)
+        self._pages.addWidget(self._review_page)
 
         sidebar = QFrame()
         sidebar.setObjectName("sidebar")
@@ -50,6 +56,7 @@ class MainWindow(QMainWindow):
         modules = (
             ("line/file-search-line.svg", "Анализ TXT: дубликаты, резервная копия, экспорт"),
             ("line/book-2-line.svg", "Библиотека: просмотр и редактирование DOCX"),
+            ("line/check-double-line.svg", "Проверка пакетной обработки: файлы до и после, с правкой"),
         )
         for page_index, (icon_name, tooltip) in enumerate(modules):
             button = IconButton(
@@ -92,6 +99,10 @@ class MainWindow(QMainWindow):
         theme_button.clicked.connect(theme_manager.toggle)
         self._analysis_page.status_message.connect(self._show_status)
         self._library_page.status_message.connect(self._show_status)
+        self._library_page.batch_finished.connect(self._show_review)
+        self._review_page.status_message.connect(self._show_status)
+        self._review_page.files_changed.connect(self._library_page.reload_after_edits_elsewhere)
+        self._review_page.open_requested.connect(self._open_from_review)
         self._analysis_page.export_finished.connect(self._on_export_finished)
         guide_button.clicked.connect(self._show_guide)
         QShortcut(QKeySequence.StandardKey.HelpContents, self, self._show_guide)
@@ -106,7 +117,7 @@ class MainWindow(QMainWindow):
         self._dictionary_worker.failed.connect(self._on_dictionary_failed)
         self._dictionary_worker.start()
 
-        page_index = ui_state.get("page", 0)
+        page_index = min(ui_state.get("page", 0), _LAST_RESTORED_PAGE)  # the review has nothing to show at the start
         group.button(page_index).setChecked(True)
         self._pages.setCurrentIndex(page_index)
         geometry = ui_state.get("window_geometry")
@@ -115,7 +126,7 @@ class MainWindow(QMainWindow):
 
     def closeEvent(self, event):
         """Save the open poem first; the user may cancel closing."""
-        if not self._library_page.commit():
+        if not (self._library_page.commit() and self._review_page.commit()):
             event.ignore()
             return
         self._analysis_page.shutdown()
@@ -156,8 +167,21 @@ class MainWindow(QMainWindow):
         self._show_status(f"Словарь орфографии не загрузился: {error}")
 
     def _show_page(self, page_index: int) -> None:
+        """Show a module; the poem being edited in the module left is saved first."""
+        leaving = self._pages.currentWidget()
+        if leaving in (self._library_page, self._review_page) and not leaving.commit():
+            self._modules.button(self._pages.currentIndex()).setChecked(True)
+            return
         self._pages.setCurrentIndex(page_index)
         ui_state.set("page", page_index)
+
+    def _show_review(self, review) -> None:
+        self._review_page.show_review(review)
+        self._modules.button(_REVIEW_PAGE).click()
+
+    def _open_from_review(self, path) -> None:
+        self._modules.button(_LIBRARY_PAGE).click()
+        self._library_page.open_result(path, 1)
 
     def _show_status(self, text: str) -> None:
         self.statusBar().showMessage(text, _STATUS_DURATION_MS)

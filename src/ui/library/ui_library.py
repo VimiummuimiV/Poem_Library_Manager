@@ -42,6 +42,7 @@ class LibraryPage(LibraryCompareMixin, LibraryBatchMixin, LibraryOrderMixin, Lib
     """Browse, edit and tidy up the poems; duplicates are counted in the tree and compared side by side."""
 
     status_message = pyqtSignal(str)
+    batch_finished = pyqtSignal(object)
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -194,6 +195,13 @@ class LibraryPage(LibraryCompareMixin, LibraryBatchMixin, LibraryOrderMixin, Lib
         """Read the folder again and look for duplicates, for example after an export."""
         self.tree.refresh()
         self._rebuild_index()
+
+    def reload_after_edits_elsewhere(self) -> None:
+        """Read the tree, the open files and the duplicates again after files were edited in the review."""
+        if self.editor.current_path is not None and not self.editor.current_path.exists():
+            self.editor.close_path(self.editor.current_path)
+        self.reload()
+        self.editor.reload()
 
     def search(self, query: str, smart: bool) -> SearchResults:
         """Search every poem of the library."""
