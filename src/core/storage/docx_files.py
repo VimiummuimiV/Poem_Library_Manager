@@ -21,7 +21,7 @@ TITLE_STYLE = "Heading 1"
 _TITLE_FONT_SIZE = Pt(16)
 _COLLECT_EVERY = 10
 _THEME_FONT_ATTRIBUTES = ("asciiTheme", "hAnsiTheme", "eastAsiaTheme", "cstheme")
-_STANZA_GAP = Pt(12)
+STANZA_GAP = Pt(12)
 _ALIGNMENTS = {
     "left": WD_ALIGN_PARAGRAPH.LEFT,
     "center": WD_ALIGN_PARAGRAPH.CENTER,
@@ -201,13 +201,13 @@ def write_body(document, lines: list[Line]) -> None:
             group.append(line)
             gap_used = False
         elif group:
-            _write_paragraph(document, group).paragraph_format.space_after = _STANZA_GAP
+            _write_paragraph(document, group).paragraph_format.space_after = STANZA_GAP
             group = []
             gap_used = True
         elif gap_used:
             document.add_paragraph()
     if group:
-        _write_paragraph(document, group).paragraph_format.space_after = _STANZA_GAP
+        _write_paragraph(document, group).paragraph_format.space_after = STANZA_GAP
 
 
 def new_document(font_family: str, font_size: float, title_font_family: str | None = None):

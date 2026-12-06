@@ -12,6 +12,7 @@ from helpers.files import safe_filename
 from ui.dialogs.poem_order_list import PoemOrderList
 
 _SCRIPTS = (("", "Письмо: как в стихах"), ("Latin", "Всё в латиницу"), ("Cyrillic", "Всё в кириллицу"))
+_CONTENTS_PLACES = (("", "Без содержания"), ("start", "Содержание в начале"), ("end", "Содержание в конце"))
 _SIZE = (680, 640)
 
 
@@ -35,11 +36,17 @@ class CollectionDialog(QDialog):
         add_button = IconButton("line/file-add-line.svg", "Добавить стихи из любых папок")
         self._order_list.buttons_layout.insertWidget(0, add_button)
         self._titles_box = QCheckBox("Показывать названия стихов")
-        self._contents_box = QCheckBox("Содержание в начале")
+        self._title_gap_box = QCheckBox("Пустая строка после названия")
         self._breaks_box = QCheckBox("Каждый стих с новой страницы")
+        self._breaks_box.setToolTip("Если выключено, следующий стих идёт через две пустые строки")
         self._titles_box.setChecked(options.titles)
-        self._contents_box.setChecked(options.contents)
+        self._title_gap_box.setChecked(options.blank_after_title)
         self._breaks_box.setChecked(options.page_breaks)
+        self._contents_box = QComboBox()
+        for key, label in _CONTENTS_PLACES:
+            self._contents_box.addItem(label, key)
+        place = "" if not options.contents else "end" if options.contents_at_end else "start"
+        self._contents_box.setCurrentIndex(self._contents_box.findData(place))
         self._script_box = QComboBox()
         for key, label in _SCRIPTS:
             self._script_box.addItem(label, key)
@@ -62,9 +69,8 @@ class CollectionDialog(QDialog):
         main_layout.addWidget(self._name_edit)
         main_layout.addWidget(self._order_list, 1)
         main_layout.addWidget(self._count_label)
-        for box in (self._titles_box, self._contents_box, self._breaks_box):
+        for box in (self._titles_box, self._title_gap_box, self._breaks_box, self._contents_box, self._script_box):
             main_layout.addWidget(box)
-        main_layout.addWidget(self._script_box)
         main_layout.addLayout(folder_layout)
         main_layout.addWidget(buttons)
 
@@ -93,9 +99,14 @@ class CollectionDialog(QDialog):
 
     def options(self) -> CollectionOptions:
         """The chosen look."""
+        place = self._contents_box.currentData()
         return CollectionOptions(
-            self._titles_box.isChecked(), self._contents_box.isChecked(), self._breaks_box.isChecked(),
-            self._script_box.currentData(),
+            titles=self._titles_box.isChecked(),
+            contents=bool(place),
+            contents_at_end=place == "end",
+            page_breaks=self._breaks_box.isChecked(),
+            blank_after_title=self._title_gap_box.isChecked(),
+            script=self._script_box.currentData(),
         )
 
     def _add_files(self) -> None:
