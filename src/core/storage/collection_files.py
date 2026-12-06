@@ -22,7 +22,8 @@ COLLECTIONS_FOLDER = "Сборники"
 COLLECTION_PREFIX = "Сборник"
 _CONTENTS_HEADING = "Содержание"
 CONTENTS_STYLE = "Contents"  # the list of poems is not a poem when the collection is read back
-_POEM_GAP = Pt(DEFAULT_FONT_SIZE * 2.5)  # two lines; Word drops a space before at the top of a page
+_BLOCK_GAP_LINES = 2
+_LINE_HEIGHT_FACTOR = 1.2  # the gap is space before, not empty lines: Word and LibreOffice drop it at the top of a page
 _CORE_PROPERTIES = "docProps/core.xml"
 _CATEGORY_TAG = "{http://schemas.openxmlformats.org/package/2006/metadata/core-properties}category"
 
@@ -34,7 +35,7 @@ class CollectionOptions:
     titles: bool = True
     contents: bool = False
     contents_at_end: bool = False
-    page_breaks: bool = True  # else the next poem follows after two empty lines
+    page_breaks: bool = True  # else the next poem follows after a gap of two lines, dropped at a page start
     blank_after_title: bool = True
     script: str = ""  # "Latin" or "Cyrillic" writes every poem in it; empty keeps the script of each
 
@@ -80,21 +81,23 @@ def _in_own_font(poem: PoemDocument) -> list[Line]:
 
 
 def _write_contents(document, poems: list[tuple[Path, PoemDocument]], options: CollectionOptions, follows_block: bool) -> None:
-    """The numbered list of the poems."""
+    """The numbered list of the poems; at the end of the collection it always starts a new page."""
     heading = document.add_paragraph(style=CONTENTS_STYLE)
     heading.add_run(_CONTENTS_HEADING).bold = True
-    heading.paragraph_format.page_break_before = follows_block or None  # a list after the poems has its own page
+    _part_from_block(heading, follows_block, new_page=True)
     for number, (source, poem) in enumerate(poems, 1):
         document.add_paragraph(f"{number}. {_heading_text(poem, source, options.script)}", style=CONTENTS_STYLE)
 
 
-def _part_from_block(heading, options: CollectionOptions) -> None:
-    """Start a poem on a new page, or after two lines of space that vanish when the poem lands on the top of a page."""
-    if options.page_breaks:
-        heading.paragraph_format.page_break_before = True
-        heading.paragraph_format.space_before = Pt(0)
+def _part_from_block(paragraph, follows_block: bool, new_page: bool) -> None:
+    """Part a block from the one before it: a page break, else a gap of two lines as space before."""
+    if not follows_block:
+        return
+    if new_page:
+        paragraph.paragraph_format.page_break_before = True
+        paragraph.paragraph_format.space_before = Pt(0)
     else:
-        heading.paragraph_format.space_before = _POEM_GAP
+        paragraph.paragraph_format.space_before = Pt(_BLOCK_GAP_LINES * _LINE_HEIGHT_FACTOR * DEFAULT_FONT_SIZE)
 
 
 def write_collection(path: Path, name: str, sources: list[Path], options: CollectionOptions) -> None:
@@ -119,11 +122,11 @@ def write_collection(path: Path, name: str, sources: list[Path], options: Collec
     if contents_first:
         _write_contents(document, poems, options, follows_block=False)
     for number, (source, poem) in enumerate(poems):
+        follows_block = number > 0 or contents_first
         heading = document.add_paragraph(style=TITLE_STYLE)
         # a hidden heading still tells the poems apart
         heading.add_run(_heading_text(poem, source, options.script)).font.hidden = not options.titles or None
-        if number > 0 or contents_first:
-            _part_from_block(heading, options)
+        _part_from_block(heading, follows_block, new_page=options.page_breaks)
         heading.paragraph_format.space_after = STANZA_GAP if options.blank_after_title else Pt(0)
         write_body(document, _in_own_font(poem))
     if options.contents and options.contents_at_end:

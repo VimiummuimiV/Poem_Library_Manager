@@ -38,7 +38,7 @@ class CollectionDialog(QDialog):
         self._titles_box = QCheckBox("Показывать названия стихов")
         self._title_gap_box = QCheckBox("Пустая строка после названия")
         self._breaks_box = QCheckBox("Каждый стих с новой страницы")
-        self._breaks_box.setToolTip("Если выключено, следующий стих идёт через две пустые строки")
+        self._breaks_box.setToolTip("Если выключено, следующий стих идёт через отступ в две строки; в начале листа отступа нет")
         self._titles_box.setChecked(options.titles)
         self._title_gap_box.setChecked(options.blank_after_title)
         self._breaks_box.setChecked(options.page_breaks)
