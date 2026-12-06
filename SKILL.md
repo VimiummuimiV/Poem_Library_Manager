@@ -54,15 +54,18 @@ src/                 source root
   helpers/           data (folders), files (names, trash, portable_path), fonts (bundled fonts), dependencies, lifetime (is_alive, run_after_delay), elapsed (humanize_duration, ElapsedClock)
   components/        widgets and behaviors used by more than one screen: icon_button, badge_button, toggle_panel, scaled_dialog, timed_progress_dialog,
                      scrollable_container, auto_scroll, auto_repeat, zoom_shortcuts, suggestion_loader, smart_search_button, progress_indicator,
-                     stat_card, elided_label, scroll_top_button, loading_screen (loading screen in its own process), scroll_link (two scroll bars kept together)
+                     stat_card, elided_label, scroll_top_button, loading_screen (loading screen in its own process), scroll_link (two scroll bars kept together);
+                     font_picker/ (font_picker_box, font_picker, font_list: one component of three files)
   ui/ui_main_window.py  main window: module bar (analysis, library, batch review) and the screens
   ui/analysis/       TXT analysis screen (ui_analysis, analysis_actions)
   ui/review/         the third workspace: the result of a batch change (ui_review)
-  ui/library/        ui_library (LibraryPage) plus mixins library_<topic> (compare, batch, order, archive); library_tree, library_model,
-                     library_delegate; poem_editor, format_bar, find_bar, spelling_panel, compare_panel; sheet_area, sheet_header, sheet_marks (mixin of poem_sheet),
-                     sheet_text, sheet_title, spelling_menu, poem_sheet, rich_text, spell_highlighter, diacritic_inputs; collection_view
+  ui/library/        ui_library (LibraryPage) plus mixins library_<topic> (compare, batch, order, archive); collection_view, rich_text (used by editor and sheet)
+    tree/            library_tree, library_model, library_delegate
+    editor/          poem_editor, format_bar, find_bar, spelling_panel, compare_panel
+    sheet/           poem_sheet, sheet_area, sheet_header, sheet_marks (mixin of poem_sheet), sheet_text, sheet_title, spelling_menu,
+                     spell_highlighter, diacritic_inputs
   ui/search/         global search panel
-  ui/dialogs/        one file per dialog (batch_dialog, update_dialog, ...), plus guide_content and shared dialog widgets
+  ui/dialogs/        one file per dialog (batch_dialog, update_dialog, ...) and shared dialog widgets; guide/ (guide_dialog, guide_content)
   ui/                update_controller.py (update checks of the main window)
   themes/            theme, palette, stylesheet, contrast (WCAG ratio, readable_color), styles/*.qss (common, sidebar, library, sheet, search)
   icons/line/        Remix icons, names end with -line.svg; a missing one is drawn in the same style (24 grid, currentColor)
@@ -72,6 +75,8 @@ src/                 source root
 ```
 
 A new file goes to the folder that owns its kind of code. No folder for a single unrelated file.
+
+A component made of more than one file (a main class with files only it uses) lives in its own folder named after it, in any layer: `components/font_picker/`, `ui/library/sheet/`. A file used by several components stays in the folder above them. Folders have no `__init__.py`; imports are absolute (`from components.font_picker.font_picker_box import FontPickerBox`). Moving a file means rewriting every import of it and this tree.
 
 ## Data, settings, state
 
@@ -134,6 +139,8 @@ A new file goes to the folder that owns its kind of code. No folder for a single
 - Long work runs in a `QThread` worker with signals; workers are stopped or waited for on close. A restart of background work never `wait()`s on the GUI thread (a worker may sit in one long step): `requestInterruption()`, disconnect its signals, keep it until `finished`. Requests that come together (export, folder change, focus) are merged by a short timer into one index build.
 - Sheets are proxy widgets in a graphics view: build popups without a parent, use window shortcuts, check Esc conflicts. `SheetArea.remove_sheet` destroys the sheet (`deleteLater`), so every holder of it is rebound first (`PoemEditor._activate`, `FormatBar.set_sheet`).
 - A syntax highlighter emits `textChanged`; detect edits by comparing content.
+- A popup that opens from a button or box (font picker) toggles: the first click opens, the second closes. The popup's `mousePressEvent` sets `WA_NoMouseReplay` when the press is over its anchor, so the closing click is not replayed to the anchor and does not reopen it. A popup is never shown in the same event-loop turn it was built (it is closed at once): open it through `run_after_delay` (`_OPEN_DELAY_MS` of `FontPickerBox`). Panels with a button use `TogglePanel`.
+- `ScrollableContainer` filters the wheel of its children but leaves the widgets of other windows alone (a combo box list is a popup window and scrolls itself). Its size hint adds the frame of the scroll area (`frameWidth`, 1 px per side even with `NoFrame` under QSS); without it the bar crops the bottom of its buttons.
 - Loading text into a `QTextEdit` whose signals have listeners that read the whole document (`PoemSheet._on_body_changed`, the highlighter's cursor slot) blocks its signals (`QSignalBlocker`) and reads once afterwards: a poem of 4000 words once froze the window for 9 s, 3400 full reads at 4 ms each.
 - The context menu of a poem input (text and title) is built by `spelling_menu`: the forms of a selected letter (a: ă â, i: î, s: ș, t: ț, ж: ӂ, `letter_replacements`), else the corrections of the misspelled word, then the editing actions. A menu of a sheet has no parent.
 - DOCX written by the app (`save_document`) carries the proofing language: ro-RO for Latin text (the python-docx template says en-US, so Word underlined every Romanian word), `noProof` for Cyrillic. A stanza paragraph is `keep_together`. Reading ignores both.

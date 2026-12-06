@@ -15,8 +15,8 @@ from core.storage.poem_files import POEM_SUFFIX
 from core.text.rich_edit import apply_to_text
 from core.text.spelling import restore_edits
 from helpers.files import move_to_trash, show_in_file_manager
-from ui.library.library_delegate import LibraryDelegate
-from ui.library.library_model import LibraryModel
+from ui.library.tree.library_delegate import LibraryDelegate
+from ui.library.tree.library_model import LibraryModel
 
 _ROOT_FOLDER_LABEL = "(корневая папка)"
 _BATCH_ACTIONS = (

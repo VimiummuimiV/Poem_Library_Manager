@@ -7,7 +7,7 @@ from PyQt6.QtWidgets import (
     QColorDialog, QComboBox, QDialog, QMenu, QSizePolicy, QToolBar, QToolButton,
 )
 
-from components.font_picker_box import FontPickerBox
+from components.font_picker.font_picker_box import FontPickerBox
 from components.icon_button import IconButton, load_icon
 from components.scrollable_container import ScrollableContainer
 from core.text.poem_text import detect_language
@@ -18,7 +18,7 @@ from core.text.transliteration import cyrillic_edits, latin_edits
 from helpers.font_catalog import FontStyle
 from helpers.lifetime import is_alive
 from ui.dialogs.typing_dialog import TypingDialog
-from ui.library.poem_sheet import PoemSheet
+from ui.library.sheet.poem_sheet import PoemSheet
 from ui.library.rich_text import replace_in_edit
 
 _FONT_SIZES = (8, 9, 10, 11, 12, 13, 14, 16, 18, 20, 22, 24, 28, 32, 36, 48, 72)

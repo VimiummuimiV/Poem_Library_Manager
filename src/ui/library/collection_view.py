@@ -13,8 +13,8 @@ from core.models import PoemDocument
 from core.state import collection_sources
 from core.state.ui_state import ui_state
 from core.storage.collection_files import read_collection
-from ui.library.poem_sheet import PoemSheet
-from ui.library.sheet_area import SheetArea
+from ui.library.sheet.poem_sheet import PoemSheet
+from ui.library.sheet.sheet_area import SheetArea
 
 _SHEET_MINIMUM_HEIGHT = 900
 _LIST_WIDTH = 240

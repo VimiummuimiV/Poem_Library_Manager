@@ -6,8 +6,8 @@ from components.icon_button import IconButton
 from components.suggestion_loader import SuggestionLoader
 from components.toggle_panel import TogglePanel
 from core.text.spelling import spell_checker
-from ui.library.poem_sheet import PoemSheet
-from ui.library.sheet_marks import Misspelling
+from ui.library.sheet.poem_sheet import PoemSheet
+from ui.library.sheet.sheet_marks import Misspelling
 
 _PANEL_WIDTH = 270
 

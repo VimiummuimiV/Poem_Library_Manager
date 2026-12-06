@@ -12,7 +12,7 @@ from components.auto_scroll import AutoScroller
 from components.icon_button import IconButton
 from core.state.ui_state import ui_state
 from core.text.poem_text import PROOFING
-from ui.library.poem_sheet import SHEET_WIDTH, PoemSheet
+from ui.library.sheet.poem_sheet import SHEET_WIDTH, PoemSheet
 
 _SHEET_GAP = 24
 _MINIMUM_ZOOM = 40

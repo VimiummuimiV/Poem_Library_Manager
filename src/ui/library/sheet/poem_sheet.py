@@ -16,10 +16,10 @@ from core.storage.poem_files import is_text_file, read_poem, write_poem
 from core.text.poem_text import count_selected_lines, detect_language, display_title, file_stem
 from settings.config import config
 from ui.library.rich_text import load_lines, read_lines
-from ui.library.sheet_header import SheetHeader
-from ui.library.sheet_marks import SheetMarksMixin
-from ui.library.sheet_text import SheetTextEdit
-from ui.library.sheet_title import SheetTitleEdit
+from ui.library.sheet.sheet_header import SheetHeader
+from ui.library.sheet.sheet_marks import SheetMarksMixin
+from ui.library.sheet.sheet_text import SheetTextEdit
+from ui.library.sheet.sheet_title import SheetTitleEdit
 
 SHEET_WIDTH = 794
 _ERROR_CHECK_DELAY_MS = 400

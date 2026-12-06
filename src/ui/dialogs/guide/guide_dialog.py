@@ -3,7 +3,7 @@ from PyQt6.QtGui import QKeySequence, QShortcut
 from PyQt6.QtWidgets import QDialogButtonBox, QLabel, QTabWidget, QVBoxLayout
 
 from components.scaled_dialog import ScaledTextDialog, ZoomableTextBrowser
-from ui.dialogs.guide_content import GUIDE_PAGES
+from ui.dialogs.guide.guide_content import GUIDE_PAGES
 
 
 class GuideDialog(ScaledTextDialog):

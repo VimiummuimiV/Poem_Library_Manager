@@ -11,7 +11,7 @@ from core.state.ui_state import ui_state
 from core.workers.dictionary_worker import DictionaryWorker
 from themes.theme import theme_manager
 from ui.analysis.ui_analysis import AnalysisPage
-from ui.dialogs.guide_dialog import show_guide
+from ui.dialogs.guide.guide_dialog import show_guide
 from ui.library.ui_library import LibraryPage
 from ui.review.ui_review import ReviewPage
 from ui.search.ui_search import SearchPanel

@@ -3,8 +3,8 @@ from PyQt6.QtCore import pyqtSignal
 from PyQt6.QtWidgets import QMenu
 
 from components.suggestion_loader import SuggestionLoader
-from ui.library.diacritic_inputs import DiacriticLineEdit
-from ui.library.spelling_menu import add_edit_actions, add_spelling_actions
+from ui.library.sheet.diacritic_inputs import DiacriticLineEdit
+from ui.library.sheet.spelling_menu import add_edit_actions, add_spelling_actions
 
 
 class SheetTitleEdit(DiacriticLineEdit):

@@ -7,7 +7,7 @@ from PyQt6.QtWidgets import (
 )
 
 from components.elided_label import ElidedLabel
-from components.font_list import FontListModel, FontListView, FontRow, row_font, sample_text
+from components.font_picker.font_list import FontListModel, FontListView, FontRow, row_font, sample_text
 from components.icon_button import IconButton, load_icon
 from core.state.font_favorites import favorite_fonts, toggle_favorite
 from helpers.font_catalog import (
@@ -58,6 +58,7 @@ class FontPicker(QWidget):
         QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
         self._entries = self._catalog.entries()
         QApplication.restoreOverrideCursor()
+        self._anchor: QWidget | None = None
         self._family = ""
         self._current_row: FontRow | None = None
         self._reference: FontEntry | None = None
@@ -150,6 +151,7 @@ class FontPicker(QWidget):
 
     def open_below(self, anchor: QWidget, family: str) -> None:
         """Show the picker under a widget, or over it when the screen has no room below, with a family marked as the current."""
+        self._anchor = anchor
         self._family = family
         self._reference = self._catalog.find(family)
         self._current_row = None if self._reference is None else FontRow(self._reference)
@@ -168,6 +170,12 @@ class FontPicker(QWidget):
         self._refresh()
         self._preview_row(None)
         self._search_edit.setFocus()
+
+    def mousePressEvent(self, event) -> None:
+        """A click outside closes the popup; over the anchor it is not replayed to it, so the anchor toggles."""
+        point = self._anchor.mapFromGlobal(event.globalPosition().toPoint())
+        self.setAttribute(Qt.WidgetAttribute.WA_NoMouseReplay, self._anchor.rect().contains(point))
+        super().mousePressEvent(event)
 
     def eventFilter(self, watched, event):
         """Keys that move through the list work while the cursor stays in the search field."""

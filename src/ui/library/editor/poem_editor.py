@@ -15,12 +15,12 @@ from core.text.spelling import spell_checker
 from helpers.lifetime import is_alive
 from settings.config import config
 from themes.theme import theme_manager
-from ui.library.compare_panel import ComparePanel
-from ui.library.find_bar import FindBar
-from ui.library.format_bar import FormatBar
-from ui.library.poem_sheet import PoemSheet
-from ui.library.sheet_area import SheetArea
-from ui.library.spelling_panel import SpellingPanel
+from ui.library.editor.compare_panel import ComparePanel
+from ui.library.editor.find_bar import FindBar
+from ui.library.editor.format_bar import FormatBar
+from ui.library.sheet.poem_sheet import PoemSheet
+from ui.library.sheet.sheet_area import SheetArea
+from ui.library.editor.spelling_panel import SpellingPanel
 
 _SHEET_MINIMUM_HEIGHT = 1123
 _OPEN_FILTER = "Стихи (*.docx *.txt);;Word (*.docx);;Текст (*.txt)"

@@ -11,9 +11,9 @@ from core.text.rich_edit import apply_to_text
 from core.text.search import find_smart_matches
 from helpers.lifetime import is_alive
 from themes.theme import theme_manager
-from ui.library.poem_sheet import PoemSheet
+from ui.library.sheet.poem_sheet import PoemSheet
 from ui.library.rich_text import replace_in_edit
-from ui.library.sheet_marks import BODY_REGION, TITLE_REGION, Span
+from ui.library.sheet.sheet_marks import BODY_REGION, TITLE_REGION, Span
 
 
 def _place(region: str, position: int) -> tuple[bool, int]:

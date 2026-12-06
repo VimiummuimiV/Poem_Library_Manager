@@ -16,8 +16,8 @@ from core.storage.poem_files import read_poem
 from core.text.text_diff import Change, changes_between
 from helpers.files import show_in_file_manager
 from themes.theme import theme_manager
-from ui.library.poem_sheet import PoemSheet
-from ui.library.sheet_area import SheetArea
+from ui.library.sheet.poem_sheet import PoemSheet
+from ui.library.sheet.sheet_area import SheetArea
 
 _SHEET_MINIMUM_HEIGHT = 420
 _LIST_WIDTH = 290

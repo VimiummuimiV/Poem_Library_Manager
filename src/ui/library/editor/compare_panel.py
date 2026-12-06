@@ -9,8 +9,8 @@ from PyQt6.QtWidgets import QHBoxLayout, QLabel, QMenu, QToolButton, QVBoxLayout
 from components.icon_button import IconButton
 from core.text.duplicates import CONTAINS, INSIDE, SHARES, Match
 from helpers.files import show_in_file_manager
-from ui.library.poem_sheet import PoemSheet
-from ui.library.sheet_area import SheetArea
+from ui.library.sheet.poem_sheet import PoemSheet
+from ui.library.sheet.sheet_area import SheetArea
 
 _SHEET_MINIMUM_HEIGHT = 420
 _SCRIPT_NAMES = {"Latin": "Латиница", "Cyrillic": "Кириллица"}

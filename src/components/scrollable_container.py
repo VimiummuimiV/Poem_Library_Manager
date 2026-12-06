@@ -56,14 +56,19 @@ class ScrollableContainer(QWidget):
         content = self._scroll_area.widget()
         if content is None:
             return super().sizeHint()
-        return content.sizeHint().expandedTo(content.minimumSizeHint())
+        return content.sizeHint().expandedTo(content.minimumSizeHint()) + self._frame_size()
 
     def minimumSizeHint(self) -> QSize:
         """Minimum follows the content."""
         content = self._scroll_area.widget()
         if content is None:
             return super().minimumSizeHint()
-        return content.minimumSizeHint()
+        return content.minimumSizeHint() + self._frame_size()
+
+    def _frame_size(self) -> QSize:
+        """The frame the style still reserves around the viewport, which would crop the content."""
+        frame = self._scroll_area.frameWidth() * 2
+        return QSize(frame, frame)
 
     def _scrollbar(self):
         if self._orientation == Qt.Orientation.Vertical:
@@ -88,6 +93,8 @@ class ScrollableContainer(QWidget):
     def eventFilter(self, watched, event):
         """Scroll with the wheel or drag the content with the middle mouse button."""
         if watched not in self._filtered_widgets and watched is not self._scroll_area.viewport():
+            return super().eventFilter(watched, event)
+        if watched.window() is not self.window():  # the popup of a child (a drop-down list) scrolls itself
             return super().eventFilter(watched, event)
 
         kind = event.type()

@@ -31,8 +31,8 @@ from ui.library.library_archive import LibraryArchiveMixin
 from ui.library.library_batch import LibraryBatchMixin
 from ui.library.library_compare import LibraryCompareMixin
 from ui.library.library_order import LibraryOrderMixin
-from ui.library.library_tree import LibraryTree
-from ui.library.poem_editor import PoemEditor
+from ui.library.tree.library_tree import LibraryTree
+from ui.library.editor.poem_editor import PoemEditor
 
 _TREE_PANEL_WIDTH = 320
 

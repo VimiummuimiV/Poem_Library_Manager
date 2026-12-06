@@ -3,7 +3,7 @@ from PyQt6.QtWidgets import (
     QButtonGroup, QCheckBox, QDialog, QDialogButtonBox, QGridLayout, QGroupBox, QLabel, QRadioButton, QVBoxLayout,
 )
 
-from components.font_picker_box import FontPickerBox
+from components.font_picker.font_picker_box import FontPickerBox
 from core.models import DEFAULT_FONT_FAMILY
 from core.text.batch_plan import BatchPlan
 from core.text.spelling import spell_checker

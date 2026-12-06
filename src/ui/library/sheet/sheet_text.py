@@ -15,10 +15,10 @@ from core.text.punctuation import ELLIPSIS, comma_edits, typographic_quote
 from core.text.rich_edit import Edit, apply_to_text
 from core.text.spelling import WORD_PATTERN, spell_checker
 from settings.config import config
-from ui.library.diacritic_inputs import apply_diacritic, is_diacritic_key
+from ui.library.sheet.diacritic_inputs import apply_diacritic, is_diacritic_key
 from ui.library.rich_text import replace_range
-from ui.library.spell_highlighter import SpellHighlighter
-from ui.library.spelling_menu import add_edit_actions, add_spelling_actions
+from ui.library.sheet.spell_highlighter import SpellHighlighter
+from ui.library.sheet.spelling_menu import add_edit_actions, add_spelling_actions
 
 _WORD_SEPARATORS = " .,!?:;…»”)\"\r"
 _DASH_SEPARATORS = " \r"
