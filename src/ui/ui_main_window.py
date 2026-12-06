@@ -179,8 +179,10 @@ class MainWindow(QMainWindow):
     def _show_page_settings(self) -> None:
         dialog = PageDialog(self)
         if dialog.exec() == QDialog.DialogCode.Accepted:
-            dialog.apply()
-            self._library_page.apply_page_margins()
+            if dialog.apply():
+                self._library_page.apply_page_margins()
+            else:
+                self._show_status("Поля страницы не изменились")
 
     def _show_guide(self) -> None:
         view = "analysis" if self._pages.currentWidget() is self._analysis_page else "library"

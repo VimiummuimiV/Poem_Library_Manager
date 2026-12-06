@@ -57,10 +57,14 @@ class PageDialog(QDialog):
         self.setSizeGripEnabled(False)
         self.setFixedSize(self.sizeHint())
 
-    def apply(self) -> None:
-        """Save the margins."""
+    def apply(self) -> bool:
+        """Save the margins; returns True when any of them changed."""
+        changed = False
         for key, box in self._boxes.items():
-            config.set(key, round(box.value(), 2))
+            value = round(box.value(), 2)
+            changed = changed or value != config.get(key)
+            config.set(key, value)
+        return changed
 
     def _apply_preset(self, index: int) -> None:
         margins = self._preset_box.itemData(index)
