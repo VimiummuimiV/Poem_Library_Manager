@@ -181,7 +181,7 @@ class MainWindow(QMainWindow):
 
     def _open_from_review(self, path) -> None:
         self._modules.button(_LIBRARY_PAGE).click()
-        self._library_page.open_result(path, 1)
+        self._library_page.open_and_reveal(path)
 
     def _show_status(self, text: str) -> None:
         self.statusBar().showMessage(text, _STATUS_DURATION_MS)

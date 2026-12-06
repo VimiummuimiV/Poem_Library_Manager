@@ -196,6 +196,11 @@ class LibraryPage(LibraryCompareMixin, LibraryBatchMixin, LibraryOrderMixin, Lib
         self.tree.refresh()
         self._rebuild_index()
 
+    def open_and_reveal(self, path: Path) -> None:
+        """Open a poem and show its place in the tree: its folders expand and its row scrolls to the middle."""
+        self.open_result(path, 1)
+        QTimer.singleShot(0, lambda: self.tree.select_path(path, silent=True))  # again, once the page has its final size
+
     def reload_after_edits_elsewhere(self) -> None:
         """Read the tree, the open files and the duplicates again after files were edited in the review."""
         if self.editor.current_path is not None and not self.editor.current_path.exists():
