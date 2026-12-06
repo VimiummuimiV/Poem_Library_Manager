@@ -1,0 +1,62 @@
+/* Font picker: the popup, its header and the class list. The list itself is painted by FontListDelegate. */
+QFrame#fontPicker {
+    background: $card_bg;
+    border: 1px solid $card_border;
+    border-radius: 10px;
+}
+
+QFrame#fontPreview {
+    background: $desk_bg;
+    border: 1px solid $card_border;
+    border-radius: 8px;
+}
+
+QFrame#fontPreview QLabel {
+    background: transparent;
+    border: none;
+}
+
+QLabel#fontPreviewSample {
+    color: $icon;
+}
+
+QListWidget#fontClassList,
+QListView#fontList {
+    background: transparent;
+    border: none;
+    outline: 0;
+}
+
+QListWidget#fontClassList::item {
+    padding: 5px 6px;
+    margin: 1px 0;
+    border: 1px solid transparent;
+    border-radius: 6px;
+}
+
+QListWidget#fontClassList::item:hover {
+    background: $hover_bg;
+}
+
+QListWidget#fontClassList::item:selected {
+    background: $accent_soft;
+    border: 1px solid $accent;
+}
+
+QPushButton#fontClearButton {
+    border: none;
+    border-radius: 6px;
+    background: transparent;
+    color: $icon;
+    padding: 4px 8px;
+    min-width: 0;
+}
+
+QPushButton#fontClearButton:hover {
+    background: $hover_bg;
+}
+
+QPushButton#fontClearButton:disabled {
+    color: $icon_disabled;
+    background: transparent;
+}

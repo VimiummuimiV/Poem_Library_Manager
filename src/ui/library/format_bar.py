@@ -4,9 +4,10 @@ from functools import partial
 from PyQt6.QtCore import Qt
 from PyQt6.QtGui import QColor, QFont, QTextBlockFormat, QTextCharFormat, QTextCursor
 from PyQt6.QtWidgets import (
-    QColorDialog, QComboBox, QDialog, QFontComboBox, QMenu, QSizePolicy, QToolBar, QToolButton,
+    QColorDialog, QComboBox, QDialog, QMenu, QSizePolicy, QToolBar, QToolButton,
 )
 
+from components.font_picker_box import FontPickerBox
 from components.icon_button import IconButton, load_icon
 from components.scrollable_container import ScrollableContainer
 from core.text.poem_text import detect_language
@@ -14,6 +15,7 @@ from core.text.punctuation import punctuation_edits
 from core.text.rich_edit import apply_to_text
 from core.text.title_case import change_case, next_case
 from core.text.transliteration import cyrillic_edits, latin_edits
+from helpers.font_catalog import FontStyle
 from helpers.lifetime import is_alive
 from ui.dialogs.typing_dialog import TypingDialog
 from ui.library.poem_sheet import PoemSheet
@@ -45,7 +47,7 @@ class FormatBar(ScrollableContainer):
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
         self._sheet: PoemSheet | None = None
         self._on_spelling_toggled = on_spelling_toggled
-        self._font_box = QFontComboBox()
+        self._font_box = FontPickerBox()
         self._font_box.setFixedWidth(_FONT_BOX_WIDTH)
         self._font_box.setToolTip("Шрифт")
         self._size_box = QComboBox()
@@ -95,7 +97,7 @@ class FormatBar(ScrollableContainer):
             self._strike_button, color_button, highlight_button, clear_button, *alignment_buttons, case_button,
         )
         self._text_widgets = (script_button, punctuation_button)
-        self._font_box.textActivated.connect(self._set_family)
+        self._font_box.font_chosen.connect(self._set_font)
         self._size_box.textActivated.connect(self._set_size)
         self._size_box.lineEdit().returnPressed.connect(lambda: self._set_size(self._size_box.currentText()))
         self._bold_button.clicked.connect(lambda: self._sheet.body_edit.toggle_bold())
@@ -134,7 +136,7 @@ class FormatBar(ScrollableContainer):
         edit = self._sheet.body_edit
         text_format = edit.currentCharFormat()
         font = text_format.font().resolve(edit.document().defaultFont())
-        self._font_box.setCurrentFont(QFont(font.family()))
+        self._font_box.set_family(font.family())
         self._size_box.setEditText(f"{font.pointSizeF():g}")
         self._bold_button.setChecked(edit.fontWeight() >= QFont.Weight.DemiBold)
         self._italic_button.setChecked(edit.fontItalic())
@@ -164,9 +166,13 @@ class FormatBar(ScrollableContainer):
         self._sheet.body_edit.mergeCurrentCharFormat(text_format)
         self._sheet.body_edit.setFocus()
 
-    def _set_family(self, family: str) -> None:
+    def _set_font(self, family: str, style: FontStyle | None) -> None:
+        """Set the family; a chosen style also sets bold and italic."""
         text_format = QTextCharFormat()
         text_format.setFontFamilies([family])
+        if style is not None:
+            text_format.setFontWeight(QFont.Weight.Bold if style.bold else QFont.Weight.Normal)
+            text_format.setFontItalic(style.italic)
         self._merge_format(text_format)
 
     def _set_size(self, text: str) -> None:

@@ -1,10 +1,9 @@
 """The dialog of a batch change: any steps can be ticked together, for every file in the selection."""
-from PyQt6.QtGui import QFont
 from PyQt6.QtWidgets import (
-    QButtonGroup, QCheckBox, QDialog, QDialogButtonBox, QFontComboBox, QGridLayout, QGroupBox, QLabel,
-    QRadioButton, QVBoxLayout,
+    QButtonGroup, QCheckBox, QDialog, QDialogButtonBox, QGridLayout, QGroupBox, QLabel, QRadioButton, QVBoxLayout,
 )
 
+from components.font_picker_box import FontPickerBox
 from core.models import DEFAULT_FONT_FAMILY
 from core.text.batch_plan import BatchPlan
 from core.text.spelling import spell_checker
@@ -90,18 +89,18 @@ class BatchDialog(QDialog):
     def _checked(self, buttons: dict[str, QRadioButton]) -> str:
         return next(key for key, button in buttons.items() if button.isChecked())
 
-    def _font_row(self, label: str, family: str | None) -> tuple[QCheckBox, QFontComboBox]:
+    def _font_row(self, label: str, family: str | None) -> tuple[QCheckBox, FontPickerBox]:
         check = QCheckBox(label)
-        combo = QFontComboBox()
-        combo.setCurrentFont(QFont(family or DEFAULT_FONT_FAMILY))
+        combo = FontPickerBox()
+        combo.set_family(family or DEFAULT_FONT_FAMILY)
         check.setChecked(family is not None)
         combo.setEnabled(family is not None)
         check.toggled.connect(combo.setEnabled)
         return check, combo
 
-    def _family(self, row: tuple[QCheckBox, QFontComboBox]) -> str | None:
+    def _family(self, row: tuple[QCheckBox, FontPickerBox]) -> str | None:
         check, combo = row
-        return combo.currentFont().family() if check.isChecked() else None
+        return combo.family() if check.isChecked() else None
 
     def _update_buttons(self) -> None:
         self._buttons.button(QDialogButtonBox.StandardButton.Ok).setEnabled(not self.plan().is_empty())
