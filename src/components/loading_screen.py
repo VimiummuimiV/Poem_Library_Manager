@@ -1,5 +1,4 @@
 """The loading screen: a separate process, so its spinner keeps turning while the main process is busy building the window."""
-import math
 import multiprocessing
 import sys
 import time
@@ -14,17 +13,15 @@ _SPINNER_SIZE = 48
 _LINE_WIDTH = 5
 _FRAME_INTERVAL_MS = 16
 _POLL_INTERVAL_MS = 10
-_TURN_SECONDS = 1.4  # one turn of the arc
-_BREATH_SECONDS = 1.6  # the arc grows and shrinks once in this time
-_MINIMUM_SWEEP = 30  # degrees
-_MAXIMUM_SWEEP = 270
+_TURN_SECONDS = 1.0  # one turn of the arc
+_SWEEP = 100  # degrees, the length of the arc
 _FULL_TURN = 360
 _DEGREE_UNITS = 16  # Qt measures arc angles in sixteenths of a degree
 _TRACK_ALPHA = 40
 
 
 class _Spinner(QWidget):
-    """A frameless window over the client area of the main window: the background color and a circular arc whose angle follows the clock."""
+    """A frameless window over the client area of the main window: the background color and a circular arc turning at a constant speed, its angle follows the clock."""
 
     def __init__(self, background: str, accent: str):
         super().__init__()
@@ -51,8 +48,6 @@ class _Spinner(QWidget):
         painter.fillRect(self.rect(), self._background)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
         elapsed = time.monotonic() - self._started_at
-        breath = (1 - math.cos(2 * math.pi * elapsed / _BREATH_SECONDS)) / 2
-        sweep = _MINIMUM_SWEEP + (_MAXIMUM_SWEEP - _MINIMUM_SWEEP) * breath
         start = -elapsed / _TURN_SECONDS * _FULL_TURN  # minus: clockwise
         square = QRectF(0, 0, _SPINNER_SIZE - _LINE_WIDTH, _SPINNER_SIZE - _LINE_WIDTH)
         square.moveCenter(QRectF(self.rect()).center())
@@ -63,7 +58,7 @@ class _Spinner(QWidget):
         arc_pen = QPen(self._accent, _LINE_WIDTH)
         arc_pen.setCapStyle(Qt.PenCapStyle.RoundCap)
         painter.setPen(arc_pen)
-        painter.drawArc(square, int(start * _DEGREE_UNITS), int(-sweep * _DEGREE_UNITS))
+        painter.drawArc(square, int(start * _DEGREE_UNITS), -_SWEEP * _DEGREE_UNITS)
 
 
 def _run(connection: Connection, background: str, accent: str) -> None:
