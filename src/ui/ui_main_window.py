@@ -1,12 +1,12 @@
 """The main window: a module bar on the left (analysis, library, batch review) and the module screens."""
-from PyQt6.QtCore import QByteArray, QEventLoop
+from PyQt6.QtCore import QByteArray
 from PyQt6.QtGui import QKeySequence, QShortcut
 from PyQt6.QtWidgets import (
-    QApplication, QButtonGroup, QFrame, QHBoxLayout, QMainWindow, QStackedWidget, QVBoxLayout, QWidget,
+    QButtonGroup, QFrame, QHBoxLayout, QMainWindow, QStackedWidget, QVBoxLayout, QWidget,
 )
 
 from components.icon_button import IconButton
-from components.loading_overlay import LoadingOverlay
+from components.loading_overlay import LoadingOverlay, keep_turning
 from core.state.ui_state import ui_state
 from core.workers.dictionary_worker import DictionaryWorker
 from themes.theme import theme_manager
@@ -45,15 +45,15 @@ class MainWindow(QMainWindow):
         loading.start()
         self.show()
         loading.repaint()
-        self._keep_turning()
+        keep_turning()
         self.setWindowOpacity(1)
 
         self._analysis_page = AnalysisPage()
-        self._keep_turning()
+        keep_turning()
         self._library_page = LibraryPage()
-        self._keep_turning()
+        keep_turning()
         self._review_page = ReviewPage()
-        self._keep_turning()
+        keep_turning()
         self._pages = QStackedWidget()
         self._pages.addWidget(self._analysis_page)
         self._pages.addWidget(self._library_page)
@@ -107,7 +107,7 @@ class MainWindow(QMainWindow):
         content_layout.addWidget(self._pages, 1)
         self.setCentralWidget(central)
         loading.raise_()
-        self._keep_turning()
+        keep_turning()
         self._search_panel = SearchPanel(self._library_page.search, self._library_page.is_indexing, central)
         self._modules = group
 
@@ -161,10 +161,6 @@ class MainWindow(QMainWindow):
         super().resizeEvent(event)
         if not self._is_loading and self._search_panel.isVisible():
             self._search_panel.reposition()
-
-    def _keep_turning(self) -> None:
-        """Let the loading screen repaint between the heavy steps of building the window; the user's input waits."""
-        QApplication.processEvents(QEventLoop.ProcessEventsFlag.ExcludeUserInputEvents)
 
     def _show_update_available(self, available: bool) -> None:
         self._update_button.setToolTip("Доступно обновление" if available else "Проверить обновления")

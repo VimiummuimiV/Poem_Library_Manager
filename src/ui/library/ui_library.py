@@ -10,6 +10,7 @@ from PyQt6.QtWidgets import (
 
 from components.elided_label import ElidedLabel
 from components.icon_button import IconButton, load_icon
+from components.loading_overlay import keep_turning
 from components.progress_indicator import ProgressIndicator
 from components.scroll_top_button import ScrollTopButton
 from core.models import PoemDocument
@@ -75,7 +76,9 @@ class LibraryPage(LibraryCompareMixin, LibraryBatchMixin, LibraryOrderMixin, Lib
         self._progress_indicator = ProgressIndicator()
         self._index_progress_title = "Чтение стихотворений"
         self.tree = LibraryTree()
+        keep_turning()
         self.editor = PoemEditor()
+        keep_turning()
         self.collection_view = CollectionView()
         self._views = QStackedWidget()
         self._views.addWidget(self.editor)
@@ -170,6 +173,7 @@ class LibraryPage(LibraryCompareMixin, LibraryBatchMixin, LibraryOrderMixin, Lib
         self.editor.compare.promote_requested.connect(self.promote_copy)
         QApplication.instance().applicationStateChanged.connect(self._on_application_state)
 
+        keep_turning()
         self.set_root(get_library_root())
 
     def set_root(self, root: Path) -> None:

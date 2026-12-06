@@ -8,6 +8,7 @@ from PyQt6.QtWidgets import QFileDialog, QHBoxLayout, QSplitter, QVBoxLayout, QW
 
 from components.badge_button import BadgeButton
 from components.icon_button import IconButton
+from components.loading_overlay import keep_turning
 from components.zoom_shortcuts import add_zoom_shortcuts
 from core.storage.collection_files import is_collection
 from core.storage.poem_files import POEM_SUFFIX, TEXT_SUFFIX
@@ -56,6 +57,7 @@ class PoemEditor(QWidget):
         self._copies_button = BadgeButton(
             "line/file-copy-line.svg", "Дубликатов: {count}. Сравнить", "duplicateBadge", "duplicate"
         )
+        keep_turning()
         self.format_bar = FormatBar(self.refresh_spelling)
         self.find_bar = FindBar(self.active_sheet)
         self.area = SheetArea("editor_zoom")

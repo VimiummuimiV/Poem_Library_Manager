@@ -2,9 +2,9 @@
 import math
 import time
 
-from PyQt6.QtCore import QEvent, QObject, QRectF, Qt, QTimer
+from PyQt6.QtCore import QEvent, QEventLoop, QObject, QRectF, Qt, QTimer
 from PyQt6.QtGui import QColor, QPainter, QPen
-from PyQt6.QtWidgets import QWidget
+from PyQt6.QtWidgets import QApplication, QWidget
 
 from themes.theme import theme_manager
 
@@ -18,6 +18,11 @@ _MAXIMUM_SWEEP = 270
 _FULL_TURN = 360
 _DEGREE_UNITS = 16  # Qt measures arc angles in sixteenths of a degree
 _TRACK_ALPHA = 40
+
+
+def keep_turning() -> None:
+    """Let the loading screen repaint between the heavy steps of building the window; the user's input waits."""
+    QApplication.processEvents(QEventLoop.ProcessEventsFlag.ExcludeUserInputEvents)
 
 
 class LoadingOverlay(QWidget):
