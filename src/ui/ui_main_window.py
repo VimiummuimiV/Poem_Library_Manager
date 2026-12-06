@@ -40,10 +40,13 @@ class MainWindow(QMainWindow):
         geometry = ui_state.get("window_geometry")
         if geometry:
             self.restoreGeometry(QByteArray.fromBase64(geometry.encode()))
+        self.setWindowOpacity(0)  # the native window is white until its first paint; it stays invisible till then
         loading = LoadingOverlay(self)
         loading.start()
         self.show()
+        loading.repaint()
         self._keep_turning()
+        self.setWindowOpacity(1)
 
         self._analysis_page = AnalysisPage()
         self._keep_turning()
