@@ -80,6 +80,7 @@ class SearchPanel(TogglePanel, QFrame):
         close_button = IconButton("line/close-line.svg", "Закрыть (Esc)")
         self._summary_label = QLabel()
         self._summary_label.setObjectName("mutedLabel")
+        self._summary_label.hide()
         self._results = QTreeWidget()
         self._results.setHeaderHidden(True)
         self._results.setIndentation(14)
@@ -173,7 +174,8 @@ class SearchPanel(TogglePanel, QFrame):
         query = self._input.text().strip()
         self._results.clear()
         if not query:
-            self._summary_label.setText("")
+            self._summary_label.clear()
+            self._summary_label.hide()
             self._results.hide()
             self.reposition()
             return
@@ -183,6 +185,7 @@ class SearchPanel(TogglePanel, QFrame):
         self._results.expandAll()
         self._results.setVisible(bool(results.hits))
         self._summary_label.setText(self._summary(results))
+        self._summary_label.show()
         self.reposition()
 
     def _summary(self, results: SearchResults) -> str:
