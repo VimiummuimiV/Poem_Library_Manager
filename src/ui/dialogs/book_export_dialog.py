@@ -20,6 +20,8 @@ _EXPORT_FOLDER = "Экспорт"
 _FIELD_WIDTH = 300
 _PAGED_HINT = "Только для форматов с листами: PDF, IDML, HTML"
 _DEFAULT_FORMATS = ["pdf", "epub"]
+_CONTENTS_NONE, _CONTENTS_START, _CONTENTS_END = "none", "start", "end"
+_CONTENTS_CHOICES = ((_CONTENTS_NONE, "Нет"), (_CONTENTS_START, "В начале"), (_CONTENTS_END, "В конце"))
 
 
 class BookExportDialog(QDialog):
@@ -52,8 +54,12 @@ class BookExportDialog(QDialog):
         self._numbers_box.setChecked(saved.get("page_numbers", True))
         self._titles_box = QCheckBox("Названия стихов")
         self._titles_box.setChecked(look.titles)
-        self._contents_box = QCheckBox("Содержание")
-        self._contents_box.setChecked(look.contents)
+        self._contents_box = QComboBox()
+        for key, label in _CONTENTS_CHOICES:
+            self._contents_box.addItem(label, key)
+        self._contents_box.setCurrentIndex(self._contents_box.findData(
+            _CONTENTS_NONE if not look.contents else _CONTENTS_END if look.contents_at_end else _CONTENTS_START,
+        ))
         self._gap_box = QCheckBox("Пустая строка после названия")
         self._gap_box.setChecked(look.blank_after_title)
         for widget in (self._size_box, self._placement_box, self._numbers_box):
@@ -76,7 +82,7 @@ class BookExportDialog(QDialog):
         form_layout.addRow("", self._numbers_box)
         form_layout.addRow("", self._titles_box)
         form_layout.addRow("", self._gap_box)
-        form_layout.addRow("", self._contents_box)
+        form_layout.addRow("Содержание", self._contents_box)
         main_layout = QVBoxLayout(self)
         main_layout.addLayout(form_layout)
         main_layout.addWidget(self._buttons)
@@ -108,8 +114,8 @@ class BookExportDialog(QDialog):
         return ExportOptions(
             margins_cm=margins, author=self._author_edit.text().strip(), page_size=self._size_box.currentText(),
             page_numbers=self._numbers_box.isChecked(), placement=self._placement_box.currentData(),
-            titles=self._titles_box.isChecked(), contents=self._contents_box.isChecked(),
-            blank_after_title=self._gap_box.isChecked(),
+            titles=self._titles_box.isChecked(), contents=self._contents_box.currentData() != _CONTENTS_NONE,
+            contents_at_end=self._contents_box.currentData() == _CONTENTS_END, blank_after_title=self._gap_box.isChecked(),
         )
 
     def _update_state(self) -> None:

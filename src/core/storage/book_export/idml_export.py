@@ -199,19 +199,24 @@ def _paragraph_xml(style: str, content: str, attributes: str = "") -> str:
     return f'<ParagraphStyleRange AppliedParagraphStyle="ParagraphStyle/{style}"{attributes}>{content}{ending}</ParagraphStyleRange>'
 
 
+def _contents_paragraphs(poems: list[PoemDocument], attributes: str) -> list[str]:
+    heading = _paragraph_xml("ContentsHeading", _run_xml(CONTENTS_HEADING, False, False, False, False), attributes)
+    return [heading] + [
+        _paragraph_xml("ContentsEntry", _run_xml(f"{number}. {poem_title(poem)}", False, False, False, False))
+        for number, poem in enumerate(poems, 1)
+    ]
+
+
 def _book_story(poems: list[PoemDocument], title: str, options: ExportOptions) -> str:
     paragraphs = [_paragraph_xml("BookTitle", _run_xml(title, False, False, False, False))]
     if options.author:
         paragraphs.append(_paragraph_xml("BookAuthor", _run_xml(options.author, False, False, False, False)))
-    if options.contents:
-        paragraphs.append(_paragraph_xml("ContentsHeading", _run_xml(CONTENTS_HEADING, False, False, False, False)))
-        paragraphs += [
-            _paragraph_xml("ContentsEntry", _run_xml(f"{number}. {poem_title(poem)}", False, False, False, False))
-            for number, poem in enumerate(poems, 1)
-        ]
+    contents_first = options.contents and not options.contents_at_end
+    if contents_first:
+        paragraphs += _contents_paragraphs(poems, "")
     keep = options.placement == PLACEMENT_KEEP_TOGETHER
     for number, poem in enumerate(poems, 1):
-        starts_page = number == 1 and options.contents and options.placement != PLACEMENT_NEW_PAGE
+        starts_page = number == 1 and contents_first and options.placement != PLACEMENT_NEW_PAGE
         if options.titles:
             paragraphs.append(_paragraph_xml(
                 "PoemTitle", _run_xml(poem_title(poem), False, False, False, False), ' StartParagraph="NextPage"' if starts_page else "",
@@ -225,6 +230,8 @@ def _book_story(poems: list[PoemDocument], title: str, options: ExportOptions) -
                 attributes += ' KeepLinesTogether="true"'
             separator = f"<CharacterStyleRange {_NO_CHARACTER_STYLE}><Content>{_LINE_BREAK}</Content></CharacterStyleRange>"
             paragraphs.append(_paragraph_xml("PoemStanza", separator.join(_line_xml(line) for line in group), attributes))
+    if options.contents and options.contents_at_end:
+        paragraphs += _contents_paragraphs(poems, ' StartParagraph="NextPage"')
     return _story_part(_BOOK_STORY, "".join(paragraphs))
 
 

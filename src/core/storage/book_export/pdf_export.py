@@ -106,17 +106,23 @@ def _poem_flowables(poem: PoemDocument, number: int, styles: dict[str, Paragraph
     return flowables
 
 
+def _contents_flowables(styles: dict[str, ParagraphStyle]) -> list:
+    """The heading and the list of poems, filled in by the second pass of the build."""
+    contents = TableOfContents()
+    contents.levelStyles = [styles["entry"]]
+    contents.dotsMinLevel = 0
+    return [Paragraph(CONTENTS_HEADING, styles["heading"]), contents]
+
+
 def _story(poems: list[PoemDocument], title: str, options: ExportOptions, styles: dict[str, ParagraphStyle]) -> tuple[list, bool]:
     """The flowables of the whole book; also tells whether it has a contents list that needs a second pass."""
     story: list = [Paragraph(xml_text(title), styles["book"])]
     if options.author:
         story.append(Paragraph(xml_text(options.author), styles["author"]))
-    if options.contents:
-        contents = TableOfContents()
-        contents.levelStyles = [styles["entry"]]
-        contents.dotsMinLevel = 0
-        story += [Spacer(1, styles["entry"].leading), Paragraph(CONTENTS_HEADING, styles["heading"]), contents]
-    if options.contents or options.placement == PLACEMENT_NEW_PAGE:
+    contents_first = options.contents and not options.contents_at_end
+    if contents_first:
+        story += [Spacer(1, styles["entry"].leading), *_contents_flowables(styles)]
+    if contents_first or options.placement == PLACEMENT_NEW_PAGE:
         story.append(PageBreak())
     for number, poem in enumerate(poems, 1):
         if number > 1 and options.placement == PLACEMENT_NEW_PAGE:
@@ -126,6 +132,8 @@ def _story(poems: list[PoemDocument], title: str, options: ExportOptions, styles
             story.append(KeepTogether(flowables))
         else:
             story.extend(flowables)
+    if options.contents and options.contents_at_end:
+        story += [PageBreak(), *_contents_flowables(styles)]
     return story, options.contents
 
 

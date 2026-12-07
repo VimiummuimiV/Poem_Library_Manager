@@ -59,6 +59,7 @@ class ExportOptions:
     placement: str = PLACEMENT_NEW_PAGE
     titles: bool = True
     contents: bool = False
+    contents_at_end: bool = False
     blank_after_title: bool = True
 
     @property

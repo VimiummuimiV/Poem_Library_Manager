@@ -64,7 +64,8 @@ def _page_style(options: ExportOptions) -> str:
         PLACEMENT_KEEP_TOGETHER: ".poem { break-inside: avoid; }",
         PLACEMENT_CONTINUOUS: "",
     }[options.placement]
-    return "@media print {\n" + "".join(rules) + "\n" + placement + "\n}"
+    contents = "nav { break-before: page; }" if options.contents_at_end else "nav { break-after: page; }"
+    return "@media print {\n" + "".join(rules) + "\n" + placement + "\n" + contents + "\n}"
 
 
 def export_html(poems: list[PoemDocument], title: str, target: Path, options: ExportOptions) -> None:
@@ -81,8 +82,9 @@ def export_html(poems: list[PoemDocument], title: str, target: Path, options: Ex
     body = "\n".join(poem_html(poem, number, options) for number, poem in enumerate(poems, 1))
     style = base_style(options) + "body { max-width: 40em; margin: 2em auto; padding: 0 1em; }\n.poem { margin-top: 2.5em; }\n" \
         f"body {{ font-size: {book_size(poems)}pt; }}\nnav ol {{ padding-left: 1.5em; }}\n" + _page_style(options)
+    parts = f"{body}\n{contents}" if options.contents_at_end else f"{contents}\n{body}"
     document = (
         f'<!DOCTYPE html>\n<html lang="{book_language(poems)}">\n<head>\n<meta charset="utf-8">\n'
-        f"<title>{xml_text(title)}</title>\n<style>\n{style}\n</style>\n</head>\n<body>\n{heading}\n{contents}\n{body}\n</body>\n</html>\n"
+        f"<title>{xml_text(title)}</title>\n<style>\n{style}\n</style>\n</head>\n<body>\n{heading}\n{parts}\n</body>\n</html>\n"
     )
     target.write_text(document, encoding="utf-8")
