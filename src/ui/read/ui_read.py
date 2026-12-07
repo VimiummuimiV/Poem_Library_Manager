@@ -221,6 +221,7 @@ class ReadView(QFrame):
         self._paper = not self._paper
         self._save_state()
         self._apply_look()
+        self._reload()  # the new style drops the fonts set in code
 
     def _apply_look(self) -> None:
         self._look_button.set_icon_name(*(_PLAIN_LOOK if self._paper else _PAPER_LOOK))
