@@ -233,6 +233,13 @@ class LibraryPage(LibraryCompareMixin, LibraryBatchMixin, LibraryOrderMixin, Lib
         self.tree.select_path(path, silent=True)
         self.editor.go_to_line(line)
 
+    def reading_list(self) -> tuple[list[Path], Path | None]:
+        """The poems in the order of the tree and the one open in the editor; the open poem is saved first, None when it cannot be."""
+        if not self.commit():
+            return [], None
+        opened = self.editor.current_path if self._views.currentWidget() is self.editor else None
+        return self.tree.library.poem_paths(), opened
+
     def show_editor(self) -> None:
         """Show the poem editor and mark its file in the tree."""
         self._views.setCurrentWidget(self.editor)

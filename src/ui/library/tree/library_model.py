@@ -99,6 +99,18 @@ class LibraryModel(QStandardItemModel):
                 return QModelIndex()
         return item.index() if item is not self.invisibleRootItem() else QModelIndex()
 
+    def poem_paths(self, parent: QModelIndex = QModelIndex()) -> list[Path]:
+        """Every poem file in the order of the tree, collections left out."""
+        paths = []
+        for row in range(self.rowCount(parent)):
+            index = self.index(row, 0, parent)
+            path = self.path_of(index)
+            if self.is_folder(index):
+                paths += self.poem_paths(index)
+            elif not _is_collection_path(path):
+                paths.append(path)
+        return paths
+
     def folder_indexes(self, parent: QModelIndex = QModelIndex()):
         """Yield the index of every folder in the tree."""
         for row in range(self.rowCount(parent)):

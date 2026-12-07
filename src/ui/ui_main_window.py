@@ -1,5 +1,7 @@
 """The main window: a module bar on the left (analysis, library, batch review) and the module screens."""
-from PyQt6.QtCore import QByteArray
+from pathlib import Path
+
+from PyQt6.QtCore import QByteArray, Qt
 from PyQt6.QtGui import QKeySequence, QShortcut
 from PyQt6.QtWidgets import (
     QApplication, QButtonGroup, QDialog, QFrame, QHBoxLayout, QMainWindow, QStackedWidget, QVBoxLayout, QWidget,
@@ -14,6 +16,7 @@ from ui.analysis.ui_analysis import AnalysisPage
 from ui.dialogs.guide.guide_dialog import show_guide
 from ui.dialogs.page_dialog import PageDialog
 from ui.library.ui_library import LibraryPage
+from ui.read.ui_read import ReadView
 from ui.review.ui_review import ReviewPage
 from ui.search.ui_search import SearchPanel
 from ui.update_controller import UpdateController
@@ -90,6 +93,11 @@ class MainWindow(QMainWindow):
             icon_size=_SIDEBAR_ICON_SIZE, object_name="sidebarButton",
         )
         sidebar_layout.addWidget(self._update_button)
+        read_button = IconButton(
+            "line/book-open-line.svg", "Режим чтения (F11)", size=_SIDEBAR_BUTTON_SIZE,
+            icon_size=_SIDEBAR_ICON_SIZE, object_name="sidebarButton",
+        )
+        sidebar_layout.addWidget(read_button)
         page_button = IconButton(
             "line/page-margin-line.svg", "Поля страницы для всех DOCX", size=_SIDEBAR_BUTTON_SIZE,
             icon_size=_SIDEBAR_ICON_SIZE, object_name="sidebarButton",
@@ -101,14 +109,18 @@ class MainWindow(QMainWindow):
         )
         sidebar_layout.addWidget(theme_button)
 
-        central = QWidget()
-        content_layout = QHBoxLayout(central)
+        workspace = QWidget()
+        content_layout = QHBoxLayout(workspace)
         content_layout.setContentsMargins(0, 0, 0, 0)
         content_layout.setSpacing(0)
         content_layout.addWidget(sidebar)
         content_layout.addWidget(self._pages, 1)
-        self.setCentralWidget(central)
-        self._search_panel = SearchPanel(self._library_page.search, self._library_page.is_indexing, central)
+        self._read_view = ReadView()
+        self._screens = QStackedWidget()
+        self._screens.addWidget(workspace)
+        self._screens.addWidget(self._read_view)
+        self.setCentralWidget(self._screens)
+        self._search_panel = SearchPanel(self._library_page.search, self._library_page.is_indexing, workspace)
         self._modules = group
 
         search_button.clicked.connect(self._toggle_search)
@@ -117,6 +129,9 @@ class MainWindow(QMainWindow):
         group.idClicked.connect(self._show_page)
         theme_button.clicked.connect(theme_manager.toggle)
         page_button.clicked.connect(self._show_page_settings)
+        read_button.clicked.connect(self._start_reading)
+        QShortcut(QKeySequence(Qt.Key.Key_F11), self, self._toggle_reading)
+        self._read_view.closed.connect(self._stop_reading)
         self._analysis_page.status_message.connect(self._show_status)
         self._library_page.status_message.connect(self._show_status)
         self._library_page.batch_finished.connect(self._show_review)
@@ -175,6 +190,28 @@ class MainWindow(QMainWindow):
     def _open_search_result(self, path, line: int) -> None:
         self._modules.button(1).click()
         self._library_page.open_result(path, line)
+
+    def _toggle_reading(self) -> None:
+        if self._screens.currentWidget() is self._read_view:
+            self._read_view.leave()
+        else:
+            self._start_reading()
+
+    def _start_reading(self) -> None:
+        """Cover the window with the reading mode, beginning at the poem open in the library."""
+        paths, current = self._library_page.reading_list()
+        if not paths:
+            self._show_status("В библиотеке нет стихов для чтения")
+            return
+        self._search_panel.hide()
+        self._read_view.start(paths, current)
+        self._screens.setCurrentWidget(self._read_view)
+
+    def _stop_reading(self, last: Path | None) -> None:
+        """Leave the reading mode and open the poem that was read last."""
+        self._screens.setCurrentIndex(0)
+        if last is not None and self._pages.currentWidget() is self._library_page:
+            self._library_page.open_and_reveal(last)
 
     def _show_page_settings(self) -> None:
         dialog = PageDialog(self)

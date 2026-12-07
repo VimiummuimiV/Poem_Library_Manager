@@ -1,0 +1,33 @@
+/* Reading mode: the whole window shows one poem in a column, on the desk like a sheet or as plain text. */
+QFrame#readView {
+    background: $card_bg;
+}
+
+QFrame#readView[paper="true"] {
+    background: $desk_bg;
+}
+
+QFrame#readColumn {
+    background: transparent;
+    border: none;
+}
+
+QFrame#readColumn[paper="true"] {
+    background: $paper_bg;
+    border: 1px solid $paper_border;
+    border-radius: 2px;
+}
+
+QLabel#readTitle,
+QTextEdit#readText {
+    background: transparent;
+    border: none;
+    color: $icon;
+    selection-background-color: $selection_bg;
+    selection-color: $selection_text;
+}
+
+QLabel#readTitle[paper="true"],
+QTextEdit#readText[paper="true"] {
+    color: $paper_text;
+}
