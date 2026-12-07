@@ -25,6 +25,7 @@ _TITLE_SCALE = 1.5
 _PAPER_LOOK = ("line/file-list-3-line.svg", "Вид: лист на столе")
 _PLAIN_LOOK = ("line/text-line.svg", "Вид: просто текст")
 _SCROLL_BAR_ALLOWANCE = 8
+_SCROLL_LINES = 3
 _UNREADABLE = "Не удалось прочитать файл"
 
 
@@ -65,7 +66,7 @@ class _ReadText(QTextEdit):
 
 
 class ReadView(QFrame):
-    """Poems of the library one after another, read in a column; Esc leaves, the arrows turn the page."""
+    """Poems of the library one after another, read in a column; Esc or Q leaves, the arrows or H and L turn the page, J and K scroll (Vim keys, also on the Russian layout)."""
 
     closed = pyqtSignal(object)
 
@@ -125,9 +126,16 @@ class ReadView(QFrame):
         self._bigger_button.clicked.connect(lambda: self._step_zoom(1))
         self._look_button.clicked.connect(self._toggle_look)
         self._text_edit.zoom_requested.connect(self._step_zoom)
-        QShortcut(QKeySequence(Qt.Key.Key_Escape), self, self.leave)
-        QShortcut(QKeySequence(Qt.Key.Key_Left), self, lambda: self._turn(-1))
-        QShortcut(QKeySequence(Qt.Key.Key_Right), self, lambda: self._turn(1))
+        for keys in (Qt.Key.Key_Escape, "Q", "Й"):
+            QShortcut(QKeySequence(keys), self, self.leave)
+        for keys in (Qt.Key.Key_Left, "H", "Р"):
+            QShortcut(QKeySequence(keys), self, lambda: self._turn(-1))
+        for keys in (Qt.Key.Key_Right, "L", "Д"):
+            QShortcut(QKeySequence(keys), self, lambda: self._turn(1))
+        for keys in ("J", "О"):
+            QShortcut(QKeySequence(keys), self, lambda: self._scroll(1))
+        for keys in ("K", "Л"):
+            QShortcut(QKeySequence(keys), self, lambda: self._scroll(-1))
         add_zoom_shortcuts(self, self._step_zoom, self._reset_zoom)
         theme_manager.theme_changed.connect(self._reload)  # a new stylesheet drops the fonts set in code
         self._apply_look()
@@ -142,6 +150,10 @@ class ReadView(QFrame):
     def leave(self) -> None:
         """Ask the window to close the reading mode, telling it which poem was read last."""
         self.closed.emit(self._paths[self._position] if self._paths else None)
+
+    def _scroll(self, direction: int) -> None:
+        scroll_bar = self._text_edit.verticalScrollBar()
+        scroll_bar.setValue(scroll_bar.value() + direction * _SCROLL_LINES * scroll_bar.singleStep())
 
     def _turn(self, direction: int) -> None:
         position = self._position + direction
