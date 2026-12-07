@@ -3,6 +3,7 @@ from pathlib import Path
 
 from PyQt6.QtWidgets import QMessageBox
 
+from components.timed_progress_dialog import TimedProgressDialog
 from core.state import collection_sources
 from core.storage.collection_files import (
     COLLECTION_PREFIX, COLLECTIONS_FOLDER, CollectionOptions, is_collection, write_collection,
@@ -12,10 +13,14 @@ from core.storage.numbering import (
     apply_numbers, next_number, numbers_to_exchange, numbers_to_insert, numbers_to_swap, ordered_poems,
     split_number, taken_numbers,
 )
-from helpers.files import natural_key
+from core.workers.book_export_worker import BookExportWorker
+from helpers.files import natural_key, show_in_file_manager
+from ui.dialogs.book_export_dialog import BookExportDialog
 from ui.dialogs.collection_dialog import CollectionDialog
 from ui.dialogs.number_dialog import NumberDialog
 from ui.dialogs.order_dialog import OrderDialog
+
+_EXPORT_TITLE = "Экспорт сборника"
 
 
 class LibraryOrderMixin:
@@ -130,6 +135,25 @@ class LibraryOrderMixin:
                 return
         found = [source for source in sources if source.is_file()]
         self._build_collection(path, self._collection_name(path), found, options)
+
+    def export_collection(self, path: Path) -> None:
+        """Write a collection in other formats (PDF, IDML, EPUB, FB2, HTML, TXT) into a folder."""
+        dialog = BookExportDialog(path, parent=self)
+        if not dialog.exec():
+            return
+        keys = dialog.keys()
+        worker = BookExportWorker(path, self._collection_name(path), dialog.folder(), keys, dialog.options())
+        progress = TimedProgressDialog(_EXPORT_TITLE, len(keys), self)
+        worker.progress.connect(progress.setValue)
+        worker.finished.connect(progress.accept)
+        worker.start()
+        progress.exec()
+        worker.wait()
+        if worker.errors:
+            QMessageBox.warning(self, _EXPORT_TITLE, "Ошибки:\n" + "\n".join(worker.errors))
+        if worker.written:
+            self.status_message.emit(f"Экспорт: файлов {len(worker.written)} за {progress.elapsed_text()}, папка {dialog.folder()}")
+            show_in_file_manager(dialog.folder())
 
     def _collection_name(self, path: Path) -> str:
         """The heading of an existing collection: its file name without the _1 ending."""

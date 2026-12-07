@@ -5,3 +5,4 @@ spylls
 rapidfuzz
 numpy
 lxml
+reportlab

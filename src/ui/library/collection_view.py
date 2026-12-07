@@ -26,6 +26,7 @@ class CollectionView(QWidget):
     close_requested = pyqtSignal()
     edit_requested = pyqtSignal(object)
     rebuild_requested = pyqtSignal(object)
+    export_requested = pyqtSignal(object)
     source_requested = pyqtSignal(object)
 
     def __init__(self, parent=None):
@@ -41,6 +42,7 @@ class CollectionView(QWidget):
         self._source_button = IconButton("line/file-edit-line.svg", "Править этот стих в редакторе")
         self._edit_button = IconButton("line/file-list-3-line.svg", "Изменить состав сборника…")
         self._rebuild_button = IconButton("line/refresh-line.svg", "Пересобрать из тех же файлов, с их нынешним текстом")
+        export_button = IconButton("line/download-line.svg", "Экспортировать сборник: PDF, IDML, EPUB, FB2, HTML, TXT…")
         word_button = IconButton("line/external-link-line.svg", "Открыть файл в Word")
         close_button = IconButton("line/close-line.svg", "Вернуться к редактору")
         self._list = QListWidget()
@@ -51,7 +53,7 @@ class CollectionView(QWidget):
         header_layout = QHBoxLayout()
         header_layout.addWidget(self._name_label, 1)
         for widget in (previous_button, next_button, self._titles_box, self._source_button,
-                       self._edit_button, self._rebuild_button, word_button, close_button):
+                       self._edit_button, self._rebuild_button, export_button, word_button, close_button):
             header_layout.addWidget(widget)
         splitter = QSplitter(Qt.Orientation.Horizontal)
         splitter.addWidget(self._list)
@@ -71,6 +73,7 @@ class CollectionView(QWidget):
         self._source_button.clicked.connect(self._open_source)
         self._edit_button.clicked.connect(lambda: self.edit_requested.emit(self.path))
         self._rebuild_button.clicked.connect(lambda: self.rebuild_requested.emit(self.path))
+        export_button.clicked.connect(lambda: self.export_requested.emit(self.path))
         word_button.clicked.connect(lambda: QDesktopServices.openUrl(QUrl.fromLocalFile(str(self.path))))
         close_button.clicked.connect(self.close_requested)
         repeat_while_held(previous_button, next_button)

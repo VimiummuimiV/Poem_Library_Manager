@@ -46,6 +46,7 @@ class LibraryTree(QTreeView):
     number_taken = pyqtSignal(object, int, bool)
     order_requested = pyqtSignal(object)
     collection_requested = pyqtSignal(object)
+    collection_export_requested = pyqtSignal(object)
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -332,6 +333,8 @@ class LibraryTree(QTreeView):
                 reset_action.setEnabled(has_poems)
             collection_action = menu.addAction("Собрать сборник…", partial(self.collection_requested.emit, paths))
             collection_action.setEnabled(has_poems)
+            if len(paths) == 1 and is_collection(path):
+                menu.addAction("Экспортировать сборник…", partial(self.collection_export_requested.emit, path))
             menu.addSeparator()
             batch_menu = menu.addMenu("Пакетная обработка")
             for kind, label in _BATCH_ACTIONS:

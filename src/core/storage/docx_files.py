@@ -24,6 +24,7 @@ _COLLECT_EVERY = 10
 _THEME_FONT_ATTRIBUTES = ("asciiTheme", "hAnsiTheme", "eastAsiaTheme", "cstheme")
 STANZA_GAP = Pt(12)
 _TWIPS_PER_CM = 1440 / 2.54
+_A4_TWIPS = {"w": 11906, "h": 16838}  # the template of python-docx is Letter
 # page side -> setting, in centimeters
 MARGIN_SETTINGS = {"top": "margin_top", "bottom": "margin_bottom", "left": "margin_left", "right": "margin_right"}
 _ALIGNMENTS = {
@@ -223,13 +224,18 @@ def new_document(font_family: str, font_size: float, title_font_family: str | No
     title_font = document.styles[TITLE_STYLE].font
     title_font.size = _TITLE_FONT_SIZE
     title_font.color.rgb = RGBColor(0, 0, 0)
-    set_margins(document.element)
+    set_page_setup(document.element)
     return document
 
 
-def set_margins(document_element) -> bool:
-    """Write the page margins of the settings into every section of a document tree; True when any value differed."""
+def set_page_setup(document_element) -> bool:
+    """Write A4 and the page margins of the settings into every section of a document tree; True when a value differed."""
     changed = False
+    for size in document_element.iter(qn("w:pgSz")):
+        for attribute, value in _A4_TWIPS.items():
+            if size.get(qn(f"w:{attribute}")) != str(value):
+                size.set(qn(f"w:{attribute}"), str(value))
+                changed = True
     for margins in document_element.iter(qn("w:pgMar")):
         for side, setting in MARGIN_SETTINGS.items():
             value = str(round(config.get(setting) * _TWIPS_PER_CM))
