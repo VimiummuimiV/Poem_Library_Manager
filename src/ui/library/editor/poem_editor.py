@@ -46,6 +46,7 @@ class PoemEditor(QWidget):
         self._active = self.sheet
         self._zoom_before_compare = 0
 
+        new_button = IconButton("line/file-add-line.svg", "Закрыть файл и открыть пустой лист (Ctrl+N)")
         open_button = IconButton("line/file-edit-line.svg", "Открыть файл DOCX или TXT (Ctrl+O)")
         self._save_button = IconButton("line/save-line.svg", "Сохранить (Ctrl+S)")
         self._save_as_button = IconButton("line/save-3-line.svg", "Сохранить как…")
@@ -69,7 +70,7 @@ class PoemEditor(QWidget):
         self.spelling = SpellingPanel()
 
         file_layout = QHBoxLayout()
-        for button in (open_button, self._save_button, self._save_as_button, find_button, replace_button,
+        for button in (new_button, open_button, self._save_button, self._save_as_button, find_button, replace_button,
                        self._sync_button, self._autosave_button, self._paper_button):
             file_layout.addWidget(button)
         file_layout.addStretch()
@@ -94,6 +95,7 @@ class PoemEditor(QWidget):
         self._update_buttons()
         self._update_paper_button()
 
+        new_button.clicked.connect(self.close_document)
         open_button.clicked.connect(self._choose_file)
         self._save_button.clicked.connect(self._save_active)
         self._save_as_button.clicked.connect(self._save_as)
@@ -113,6 +115,7 @@ class PoemEditor(QWidget):
         add_zoom_shortcuts(self, self._step_zoom, self._reset_zoom)
         QShortcut(QKeySequence.StandardKey.Save, self, self._save_active)
         QShortcut(QKeySequence.StandardKey.Open, self, self._choose_file)
+        QShortcut(QKeySequence.StandardKey.New, self, self.close_document)
         QShortcut(QKeySequence.StandardKey.Find, self, self.toggle_find)
         QShortcut(QKeySequence("Ctrl+H"), self, self.toggle_replace)
         QShortcut(QKeySequence(Qt.Key.Key_F7), self, self.toggle_spelling)
@@ -205,10 +208,20 @@ class PoemEditor(QWidget):
         self._activate(self.sheet)
         self.compare.remove_file(path)
         if self.sheet.is_inside(path):
-            self.sheet.show_blank()
-            self.close_compare()
-            self.current_changed.emit()
+            self._show_blank()
         self._update_buttons()
+
+    def close_document(self) -> None:
+        """Close the open poem (saving its changes) and show the blank sheet, where typing makes a new file."""
+        if self.commit():
+            self._show_blank()
+            self._update_buttons()
+            self.sheet.title_edit.setFocus()
+
+    def _show_blank(self) -> None:
+        self.sheet.show_blank()
+        self.close_compare()
+        self.current_changed.emit()
 
     def attach_new_file(self, path: Path) -> None:
         """Make the file just created the one of the blank sheet, which keeps the text typed so far."""
