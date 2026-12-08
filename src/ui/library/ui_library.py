@@ -375,7 +375,7 @@ class LibraryPage(LibraryCompareMixin, LibraryBatchMixin, LibraryOrderMixin, Lib
             self.show_collection(path)
         elif self.editor.open_document(path):
             self.show_editor()
-            self.tree.select_path(path, silent=True)
+            self.tree.show_open(path)
         else:
             self.tree.select_path(self.editor.current_path, silent=True)
 

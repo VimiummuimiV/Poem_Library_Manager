@@ -54,15 +54,13 @@ class LibraryDelegate(QStyledItemDelegate):
         painter.drawText(badge.adjusted(_ICON_SIZE, 0, 0, 0), Qt.AlignmentFlag.AlignCenter, str(count))
 
     def paint(self, painter, option, index):
-        """Draw the tint under the row and the marks over it."""
+        """Draw the tint of a duplicate of the open file and the marks; the open file has no fill, it would look selected."""
         model = index.model()
         path = model.path_of(index)
         tokens = theme_manager.tokens
         is_open = path == model.open_path
         copies = model.copies_of(path)
-        if is_open:
-            painter.fillRect(option.rect, QColor(tokens["accent_soft"]))
-        elif model.open_path in copies:
+        if model.open_path in copies:
             painter.fillRect(option.rect, QColor(tokens["duplicate_soft"]))
         super().paint(painter, QStyleOptionViewItem(option), index)
         painter.save()

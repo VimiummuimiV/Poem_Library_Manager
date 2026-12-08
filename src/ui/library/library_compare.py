@@ -16,7 +16,7 @@ class LibraryCompareMixin:
         if not self.editor.open_document(path):
             return
         self.show_editor()
-        self.tree.select_path(path, silent=True)
+        self.tree.show_open(path)
         copies = list(self.index.matches(path))
         if copies:
             self.editor.show_compare(copies)

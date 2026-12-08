@@ -113,6 +113,7 @@ class PoemSheet(SheetMarksMixin, QFrame):
 
         self.title_edit.textChanged.connect(self._on_title_edited)
         self.title_edit.returnPressed.connect(self.save_with_rename)
+        self.title_edit.tab_pressed.connect(self.body_edit.setFocus)
         self.title_edit.editingFinished.connect(self._on_title_finished)
         self.body_edit.textChanged.connect(self._on_body_changed)
         self.body_edit.focused.connect(self._on_focused)
@@ -204,10 +205,13 @@ class PoemSheet(SheetMarksMixin, QFrame):
 
     def show_blank(self) -> None:
         """Show an empty sheet that asks for a file of its own (`file_requested`) when the first text is typed."""
+        title_had_focus = self.title_edit.hasFocus()
         self.clear()
         self._is_blank = True
         self._set_editable(True)
         self.body_edit.set_hint(_BLANK_HINT)
+        if title_had_focus:  # clearing disables the title for a moment, which drops the keyboard
+            self.title_edit.setFocus()
 
     def attach_file(self, path: Path) -> None:
         """Make a blank sheet the editor of the file just made for it; the text typed so far stays and is saved into it."""

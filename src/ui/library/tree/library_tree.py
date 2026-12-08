@@ -50,7 +50,9 @@ class LibraryTree(QTreeView):
 
     def __init__(self, parent=None):
         super().__init__(parent)
-        self._user_navigation = False
+        self._user_navigation = False  # the keyboard is moving the current row, so poems open on the way
+        self._clicked_path: Path | None = None  # pressed with the left button alone; opens on release
+        self._badge_pressed = False
         self.library = LibraryModel(self)
         self._delegate = LibraryDelegate(self)
         self.setModel(self.library)
@@ -104,6 +106,11 @@ class LibraryTree(QTreeView):
         self.scrollTo(index, QAbstractItemView.ScrollHint.PositionAtCenter)
         if edit:
             self.edit(index)
+
+    def show_open(self, path: Path | None) -> None:
+        """Select the row of an opened file; a row that is current already keeps the selection and the scroll."""
+        if path != self.library.path_of(self.currentIndex()):
+            self.select_path(path, silent=True)
 
     def select_files(self, paths: list[Path]) -> None:
         """Select several files at once, expanding their folders."""
@@ -167,24 +174,45 @@ class LibraryTree(QTreeView):
         self.create_poem(self.current_folder())
 
     def mousePressEvent(self, event):
-        """The duplicate badge opens the comparison, anywhere else a click opens the poem."""
+        """The badges act at once; a poem opens on release, so a press can start a drag of the whole selection."""
         position = event.position().toPoint()
         index = self.indexAt(position)
-        if (event.button() == Qt.MouseButton.LeftButton and index.isValid()
-                and self.library.copies_of(self.library.path_of(index))
-                and self._delegate.badge_rect(self.visualRect(index)).contains(position)):
-            self.compare_toggled.emit(self.library.path_of(index))
-            return
-        if (event.button() == Qt.MouseButton.LeftButton and index.isValid()
-                and self.library.errors_of(self.library.path_of(index))
-                and self._delegate.error_badge_rect(
-                    self.visualRect(index), bool(self.library.copies_of(self.library.path_of(index)))
-                ).contains(position)):
-            self.spelling_requested.emit(self.library.path_of(index))
-            return
-        self._user_navigation = True
+        is_left = event.button() == Qt.MouseButton.LeftButton
+        self._clicked_path = None
+        self._badge_pressed = False
+        if is_left and index.isValid():
+            path = self.library.path_of(index)
+            copies = self.library.copies_of(path)
+            row = self.visualRect(index)
+            signal = None
+            if copies and self._delegate.badge_rect(row).contains(position):
+                signal = self.compare_toggled
+            elif self.library.errors_of(path) and self._delegate.error_badge_rect(row, bool(copies)).contains(position):
+                signal = self.spelling_requested
+            if signal is not None:
+                self._badge_pressed = True
+                self.setCurrentIndex(index)  # current already, so opening it does not scroll the tree
+                signal.emit(path)
+                return
+            if event.modifiers() == Qt.KeyboardModifier.NoModifier and not self.library.is_folder(index):
+                self._clicked_path = path
+        # a drag with Shift stretches the range; without it the selection is carried
+        self.setDragEnabled(not event.modifiers() & Qt.KeyboardModifier.ShiftModifier)
         super().mousePressEvent(event)
-        self._user_navigation = False
+
+    def mouseMoveEvent(self, event):
+        """A press on a badge never turns into a drag selection."""
+        if not self._badge_pressed:
+            super().mouseMoveEvent(event)
+
+    def mouseReleaseEvent(self, event):
+        """Open the poem clicked; a drag takes the release away, so dragging opens nothing."""
+        super().mouseReleaseEvent(event)
+        clicked, self._clicked_path = self._clicked_path, None
+        self._badge_pressed = False
+        index = self.indexAt(event.position().toPoint())
+        if clicked is not None and index.isValid() and self.library.path_of(index) == clicked:
+            self.file_selected.emit(clicked)
 
     def keyPressEvent(self, event):
         """Arrow keys open poems; Delete moves the selection to the trash."""
@@ -227,7 +255,7 @@ class LibraryTree(QTreeView):
         self.deletion_finished.emit(neighbor)
 
     def _neighbor_of_selection(self) -> Path | None:
-        """The row above the selection to continue from after a deletion, the row below when the selection starts at the top."""
+        """The row above the selection to continue from after a deletion or a move, the row below when the selection starts at the top."""
         doomed = self.selected_paths()
         rows = sorted(self.selectionModel().selectedRows(), key=lambda index: self.visualRect(index).top())
         for index, step in ((rows[0], self.indexAbove), (rows[-1], self.indexBelow)):
@@ -256,14 +284,22 @@ class LibraryTree(QTreeView):
             self._move(paths, labels[label])
 
     def _move(self, paths: list[Path], target: Path) -> None:
+        """Move the selection and go on from the row beside the place it left, as after a deletion."""
+        if not paths:
+            return
+        neighbor = self._neighbor_of_selection()
+        moved = False
         for path in paths:
             try:
                 destination = move_entry(path, target)
             except (OSError, ValueError) as error:
                 QMessageBox.critical(self, "Не удалось переместить", str(error))
-                return
+                break
             if destination != path:
+                moved = True
                 self.entry_moved.emit(path, destination)
+        if moved:
+            self.select_path(neighbor, silent=True)
 
     def _rename(self, path: Path, name: str) -> None:
         if path.is_file() and name.lower().endswith(POEM_SUFFIX):
