@@ -4,6 +4,7 @@ from dataclasses import dataclass
 from xml.sax.saxutils import escape
 
 from core.models import DEFAULT_FONT_SIZE, Line, PoemDocument
+from core.page_format import PAGE_SIZES_MM
 from core.text.poem_text import PROOFING, detect_language
 
 PLACEMENT_NEW_PAGE = "new_page"
@@ -15,9 +16,6 @@ PLACEMENTS = (
     (PLACEMENT_CONTINUOUS, "Подряд, через два отступа"),
     (PLACEMENT_KEEP_TOGETHER, "Подряд, стих целиком на странице"),
 )
-PAGE_SIZES_MM = {
-    "A4": (210.0, 297.0), "A5": (148.0, 210.0), "A6": (105.0, 148.0), "B5": (176.0, 250.0), "Letter": (215.9, 279.4),
-}
 GAP_LINES = 2
 LINE_HEIGHT_FACTOR = 1.25
 STANZA_GAP_POINTS = 12.0

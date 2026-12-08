@@ -1,10 +1,10 @@
-"""The text of a poem sheet: grows with its content, checks spelling and fixes typing as you go."""
+"""The text of a poem sheet: laid out in pages, checks spelling and fixes typing as you go."""
 import math
 import re
 from collections.abc import Callable
 
-from PyQt6.QtCore import Qt, pyqtSignal
-from PyQt6.QtGui import QFont, QKeySequence, QTextBlock, QTextCharFormat, QTextCursor
+from PyQt6.QtCore import QRect, QSizeF, Qt, pyqtSignal
+from PyQt6.QtGui import QColor, QFont, QKeySequence, QPainter, QTextBlock, QTextCharFormat, QTextCursor
 from PyQt6.QtWidgets import QMenu, QTextEdit
 
 from components.suggestion_loader import SuggestionLoader
@@ -15,7 +15,8 @@ from core.text.punctuation import ELLIPSIS, comma_edits, typographic_quote
 from core.text.rich_edit import Edit, apply_to_text
 from core.text.spelling import WORD_PATTERN, spell_checker
 from settings.config import config
-from ui.library.sheet.diacritic_inputs import apply_diacritic, is_diacritic_key
+from themes.theme import theme_manager
+from ui.library.sheet.diacritic_inputs import DiacriticCycle, apply_diacritic, is_diacritic_key, may_correct
 from ui.library.rich_text import replace_range
 from ui.library.sheet.spell_highlighter import SpellHighlighter
 from ui.library.sheet.spelling_menu import add_edit_actions, add_spelling_actions
@@ -23,12 +24,11 @@ from ui.library.sheet.spelling_menu import add_edit_actions, add_spelling_action
 _WORD_SEPARATORS = " .,!?:;…»”)\"\r"
 _DASH_SEPARATORS = " \r"
 _TYPED_DASH = re.compile(r"(?:^|[ \t])-$")
-_MINIMUM_HEIGHT = 200
 _DELETE_KEYS = (Qt.Key.Key_Backspace, Qt.Key.Key_Delete)
 
 
 class SheetTextEdit(QTextEdit):
-    """A borderless text edit as tall as its text; the view around it does the scrolling."""
+    """A borderless text edit laid out in pages as tall as its text; the view around it does the scrolling."""
 
     focused = pyqtSignal()
     height_changed = pyqtSignal()
@@ -39,10 +39,55 @@ class SheetTextEdit(QTextEdit):
         self.setAcceptRichText(False)
         self.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-        self.setFixedHeight(_MINIMUM_HEIGHT)
+        self._cell_height = 0  # a page and the gap under it; 0 until the page layout is set
+        self._frame_margins = (0, 0, 0, 0)  # left, top, right, bottom of the text frame
+        self._pages = 1
+        self._hint = ""
+        self._diacritic_cycle = DiacriticCycle()
+        self.corrections_allowed = False  # a read-only text that still replaces letters, set by the sheet
         self._suggestions = SuggestionLoader(self)
         self.highlighter = SpellHighlighter(self)
         self.document().documentLayout().documentSizeChanged.connect(self._fit_height)
+
+    @property
+    def page_count(self) -> int:
+        """How many pages the text takes."""
+        if not self._cell_height:
+            return 1
+        return max(1, math.ceil(self.document().size().height() / self._cell_height))
+
+    def set_page_layout(self, page_height: int, gap: int, margins: tuple[int, int, int, int]) -> None:
+        """Lay the text out in pages: the page margins are left, top, right, bottom; the gap lies under every page."""
+        left, top, right, bottom = margins
+        self._cell_height = page_height + gap
+        self._frame_margins = (left, top, right, bottom + gap)
+        self._apply_page_layout()
+
+    def set_hint(self, text: str) -> None:
+        """Show a hint at the first line while the text is empty (the placeholder of Qt ignores the page margins)."""
+        self._hint = text
+        self.viewport().update()
+
+    def paintEvent(self, event):
+        """Draw the hint of an empty text where the first line will be."""
+        super().paintEvent(event)
+        if not self._hint or not self.document().isEmpty():
+            return
+        left, top, right, _ = self._frame_margins
+        painter = QPainter(self.viewport())
+        painter.setPen(QColor(theme_manager.tokens["paper_muted"]))
+        area = QRect(left, top, self.viewport().width() - left - right, self.viewport().height() - top)
+        painter.drawText(area, Qt.TextFlag.TextWordWrap, self._hint)
+
+    def clear(self) -> None:
+        """Clear the text; Qt gives the document its default margins back, so the page layout is set again."""
+        super().clear()
+        self._apply_page_layout()
+
+    def resizeEvent(self, event):
+        """A new width makes Qt lay the text out as one endless page again, so the pages are set again."""
+        super().resizeEvent(event)
+        self._apply_page_layout()
 
     def toggle_bold(self) -> None:
         """Switch bold for the selection or the text typed next."""
@@ -70,11 +115,12 @@ class SheetTextEdit(QTextEdit):
 
     def keyPressEvent(self, event):
         """Diacritic key, Tab and formatting hotkeys; autocorrection after a word is finished."""
+        if is_diacritic_key(event) and may_correct(self):
+            apply_diacritic(self, self._diacritic_cycle)
+            return
+        self._diacritic_cycle.reset()
         if self.isReadOnly():
             super().keyPressEvent(event)
-            return
-        if is_diacritic_key(event):
-            apply_diacritic(self)
             return
         for key, toggle in (
             (QKeySequence.StandardKey.Bold, self.toggle_bold),
@@ -115,11 +161,12 @@ class SheetTextEdit(QTextEdit):
         """Replacements for the selected letter or the clicked word, then the usual editing actions."""
         menu = QMenu()
         block, first, last = self._selected_range(self.cursorForPosition(event.pos()))
-        add_spelling_actions(
-            menu, self._suggestions, block.text(), first, last,
-            lambda start, end, text: self._replace_word(block.position() + start, block.position() + end, text),
-            self.highlighter.rehighlight,
-        )
+        if may_correct(self):
+            add_spelling_actions(
+                menu, self._suggestions, block.text(), first, last,
+                lambda start, end, text: self._replace_word(block.position() + start, block.position() + end, text),
+                self.highlighter.rehighlight,
+            )
         add_edit_actions(
             menu, self, self.document().isUndoAvailable(), self.document().isRedoAvailable(),
             self.textCursor().hasSelection(), self.canPaste(),
@@ -213,8 +260,27 @@ class SheetTextEdit(QTextEdit):
         if correction:
             self._replace_word(block.position() + match.start(), position, correction)
 
-    def _fit_height(self, size) -> None:
-        height = max(_MINIMUM_HEIGHT, math.ceil(size.height()) + 2 * self.frameWidth())
-        if height != self.height():
-            self.setFixedHeight(height)
+    def _apply_page_layout(self) -> None:
+        if not self._cell_height:
+            return
+        document = self.document()
+        frame = document.rootFrame()
+        frame_format = frame.frameFormat()
+        left, top, right, bottom = self._frame_margins
+        current = (
+            frame_format.leftMargin(), frame_format.topMargin(), frame_format.rightMargin(), frame_format.bottomMargin(),
+        )
+        if current != self._frame_margins:
+            frame_format.setLeftMargin(left)
+            frame_format.setTopMargin(top)
+            frame_format.setRightMargin(right)
+            frame_format.setBottomMargin(bottom)
+            frame.setFrameFormat(frame_format)
+        page = QSizeF(self.viewport().width(), self._cell_height)
+        if document.pageSize() != page:
+            document.setPageSize(page)
+
+    def _fit_height(self, _size) -> None:
+        if self.page_count != self._pages:
+            self._pages = self.page_count
             self.height_changed.emit()

@@ -1,4 +1,4 @@
-"""The page setup (A4 and margins) written into an existing DOCX file in place: only the section properties change."""
+"""The page setup (size and margins) written into an existing DOCX file in place: only the section properties change."""
 import os
 import zipfile
 from pathlib import Path
@@ -12,7 +12,7 @@ _DOCUMENT_PART = "word/document.xml"
 
 
 def apply_margins(path: Path, root: Path, backup_folder: Path) -> bool:
-    """Give the file A4 and the margins of the settings; returns False, touching nothing, when it already has them."""
+    """Give the file the page size and the margins of the settings; returns False, touching nothing, when it already has them."""
     temp = path.with_name(path.name + ".tmp")
     with zipfile.ZipFile(path) as source:
         document = etree.fromstring(source.read(_DOCUMENT_PART))

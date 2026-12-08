@@ -6,10 +6,11 @@ from PyQt6.QtWidgets import (
 )
 
 from components.icon_button import IconButton
+from core.page_format import chosen_page_size
 from core.state import collection_sources
 from core.state.ui_state import ui_state
 from core.storage.book_export.export_options import (
-    FORMATS, PAGE_SIZES_MM, PLACEMENT_CONTINUOUS, PLACEMENT_NEW_PAGE, PLACEMENTS, ExportOptions,
+    FORMATS, PLACEMENT_CONTINUOUS, PLACEMENT_NEW_PAGE, PLACEMENTS, ExportOptions,
 )
 from core.storage.collection_files import CollectionOptions
 from core.storage.docx_files import MARGIN_SETTINGS
@@ -25,7 +26,7 @@ _CONTENTS_CHOICES = ((_CONTENTS_NONE, "Нет"), (_CONTENTS_START, "В нача�
 
 
 class BookExportDialog(QDialog):
-    """Starts from the look of the collection; the formats, the author and the page are remembered."""
+    """Starts from the look of the collection; the formats, the author and the page numbers are remembered."""
 
     def __init__(self, collection: Path, parent=None):
         super().__init__(parent)
@@ -42,9 +43,6 @@ class BookExportDialog(QDialog):
         folder_button = IconButton("line/folder-open-line.svg", "Выбрать папку")
         self._author_edit = QLineEdit(saved.get("author", ""))
         self._author_edit.setPlaceholderText("Для PDF, EPUB, FB2 и IDML")
-        self._size_box = QComboBox()
-        self._size_box.addItems(PAGE_SIZES_MM)
-        self._size_box.setCurrentText(saved.get("page_size", "A4"))
         self._placement_box = QComboBox()
         for key, label in PLACEMENTS:
             self._placement_box.addItem(label, key)
@@ -62,7 +60,7 @@ class BookExportDialog(QDialog):
         ))
         self._gap_box = QCheckBox("Пустая строка после названия")
         self._gap_box.setChecked(look.blank_after_title)
-        for widget in (self._size_box, self._placement_box, self._numbers_box):
+        for widget in (self._placement_box, self._numbers_box):
             widget.setToolTip(_PAGED_HINT)
         self._buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
         self._buttons.button(QDialogButtonBox.StandardButton.Ok).setText("Экспортировать")
@@ -77,7 +75,6 @@ class BookExportDialog(QDialog):
         form_layout.addRow("Форматы", self._wrap(formats_layout))
         form_layout.addRow("Папка", self._wrap(folder_layout))
         form_layout.addRow("Автор", self._author_edit)
-        form_layout.addRow("Страница", self._size_box)
         form_layout.addRow("Стихи", self._placement_box)
         form_layout.addRow("", self._numbers_box)
         form_layout.addRow("", self._titles_box)
@@ -109,10 +106,10 @@ class BookExportDialog(QDialog):
         return Path(self._folder_edit.text().strip())
 
     def options(self) -> ExportOptions:
-        """The look of the book; the margins are the ones of the page settings."""
+        """The look of the book; the page size and the margins are the ones of the page settings."""
         margins = tuple(config.get(MARGIN_SETTINGS[side]) for side in ("top", "bottom", "left", "right"))
         return ExportOptions(
-            margins_cm=margins, author=self._author_edit.text().strip(), page_size=self._size_box.currentText(),
+            margins_cm=margins, author=self._author_edit.text().strip(), page_size=chosen_page_size(),
             page_numbers=self._numbers_box.isChecked(), placement=self._placement_box.currentData(),
             titles=self._titles_box.isChecked(), contents=self._contents_box.currentData() != _CONTENTS_NONE,
             contents_at_end=self._contents_box.currentData() == _CONTENTS_END, blank_after_title=self._gap_box.isChecked(),
@@ -120,7 +117,7 @@ class BookExportDialog(QDialog):
 
     def _update_state(self) -> None:
         paged = any(export_format.paged and self._format_boxes[export_format.key].isChecked() for export_format in FORMATS)
-        for widget in (self._size_box, self._placement_box, self._numbers_box):
+        for widget in (self._placement_box, self._numbers_box):
             widget.setEnabled(paged)
         self._buttons.button(QDialogButtonBox.StandardButton.Ok).setEnabled(bool(self.keys()))
 
@@ -134,6 +131,6 @@ class BookExportDialog(QDialog):
             return
         ui_state.set(_STATE_KEY, {
             "formats": self.keys(), "author": self._author_edit.text().strip(),
-            "page_size": self._size_box.currentText(), "page_numbers": self._numbers_box.isChecked(),
+            "page_numbers": self._numbers_box.isChecked(),
         })
         self.accept()

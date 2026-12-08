@@ -35,7 +35,7 @@ _PRESETS = {
     ),
 }
 _BATCH_TITLE = "Пакетная обработка"
-_MARGINS_TITLE = "Поля страницы"
+_MARGINS_TITLE = "Формат и поля страницы"
 _LISTED_ERRORS = 10
 
 
@@ -86,10 +86,10 @@ class LibraryBatchMixin:
                 partial(apply_to_text, find_edits=finder),
             )
 
-    def apply_page_margins(self) -> None:
-        """Show the page margins of the settings on the sheets and write them into every DOCX of the library."""
-        self.editor.refresh_page_margins()
-        self.collection_view.refresh_page_margins()
+    def apply_page_setup(self) -> None:
+        """Show the page size and margins of the settings on the sheets and write them into every DOCX of the library."""
+        self.editor.refresh_page_setup()
+        self.collection_view.refresh_page_setup()
         if not self.editor.commit():
             return
         files = list_poems([self.tree.library.root])

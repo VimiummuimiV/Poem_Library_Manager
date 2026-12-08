@@ -19,11 +19,12 @@ from core.storage.collection_files import is_collection
 from core.storage.docx_files import free_parsed_documents
 from core.storage.library_index import LibraryIndex
 from core.storage.numbering import name_part, retitle_to_name
-from core.storage.poem_files import POEM_SUFFIX
+from core.storage.poem_files import POEM_SUFFIX, read_poem
 from core.text.duplicates import DuplicateFinder
 from core.text.search import SearchResults
 from core.workers.duplicate_worker import DuplicateWorker
 from core.workers.index_worker import IndexWorker
+from helpers.files import move_to_trash
 from helpers.lifetime import run_after_delay
 from settings.config import config
 from ui.library.collection_view import CollectionView
@@ -116,7 +117,7 @@ class LibraryPage(LibraryCompareMixin, LibraryBatchMixin, LibraryOrderMixin, Lib
         path_layout = QHBoxLayout()
         path_layout.addWidget(open_button)
         path_layout.addWidget(self._path_label, 1)
-        path_layout.addWidget(ScrollEdgeButton(self.tree))
+        path_layout.addWidget(ScrollEdgeButton(self.tree.verticalScrollBar()))
         tree_layout = QVBoxLayout()
         tree_layout.setContentsMargins(0, 0, 0, 0)
         tree_layout.addLayout(header_layout)
@@ -166,6 +167,8 @@ class LibraryPage(LibraryCompareMixin, LibraryBatchMixin, LibraryOrderMixin, Lib
         self.tree.spelling_requested.connect(self.show_spelling)
         self.tree.compare_toggled.connect(self.toggle_compare)
         self.editor.current_changed.connect(self._on_current_changed)
+        self.editor.file_requested.connect(self._create_poem_for_typing)
+        self.editor.file_emptied.connect(self._discard_unwritten_poem, Qt.ConnectionType.QueuedConnection)
         self.editor.compare_requested.connect(self.toggle_compare)
         self.editor.status_message.connect(self.status_message)
         self.editor.find_bar.replace_everywhere_requested.connect(self.replace_everywhere)
@@ -232,6 +235,11 @@ class LibraryPage(LibraryCompareMixin, LibraryBatchMixin, LibraryOrderMixin, Lib
         self.show_editor()
         self.tree.select_path(path, silent=True)
         self.editor.go_to_line(line)
+
+    @property
+    def root(self) -> Path:
+        """The folder of the library."""
+        return self._root
 
     def reading_list(self) -> tuple[list[Path], Path | None]:
         """The poems in the order of the tree and the one open in the editor; the open poem is saved first, None when it cannot be."""
@@ -377,6 +385,35 @@ class LibraryPage(LibraryCompareMixin, LibraryBatchMixin, LibraryOrderMixin, Lib
         if path is not None:
             counts[path] = count
         self.tree.library.set_errors(counts)
+
+    def _create_poem_for_typing(self) -> None:
+        """The blank sheet got its first text: make the poem file for it in the selected folder."""
+        path = self.tree.make_poem(self.tree.current_folder())
+        if path is not None:
+            self.tree.select_path(path, silent=True)
+            self.editor.attach_new_file(path)
+
+    def _discard_unwritten_poem(self) -> None:
+        """The poem made by typing is empty again: delete its file, without a trace when it never held text, else to the trash."""
+        sheet = self.editor.sheet
+        path = sheet.path
+        if path is None or not sheet.is_unwritten():
+            return
+        if self._holds_text(path) and not move_to_trash(path):
+            QMessageBox.critical(self, "Не удалось удалить", str(path))
+            return
+        path.unlink(missing_ok=True)
+        self._on_entry_deleted(path)
+        if path.parent != self._root:
+            self.tree.select_path(path.parent, silent=True)  # the next poem typed goes to the same folder
+
+    @staticmethod
+    def _holds_text(path: Path) -> bool:
+        try:
+            poem = read_poem(path)
+        except Exception:  # a file that cannot be read may hold anything
+            return True
+        return bool(poem.title) or any(line.text for line in poem.lines)
 
     def _on_current_changed(self) -> None:
         self.tree.library.set_open_path(self.editor.current_path)

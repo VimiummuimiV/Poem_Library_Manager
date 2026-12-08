@@ -12,7 +12,6 @@ from helpers.files import show_in_file_manager
 from ui.library.sheet.poem_sheet import PoemSheet
 from ui.library.sheet.sheet_area import SheetArea
 
-_SHEET_MINIMUM_HEIGHT = 420
 _SCRIPT_NAMES = {"Latin": "Латиница", "Cyrillic": "Кириллица"}
 _RELATION_TEXTS = {CONTAINS: "содержит левый стих", INSIDE: "входит в левый файл"}
 _BULK_ACTIONS = (
@@ -69,7 +68,7 @@ class ComparePanel(QWidget):
         """Show these files; the previous sheets must be committed first."""
         self.clear()
         for path in paths:
-            sheet = PoemSheet(_SHEET_MINIMUM_HEIGHT)
+            sheet = PoemSheet()
             sheet.root = root
             if not sheet.load(path):
                 continue

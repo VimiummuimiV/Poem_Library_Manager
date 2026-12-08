@@ -2,8 +2,9 @@
 from pathlib import Path
 
 from core.models import Line, PoemDocument
+from core.page_format import PAGE_SIZES_MM
 from core.storage.book_export.export_options import (
-    CONTENTS_HEADING, PAGE_SIZES_MM, PLACEMENT_CONTINUOUS, PLACEMENT_KEEP_TOGETHER, PLACEMENT_NEW_PAGE, ExportOptions,
+    CONTENTS_HEADING, PLACEMENT_CONTINUOUS, PLACEMENT_KEEP_TOGETHER, PLACEMENT_NEW_PAGE, ExportOptions,
     alignment_groups, book_language, book_size, indent_text, poem_title, split_stanzas, xml_text,
 )
 

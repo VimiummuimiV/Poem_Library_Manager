@@ -99,7 +99,7 @@ class MainWindow(QMainWindow):
         )
         sidebar_layout.addWidget(read_button)
         page_button = IconButton(
-            "line/page-margin-line.svg", "Поля страницы для всех DOCX", size=_SIDEBAR_BUTTON_SIZE,
+            "line/page-margin-line.svg", "Формат и поля страницы: для листов и всех DOCX", size=_SIDEBAR_BUTTON_SIZE,
             icon_size=_SIDEBAR_ICON_SIZE, object_name="sidebarButton",
         )
         sidebar_layout.addWidget(page_button)
@@ -131,6 +131,7 @@ class MainWindow(QMainWindow):
         page_button.clicked.connect(self._show_page_settings)
         read_button.clicked.connect(self._start_reading)
         QShortcut(QKeySequence(Qt.Key.Key_F11), self, self._toggle_reading)
+        self._read_view.files_changed.connect(self._library_page.reload_after_edits_elsewhere)
         self._read_view.closed.connect(self._stop_reading)
         self._analysis_page.status_message.connect(self._show_status)
         self._library_page.status_message.connect(self._show_status)
@@ -204,7 +205,7 @@ class MainWindow(QMainWindow):
             self._show_status("В библиотеке нет стихов для чтения")
             return
         self._search_panel.hide()
-        self._read_view.start(paths, current)
+        self._read_view.start(paths, current, self._library_page.root)
         self._screens.setCurrentWidget(self._read_view)
 
     def _stop_reading(self, last: Path | None) -> None:
@@ -217,10 +218,11 @@ class MainWindow(QMainWindow):
         dialog = PageDialog(self)
         if dialog.exec() == QDialog.DialogCode.Accepted:
             if dialog.apply():
-                self._review_page.refresh_page_margins()
-                self._library_page.apply_page_margins()
+                self._review_page.refresh_page_setup()
+                self._read_view.apply_page_setup()
+                self._library_page.apply_page_setup()
             else:
-                self._show_status("Поля страницы не изменились")
+                self._show_status("Формат и поля страницы не изменились")
 
     def _show_guide(self) -> None:
         view = "analysis" if self._pages.currentWidget() is self._analysis_page else "library"

@@ -1,6 +1,7 @@
-"""The page margins of every DOCX the program writes: poems, collections and exports."""
+"""The page size and margins of every DOCX the program writes and of the sheets on the desk: poems, collections and exports."""
 from PyQt6.QtWidgets import QComboBox, QDialog, QDialogButtonBox, QDoubleSpinBox, QFormLayout, QVBoxLayout
 
+from core.page_format import PAGE_SIZES_MM, chosen_page_size
 from settings.config import config
 
 _MAX_MARGIN = 8.0
@@ -24,18 +25,23 @@ _PRESETS = (
 
 
 class PageDialog(QDialog):
-    """Four margins in centimeters, as in Word, with presets; Ok saves them."""
+    """The page size and four margins in centimeters, as in Word, with presets for the margins; Ok saves them."""
 
     def __init__(self, parent=None):
         super().__init__(parent)
-        self.setWindowTitle("Поля страницы")
+        self.setWindowTitle("Страница")
         self._boxes: dict[str, QDoubleSpinBox] = {}
+        self._size_box = QComboBox()
+        for name, (width, height) in PAGE_SIZES_MM.items():
+            self._size_box.addItem(f"{name} ({width:g} × {height:g} мм)", name)
+        self._size_box.setCurrentIndex(self._size_box.findData(chosen_page_size()))
         self._preset_box = QComboBox()
         self._preset_box.addItem(_CUSTOM_LABEL, None)
         for name, *margins in _PRESETS:
             self._preset_box.addItem(name, tuple(margins))
         form_layout = QFormLayout()
-        form_layout.addRow("Шаблон", self._preset_box)
+        form_layout.addRow("Формат", self._size_box)
+        form_layout.addRow("Шаблон полей", self._preset_box)
         for key, label in _MARGINS:
             box = QDoubleSpinBox()
             box.setRange(0.0, _MAX_MARGIN)
@@ -58,8 +64,10 @@ class PageDialog(QDialog):
         self.setFixedSize(self.sizeHint())
 
     def apply(self) -> bool:
-        """Save the margins; returns True when any of them changed."""
-        changed = False
+        """Save the page size and the margins; returns True when any of them changed."""
+        size = self._size_box.currentData()
+        changed = size != chosen_page_size()
+        config.set("page_size", size)
         for key, box in self._boxes.items():
             value = round(box.value(), 2)
             changed = changed or value != config.get(key)

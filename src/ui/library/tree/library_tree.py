@@ -135,26 +135,36 @@ class LibraryTree(QTreeView):
         self.refresh()
         self.select_path(folder, edit=True, silent=True)
 
-    def create_poem(self, parent: Path) -> None:
-        """Create an empty poem in parent, open it and let the user name it."""
+    def make_poem(self, parent: Path) -> Path | None:
+        """Create an empty poem in parent (numbered like its neighbors); None when it cannot be created."""
         try:
             path = create_poem(parent)
             if taken_numbers(parent):
                 path = rename_entry(path, numbered_stem(next_number(parent), path.stem))
         except OSError as error:
             QMessageBox.critical(self, "Не удалось создать стихотворение", str(error))
-            return
+            return None
         self.refresh()
-        self.select_path(path)
-        self.edit(self.library.index_of(path))
+        return path
+
+    def create_poem(self, parent: Path) -> None:
+        """Create an empty poem in parent, open it and let the user name it."""
+        path = self.make_poem(parent)
+        if path is not None:
+            self.select_path(path)
+            self.edit(self.library.index_of(path))
+
+    def current_folder(self) -> Path:
+        """The selected folder, the folder of the selected poem, or the library root when nothing is selected."""
+        return self._target_folder(self.currentIndex())
 
     def create_folder_here(self) -> None:
         """Create a folder in the selected folder (or next to the selected poem)."""
-        self.create_folder(self._target_folder(self.currentIndex()))
+        self.create_folder(self.current_folder())
 
     def create_poem_here(self) -> None:
         """Create a poem in the selected folder (or next to the selected poem)."""
-        self.create_poem(self._target_folder(self.currentIndex()))
+        self.create_poem(self.current_folder())
 
     def mousePressEvent(self, event):
         """The duplicate badge opens the comparison, anywhere else a click opens the poem."""

@@ -3,7 +3,7 @@ from PyQt6.QtCore import pyqtSignal
 from PyQt6.QtWidgets import QMenu
 
 from components.suggestion_loader import SuggestionLoader
-from ui.library.sheet.diacritic_inputs import DiacriticLineEdit
+from ui.library.sheet.diacritic_inputs import DiacriticLineEdit, may_correct
 from ui.library.sheet.spelling_menu import add_edit_actions, add_spelling_actions
 
 
@@ -23,7 +23,8 @@ class SheetTitleEdit(DiacriticLineEdit):
         else:
             first = last = self.cursorPositionAt(event.pos())
         menu = QMenu()
-        add_spelling_actions(menu, self._suggestions, self.text(), first, last, self._replace, self.word_accepted.emit)
+        if may_correct(self):
+            add_spelling_actions(menu, self._suggestions, self.text(), first, last, self._replace, self.word_accepted.emit)
         add_edit_actions(menu, self, self.isUndoAvailable(), self.isRedoAvailable(), self.hasSelectedText())
         menu.exec(event.globalPos())
         self._suggestions.cancel()

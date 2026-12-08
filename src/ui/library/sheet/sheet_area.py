@@ -12,7 +12,7 @@ from components.auto_scroll import AutoScroller
 from components.icon_button import IconButton
 from core.state.ui_state import ui_state
 from core.text.poem_text import PROOFING
-from ui.library.sheet.poem_sheet import SHEET_WIDTH, PoemSheet
+from ui.library.sheet.poem_sheet import PoemSheet, page_pixels
 
 _SHEET_GAP = 24
 _MINIMUM_ZOOM = 40
@@ -168,6 +168,11 @@ class SheetArea(QWidget):
         """The horizontal and the vertical scroll bar of the desk, for keeping two desks side by side at the same place."""
         return self._view.horizontalScrollBar(), self._view.verticalScrollBar()
 
+    def link_zoom(self, other: "SheetArea") -> None:
+        """Keep the zoom of this desk and another one the same, whichever is zoomed."""
+        self.zoom_changed.connect(other.set_zoom)
+        other.zoom_changed.connect(self.set_zoom)
+
     def step_zoom(self, direction: int) -> None:
         """Zoom one step in (1) or out (-1)."""
         self._slider.setValue(self._slider.value() + direction * _ZOOM_STEP)
@@ -215,7 +220,7 @@ class SheetArea(QWidget):
         """Scroll to the top of a sheet."""
         position = self._sheets[sheet].pos()
         height = self._view.viewport().height() / self._view.transform().m22()
-        self._view.ensureVisible(QRectF(position.x() + SHEET_WIDTH / 2, position.y(), 1, height), 0, 0)
+        self._view.ensureVisible(QRectF(position.x() + page_pixels()[0] / 2, position.y(), 1, height), 0, 0)
         self._center_horizontally()
 
     def focus_line(self, sheet: PoemSheet, number: int) -> None:
@@ -233,7 +238,7 @@ class SheetArea(QWidget):
     def fit_width(self) -> None:
         """Zoom so that the sheet fills the width of the view."""
         available = self._view.viewport().width() - 2 * _SHEET_GAP
-        self._slider.setValue(int(100 * available / SHEET_WIDTH))
+        self._slider.setValue(int(100 * available / page_pixels()[0]))
         self._center_horizontally()
 
     def _follow_cursor(self) -> None:
@@ -279,7 +284,7 @@ class SheetArea(QWidget):
         for sheet, proxy in self._sheets.items():
             proxy.setPos(0, top)
             top += sheet.height() + _SHEET_GAP
-        self._content = QRectF(-_SHEET_GAP, -_SHEET_GAP, SHEET_WIDTH + 2 * _SHEET_GAP, top + _SHEET_GAP)
+        self._content = QRectF(-_SHEET_GAP, -_SHEET_GAP, page_pixels()[0] + 2 * _SHEET_GAP, top + _SHEET_GAP)
         # keep the sideways position chosen by zooming while the sheets grow
         current = self._scene.sceneRect()
         rectangle = QRectF(self._content)

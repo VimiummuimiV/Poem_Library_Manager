@@ -1,5 +1,5 @@
 """A button that scrolls a view to its far end: down while the view is in its upper half, up otherwise."""
-from PyQt6.QtWidgets import QAbstractScrollArea
+from PyQt6.QtWidgets import QScrollBar
 
 from components.icon_button import IconButton
 
@@ -10,9 +10,9 @@ _TO_BOTTOM = ("line/arrow-down-line.svg", "К концу списка")
 class ScrollEdgeButton(IconButton):
     """Hidden when the view does not scroll; a click goes to the end the arrow points at."""
 
-    def __init__(self, view: QAbstractScrollArea, parent=None):
+    def __init__(self, scroll_bar: QScrollBar, parent=None):
         super().__init__(*_TO_BOTTOM, parent=parent)
-        self._scroll_bar = view.verticalScrollBar()
+        self._scroll_bar = scroll_bar
         self._scroll_bar.valueChanged.connect(self._update)
         self._scroll_bar.rangeChanged.connect(self._update)
         self.clicked.connect(self._scroll)

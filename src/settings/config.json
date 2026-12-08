@@ -14,6 +14,7 @@
   "auto_duplicates": true,
   "update_auto_check": true,
   "update_interval_days": 1,
+  "page_size": "A4",
   "margin_top": 2.54,
   "margin_bottom": 2.54,
   "margin_left": 3.18,

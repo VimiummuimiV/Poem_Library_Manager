@@ -13,6 +13,7 @@ from docx.text.hyperlink import Hyperlink
 from core.models import (
     COLLECTION_CATEGORY, DEFAULT_FONT_FAMILY, DEFAULT_FONT_SIZE, Line, PoemDocument, Run, TextStyle,
 )
+from core.page_format import chosen_page_mm
 from core.text.poem_text import PROOFING, detect_language
 from settings.config import config
 
@@ -24,7 +25,7 @@ _COLLECT_EVERY = 10
 _THEME_FONT_ATTRIBUTES = ("asciiTheme", "hAnsiTheme", "eastAsiaTheme", "cstheme")
 STANZA_GAP = Pt(12)
 _TWIPS_PER_CM = 1440 / 2.54
-_A4_TWIPS = {"w": 11906, "h": 16838}  # the template of python-docx is Letter
+_TWIPS_PER_MM = 1440 / 25.4
 # page side -> setting, in centimeters
 MARGIN_SETTINGS = {"top": "margin_top", "bottom": "margin_bottom", "left": "margin_left", "right": "margin_right"}
 _ALIGNMENTS = {
@@ -216,7 +217,7 @@ def write_body(document, lines: list[Line]) -> None:
 
 
 def new_document(font_family: str, font_size: float, title_font_family: str | None = None):
-    """Return an empty document with the base font, the look of poem titles (bold, in the base font by default) and the page margins of the settings."""
+    """Return an empty document with the base font, the look of poem titles (bold, in the base font by default) and the page size and margins of the settings."""
     document = Document()
     _name_style_font(document.styles["Normal"], font_family)
     document.styles["Normal"].font.size = Pt(font_size)
@@ -229,10 +230,12 @@ def new_document(font_family: str, font_size: float, title_font_family: str | No
 
 
 def set_page_setup(document_element) -> bool:
-    """Write A4 and the page margins of the settings into every section of a document tree; True when a value differed."""
+    """Write the page size and the page margins of the settings into every section of a document tree; True when a value differed."""
     changed = False
+    width, height = chosen_page_mm()  # the template of python-docx is Letter
+    page_twips = {"w": round(width * _TWIPS_PER_MM), "h": round(height * _TWIPS_PER_MM)}
     for size in document_element.iter(qn("w:pgSz")):
-        for attribute, value in _A4_TWIPS.items():
+        for attribute, value in page_twips.items():
             if size.get(qn(f"w:{attribute}")) != str(value):
                 size.set(qn(f"w:{attribute}"), str(value))
                 changed = True

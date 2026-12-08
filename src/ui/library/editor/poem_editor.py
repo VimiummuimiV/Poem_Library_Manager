@@ -22,7 +22,6 @@ from ui.library.sheet.poem_sheet import PoemSheet
 from ui.library.sheet.sheet_area import SheetArea
 from ui.library.editor.spelling_panel import SpellingPanel
 
-_SHEET_MINIMUM_HEIGHT = 1123
 _OPEN_FILTER = "Стихи (*.docx *.txt);;Word (*.docx);;Текст (*.txt)"
 _SAVE_FILTER = "Word (*.docx);;Текст (*.txt)"
 
@@ -37,11 +36,13 @@ class PoemEditor(QWidget):
     collection_requested = pyqtSignal(object)
     status_message = pyqtSignal(str)
     errors_changed = pyqtSignal(object, int)
+    file_requested = pyqtSignal()
+    file_emptied = pyqtSignal()
 
     def __init__(self, parent=None):
         super().__init__(parent)
         self.root = Path()
-        self.sheet = PoemSheet(_SHEET_MINIMUM_HEIGHT)
+        self.sheet = PoemSheet()
         self._active = self.sheet
         self._zoom_before_compare = 0
 
@@ -64,6 +65,7 @@ class PoemEditor(QWidget):
         self.splitter.addWidget(self.area)
         self.splitter.addWidget(self.compare)
         self.area.add_status_widget(self._copies_button)
+        self.area.link_zoom(self.compare.area)  # the scrolling cannot be linked: there may be several duplicates
         self.spelling = SpellingPanel()
 
         file_layout = QHBoxLayout()
@@ -83,6 +85,9 @@ class PoemEditor(QWidget):
         self._connect_sheet(self.sheet)
         self.area.add_sheet(self.sheet)
         self.format_bar.set_sheet(self.sheet)
+        self.sheet.file_requested.connect(self.file_requested)
+        self.sheet.emptied.connect(self.file_emptied)
+        self.sheet.show_blank()
         self._sync_button.setChecked(config.get("sync_file_name"))
         self._autosave_button.setChecked(config.get("autosave"))
         self._update_toggle_tooltips()
@@ -122,10 +127,10 @@ class PoemEditor(QWidget):
         """The primary sheet and the compared ones."""
         return [self.sheet, *self.compare.area.sheets]
 
-    def refresh_page_margins(self) -> None:
-        """Show the page margins of the settings on every sheet."""
+    def refresh_page_setup(self) -> None:
+        """Show the page size and margins of the settings on every sheet."""
         for sheet in self.sheets():
-            sheet.apply_page_margins()
+            sheet.apply_page_setup()
 
     def active_sheet(self) -> PoemSheet:
         """The sheet the cursor was in last (the left one when that duplicate was removed)."""
@@ -163,7 +168,6 @@ class PoemEditor(QWidget):
             half = self.splitter.width() // 2
             self.splitter.setSizes([half, half])
             self.area.fit_width()
-            self.compare.area.fit_width()
 
     def close_compare(self) -> None:
         """Save the compared sheets and hide the panel."""
@@ -201,10 +205,16 @@ class PoemEditor(QWidget):
         self._activate(self.sheet)
         self.compare.remove_file(path)
         if self.sheet.is_inside(path):
-            self.sheet.clear()
+            self.sheet.show_blank()
             self.close_compare()
             self.current_changed.emit()
         self._update_buttons()
+
+    def attach_new_file(self, path: Path) -> None:
+        """Make the file just created the one of the blank sheet, which keeps the text typed so far."""
+        self.sheet.attach_file(path)
+        self._activate(self.sheet)
+        self.current_changed.emit()
 
     def set_copy_count(self, count: int) -> None:
         """Show how many duplicates the left poem has."""
@@ -236,20 +246,11 @@ class PoemEditor(QWidget):
             sheet.body_edit.highlighter.rehighlight()
             sheet.refresh_errors()
 
-    def _zoomed_area(self) -> SheetArea:
-        """The desk the zoom keys act on: under the mouse, else the one with the active sheet."""
-        if self.compare.isVisible():
-            if self.compare.area.underMouse():
-                return self.compare.area
-            if not self.area.underMouse() and self._active is not self.sheet:
-                return self.compare.area
-        return self.area
-
     def _step_zoom(self, direction: int) -> None:
-        self._zoomed_area().step_zoom(direction)
+        self.area.step_zoom(direction)
 
     def _reset_zoom(self) -> None:
-        self._zoomed_area().reset_zoom()
+        self.area.reset_zoom()
 
     def _on_paper_toggled(self, checked: bool) -> None:
         if theme_manager.name == "dark" and checked != config.get("dark_paper"):

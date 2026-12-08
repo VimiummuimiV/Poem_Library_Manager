@@ -4,11 +4,8 @@ QFrame#poemSheet {
 }
 
 QFrame#sheetPaper {
-    background: $paper_bg;
-    border: 1px solid $paper_border;
-    border-radius: 2px;
-    border-top-left-radius: 0;
-    border-top-right-radius: 0;
+    background: transparent;
+    border: none;
 }
 
 QFrame#sheetPaper QLineEdit#sheetTitle {

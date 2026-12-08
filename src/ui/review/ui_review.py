@@ -19,7 +19,6 @@ from themes.theme import theme_manager
 from ui.library.sheet.poem_sheet import PoemSheet
 from ui.library.sheet.sheet_area import SheetArea
 
-_SHEET_MINIMUM_HEIGHT = 420
 _LIST_WIDTH = 290
 _REFRESH_DELAY_MS = 300
 # as in vim, and Ctrl+J / Ctrl+K while the cursor is in a text, where a bare letter types
@@ -98,7 +97,7 @@ class ReviewPage(QWidget):
         self._header_label.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
 
         self._before_area, self._after_area = SheetArea("review_zoom"), SheetArea("review_zoom")
-        self._before, self._after = PoemSheet(_SHEET_MINIMUM_HEIGHT), PoemSheet(_SHEET_MINIMUM_HEIGHT)
+        self._before, self._after = PoemSheet(), PoemSheet()
         self._before_area.add_sheet(self._before)
         self._after_area.add_sheet(self._after)
         self._link_areas(self._before_area, self._after_area)
@@ -186,10 +185,10 @@ class ReviewPage(QWidget):
         """Save (or ask about) the edits of the poem on the right; False when the user cancelled."""
         return self._after.commit()
 
-    def refresh_page_margins(self) -> None:
-        """Show the page margins of the settings on both sheets."""
-        self._before.apply_page_margins()
-        self._after.apply_page_margins()
+    def refresh_page_setup(self) -> None:
+        """Show the page size and margins of the settings on both sheets."""
+        self._before.apply_page_setup()
+        self._after.apply_page_setup()
 
     def revert_change(self) -> None:
         """Put the old text back in place of the change under the cursor of the poem on the right."""
@@ -232,8 +231,7 @@ class ReviewPage(QWidget):
     @staticmethod
     def _link_areas(first: SheetArea, second: SheetArea) -> None:
         """Keep the zoom and the scrolling of two desks the same."""
-        first.zoom_changed.connect(second.set_zoom)
-        second.zoom_changed.connect(first.set_zoom)
+        first.link_zoom(second)
         for first_bar, second_bar in zip(first.scroll_bars(), second.scroll_bars()):
             ScrollLink(first_bar, second_bar)
 

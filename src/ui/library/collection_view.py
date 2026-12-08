@@ -16,7 +16,6 @@ from core.storage.collection_files import read_collection
 from ui.library.sheet.poem_sheet import PoemSheet
 from ui.library.sheet.sheet_area import SheetArea
 
-_SHEET_MINIMUM_HEIGHT = 900
 _LIST_WIDTH = 240
 
 
@@ -47,7 +46,7 @@ class CollectionView(QWidget):
         close_button = IconButton("line/close-line.svg", "Вернуться к редактору")
         self._list = QListWidget()
         self._area = SheetArea("collection_zoom")
-        self._sheet = PoemSheet(_SHEET_MINIMUM_HEIGHT)
+        self._sheet = PoemSheet()
         self._area.add_sheet(self._sheet)
 
         header_layout = QHBoxLayout()
@@ -98,9 +97,9 @@ class CollectionView(QWidget):
         self._list.setCurrentRow(max(0, min(row, len(poems) - 1)))
         return ""
 
-    def refresh_page_margins(self) -> None:
-        """Show the page margins of the settings on the sheet."""
-        self._sheet.apply_page_margins()
+    def refresh_page_setup(self) -> None:
+        """Show the page size and margins of the settings on the sheet."""
+        self._sheet.apply_page_setup()
 
     def _current_source(self) -> Path | None:
         """The file of the shown poem, known while the collection still has the order it was built in."""

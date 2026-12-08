@@ -10,6 +10,7 @@ from PyQt6.QtGui import QTextCursor
 from PyQt6.QtWidgets import QApplication, QFrame, QMessageBox, QTextEdit, QVBoxLayout
 
 from core.models import Line, PoemDocument
+from core.page_format import chosen_page_mm
 from core.storage.docx_files import MARGIN_SETTINGS
 from core.storage.library_files import NEW_POEM_NAME, rename_entry
 from core.storage.numbering import split_number, stem_keeping_number
@@ -19,17 +20,26 @@ from settings.config import config
 from ui.library.rich_text import load_lines, read_lines
 from ui.library.sheet.sheet_header import SheetHeader
 from ui.library.sheet.sheet_marks import SheetMarksMixin
+from ui.library.sheet.sheet_paper import SheetPaper
 from ui.library.sheet.sheet_text import SheetTextEdit
 from ui.library.sheet.sheet_title import SheetTitleEdit
 
-SHEET_WIDTH = 794
 _ERROR_CHECK_DELAY_MS = 400
 _PIXELS_PER_CM = 96 / 2.54
+_PIXELS_PER_MM = 96 / 25.4
 _AUTOSAVE_DELAY_MS = 2000
 _COPY_NUMBER = re.compile(r" \(\d+\)$")
-_TITLE_HINT = "Заголовок (Enter переименует файл)"
-_BODY_HINT = "Текст стихотворения. Диакритика: клавиша ` после буквы a, i, s, t или ж"
-_NO_DOCUMENT_HINT = "Выбери стихотворение в дереве слева или открой файл"
+_TITLE_HINT = "Заголовок"
+_TITLE_TOOLTIP = "Enter переименует файл по заголовку"
+_DIACRITIC_HINT = "Диакритика: ` после a, i, s, t, ж; повторно: следующая форма"
+_BODY_HINT = f"Текст стихотворения\n{_DIACRITIC_HINT}"
+_BLANK_HINT = f"Начните писать: файл создастся сам\n{_DIACRITIC_HINT}"
+
+
+def page_pixels() -> tuple[int, int]:
+    """Width and height in pixels of the page size of the settings."""
+    width, height = chosen_page_mm()
+    return round(width * _PIXELS_PER_MM), round(height * _PIXELS_PER_MM)
 
 
 def _paper_margins() -> tuple[int, int, int, int]:
@@ -40,7 +50,7 @@ def _paper_margins() -> tuple[int, int, int, int]:
 
 
 class PoemSheet(SheetMarksMixin, QFrame):
-    """Edits one poem file; saves by itself and names a library file after the title."""
+    """Edits one poem file on pages of the size of the settings; saves by itself and names a library file after the title."""
 
     saved = pyqtSignal(object, object)
     renamed = pyqtSignal(object, object)
@@ -53,8 +63,10 @@ class PoemSheet(SheetMarksMixin, QFrame):
     language_changed = pyqtSignal(str)
     selection_changed = pyqtSignal()
     text_shown = pyqtSignal()
+    file_requested = pyqtSignal()
+    emptied = pyqtSignal()
 
-    def __init__(self, minimum_height: int, parent=None):
+    def __init__(self, parent=None):
         super().__init__(parent)
         self.setObjectName("poemSheet")
         self.path: Path | None = None
@@ -66,19 +78,21 @@ class PoemSheet(SheetMarksMixin, QFrame):
         self._follows_title = False
         self._backup_needed = False
         self._loading = False
+        self._is_blank = False
+        self._made_by_typing = False
         self.error_count = 0
         self.language = ""
         self._body_lines: list[Line] = []
         self._found_marks: list[QTextEdit.ExtraSelection] = []
         self._changed_marks: list[QTextEdit.ExtraSelection] = []
         self._error_mark: QTextEdit.ExtraSelection | None = None
-        self._minimum_height = minimum_height
 
         self.header = SheetHeader()
         self.header.hide()
         self.title_edit = SheetTitleEdit()
         self.title_edit.setObjectName("sheetTitle")
         self.title_edit.setPlaceholderText(_TITLE_HINT)
+        self.title_edit.setToolTip(_TITLE_TOOLTIP)
         self.body_edit = SheetTextEdit()
         self._autosave_timer = QTimer(self)
         self._autosave_timer.setSingleShot(True)
@@ -86,18 +100,15 @@ class PoemSheet(SheetMarksMixin, QFrame):
         self._error_timer.setSingleShot(True)
         self._error_timer.setInterval(_ERROR_CHECK_DELAY_MS)
 
-        self._paper = QFrame()
-        self._paper.setObjectName("sheetPaper")
-        paper_layout = QVBoxLayout(self._paper)
-        paper_layout.setContentsMargins(*_paper_margins())
-        paper_layout.addWidget(self.title_edit)
-        paper_layout.addWidget(self.body_edit)
-        paper_layout.addStretch()
+        self._paper = SheetPaper(self.title_edit, self.body_edit)
         main_layout = QVBoxLayout(self)
         main_layout.setContentsMargins(0, 0, 0, 0)
         main_layout.setSpacing(0)
         main_layout.addWidget(self.header)
-        main_layout.addWidget(self._paper, 1)
+        main_layout.addWidget(self._paper)
+        main_layout.addStretch()
+        width, height = page_pixels()
+        self._paper.set_page(width, height, _paper_margins())
         self.clear()
 
         self.title_edit.textChanged.connect(self._on_title_edited)
@@ -174,6 +185,8 @@ class PoemSheet(SheetMarksMixin, QFrame):
         """Show an empty sheet."""
         self._autosave_timer.stop()
         self.path = None
+        self._is_blank = False
+        self._made_by_typing = False
         self._poem = PoemDocument("")
         self._dirty = self._title_changed = False
         self._loading = True
@@ -189,6 +202,30 @@ class PoemSheet(SheetMarksMixin, QFrame):
             self.errors_changed.emit(0)
         self._set_language("")
 
+    def show_blank(self) -> None:
+        """Show an empty sheet that asks for a file of its own (`file_requested`) when the first text is typed."""
+        self.clear()
+        self._is_blank = True
+        self._set_editable(True)
+        self.body_edit.set_hint(_BLANK_HINT)
+
+    def attach_file(self, path: Path) -> None:
+        """Make a blank sheet the editor of the file just made for it; the text typed so far stays and is saved into it."""
+        self.path = path
+        self._is_blank = False
+        self._made_by_typing = True
+        self._follows_title = True
+        self.body_edit.set_hint(_BODY_HINT)
+
+    def lock_for_reading(self) -> None:
+        """Stop typing into a loaded poem; the menu and the diacritic key still replace letters and words, and the file is saved."""
+        self.title_edit.setReadOnly(True)
+        self.body_edit.setReadOnly(True)
+        self.title_edit.corrections_allowed = self.body_edit.corrections_allowed = True
+        self.title_edit.setVisible(bool(self.title_edit.text()) and not is_text_file(self.path))
+        self.body_edit.set_hint("")
+        self.fit_height()
+
     def show_poem(self, poem: PoemDocument, with_title: bool) -> None:
         """Show a poem for reading only, without a file."""
         self.clear()
@@ -199,7 +236,7 @@ class PoemSheet(SheetMarksMixin, QFrame):
         self.title_edit.setEnabled(True)
         self.title_edit.setReadOnly(True)
         self.title_edit.setVisible(with_title)
-        self.body_edit.setPlaceholderText("")
+        self.body_edit.set_hint("")
         self.fit_height()
 
     def current_poem(self) -> PoemDocument:
@@ -264,6 +301,10 @@ class PoemSheet(SheetMarksMixin, QFrame):
         elif self.path is not None and old in self.path.parents:
             self.path = new / self.path.relative_to(old)
 
+    def is_unwritten(self) -> bool:
+        """True when the file was made for this sheet by typing and the title and the text are empty again."""
+        return self._made_by_typing and not self.title_edit.text() and self.body_edit.document().isEmpty()
+
     def is_inside(self, path: Path) -> bool:
         """True when the open file is path or lies below it."""
         return self.path is not None and (self.path == path or path in self.path.parents)
@@ -297,16 +338,17 @@ class PoemSheet(SheetMarksMixin, QFrame):
         else:
             self._autosave_timer.stop()
 
-    def apply_page_margins(self) -> None:
-        """Move the text away from the edges of the sheet by the page margins of the settings."""
-        self._paper.layout().setContentsMargins(*_paper_margins())
+    def apply_page_setup(self) -> None:
+        """Lay the sheet out on pages of the size and with the margins of the settings."""
+        width, height = page_pixels()
+        self._paper.set_page(width, height, _paper_margins())
         self.fit_height()
 
     def fit_height(self) -> None:
-        """Make the sheet as tall as its content, at least one page."""
-        self._paper.layout().activate()
+        """Make the sheet as tall as its pages, at least one."""
+        self._paper.arrange()
         self.layout().activate()
-        self.resize(SHEET_WIDTH, max(self._minimum_height, self.layout().sizeHint().height()))
+        self.resize(self._paper.width(), self.layout().sizeHint().height())
         self.resized.emit()
 
     def _show_lines(self, poem: PoemDocument) -> None:
@@ -325,7 +367,8 @@ class PoemSheet(SheetMarksMixin, QFrame):
         self.title_edit.setEnabled(editable)
         self.title_edit.setReadOnly(False)
         self.body_edit.setReadOnly(not editable)
-        self.body_edit.setPlaceholderText(_BODY_HINT if editable else _NO_DOCUMENT_HINT)
+        self.title_edit.corrections_allowed = self.body_edit.corrections_allowed = False
+        self.body_edit.set_hint(_BODY_HINT if editable else "")
 
     def _on_focused(self) -> None:
         self.title_edit.deselect()  # the current place is in the text now
@@ -348,7 +391,14 @@ class PoemSheet(SheetMarksMixin, QFrame):
             self.save(rename=True)
 
     def _on_edited(self) -> None:
-        if self._loading or self.path is None:
+        if self._loading:
+            return
+        if self._is_blank:
+            self.file_requested.emit()  # the library makes the file and attaches it at once
+        if self.path is None:
+            return
+        if self.is_unwritten():
+            self.emptied.emit()  # the library deletes the file and shows a blank sheet
             return
         self._dirty = True
         self._set_state("Не сохранено")
