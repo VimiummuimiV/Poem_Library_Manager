@@ -1,4 +1,5 @@
-"""Changing many poems at once: transliteration, dashes and replace in every file."""
+"""Batch changes applied to many poems at once."""
+from dataclasses import asdict
 from functools import partial
 from pathlib import Path
 
@@ -6,6 +7,7 @@ from PyQt6.QtWidgets import QDialog, QMessageBox
 
 from components.timed_progress_dialog import TimedProgressDialog
 from core.models import DEFAULT_FONT_FAMILY
+from core.state.json_state import JsonState
 from core.storage.batch_edit import BatchReview
 from core.storage.library_files import list_poems
 from core.text.batch_plan import BatchPlan
@@ -15,47 +17,67 @@ from core.text.title_case import SENTENCE, UPPER
 from core.workers.batch_worker import BatchWorker
 from core.workers.margins_worker import MarginsWorker
 from ui.dialogs.batch_dialog import BatchDialog
+from ui.dialogs.text_options import CAPITALIZATION_OPTIONS
 
-# the ticks of the dialog when it opens from the context menu
-_PRESETS = {
-    "latin": BatchPlan(script="Latin"),
-    "cyrillic": BatchPlan(script="Cyrillic"),
-    "letters": BatchPlan(romanian_letters=True),
-    "punctuation": BatchPlan(dashes=True, commas=True, ellipsis=True),
-    "title_upper": BatchPlan(title_case=UPPER),
-    "title_sentence": BatchPlan(title_case=SENTENCE),
-    "font": BatchPlan(title_font=DEFAULT_FONT_FAMILY, body_font=DEFAULT_FONT_FAMILY),
-    "custom": BatchPlan(
-        romanian_letters=True,
-        dashes=True,
-        commas=True,
-        ellipsis=True,
-        title_font=DEFAULT_FONT_FAMILY,
-        body_font=DEFAULT_FONT_FAMILY,
-    ),
-}
+_BATCH_STATE = JsonState("batch_options.json")
+_DEFAULT_BATCH_PLAN = BatchPlan(
+    romanian_letters=True,
+    dashes=True,
+    commas=True,
+    ellipsis=True,
+    title_font=DEFAULT_FONT_FAMILY,
+    body_font=DEFAULT_FONT_FAMILY,
+)
+
 _BATCH_TITLE = "Пакетная обработка"
 _MARGINS_TITLE = "Формат и поля страницы"
 _LISTED_ERRORS = 10
 
 
+def _last_batch_plan() -> BatchPlan:
+    """Return the last accepted plan, or the useful first-run defaults."""
+    values = _BATCH_STATE.get("last_plan")
+    if not isinstance(values, dict):
+        return _DEFAULT_BATCH_PLAN
+    try:
+        plan = BatchPlan(**values)
+    except TypeError:
+        return _DEFAULT_BATCH_PLAN
+    if plan.script not in ("", "Latin", "Cyrillic"):
+        return _DEFAULT_BATCH_PLAN
+    if plan.title_case not in ("", UPPER, SENTENCE):
+        return _DEFAULT_BATCH_PLAN
+    if plan.capitalization_mode and plan.capitalization_mode not in {
+        mode for mode, _label in CAPITALIZATION_OPTIONS
+    }:
+        return _DEFAULT_BATCH_PLAN
+    if not all(isinstance(value, bool) for value in (
+        plan.romanian_letters, plan.dashes, plan.commas, plan.ellipsis, plan.rename_files,
+    )):
+        return _DEFAULT_BATCH_PLAN
+    if any(value is not None and not isinstance(value, str) for value in (plan.title_font, plan.body_font)):
+        return _DEFAULT_BATCH_PLAN
+    return plan
+
+
 class LibraryBatchMixin:
     """The batch actions of LibraryPage."""
 
-    def run_batch(self, paths: list[Path], preset: str) -> None:
+    def run_batch(self, paths: list[Path], initial_plan: BatchPlan | None = None) -> None:
         """Ask which steps to apply, then apply them to the files and everything below the folders."""
         files = list_poems(paths)
         if not files:
             return
-        dialog = BatchDialog(len(files), _PRESETS[preset], self)
+        dialog = BatchDialog(len(files), initial_plan or _last_batch_plan(), self)
         if dialog.exec() != QDialog.DialogCode.Accepted:
             return
         plan = dialog.plan()
+        _BATCH_STATE.set("last_plan", asdict(plan))
         self._change_files(_BATCH_TITLE, files, plan.change, plan.new_name if plan.renames() else None)
 
     def run_batch_on_file(self, path: Path) -> None:
-        """Run the batch change on the open poem, with every step ticked as in the tree menu."""
-        self.run_batch([path], "custom")
+        """Run the batch change on the open poem with the last used settings."""
+        self.run_batch([path])
 
     def select_language(self, language: str) -> None:
         """Select every poem written in Latin or Cyrillic."""
@@ -68,7 +90,7 @@ class LibraryBatchMixin:
         paths = self.index.paths_in_language(language)
         self.select_language(language)
         if paths:
-            self.run_batch(paths, "latin" if language == "Cyrillic" else "cyrillic")
+            self.run_batch(paths, BatchPlan(script="Latin" if language == "Cyrillic" else "Cyrillic"))
 
     def replace_everywhere(self, query: str, replacement: str, match_case: bool, whole_word: bool) -> None:
         """Replace a word in every poem of the library."""

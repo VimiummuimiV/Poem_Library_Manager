@@ -4,6 +4,7 @@ from PyQt6.QtGui import QKeySequence
 from PyQt6.QtWidgets import QApplication, QLineEdit, QMenu
 
 from components.suggestion_loader import SuggestionLoader
+from core.text.spelling import WORD_SEPARATORS, spell_checker
 from core.text.title_case import SENTENCE, change_case
 from settings.config import config
 from ui.library.sheet.diacritic_inputs import DiacriticLineEdit, is_diacritic_key, may_correct
@@ -55,6 +56,8 @@ class SheetTitleEdit(DiacriticLineEdit):
             (not has_shortcut_modifier and not has_alt_modifier) or alt_gr
         ):
             self.insert(event.text())
+            if event.text() in WORD_SEPARATORS:
+                self._fix_typed_word(event.text())
             event.accept()
             return
         super().keyPressEvent(event)
@@ -73,6 +76,26 @@ class SheetTitleEdit(DiacriticLineEdit):
             return
         cursor_text = change_case(candidate[:start + len(text)], mode)
         self._replace_all(formatted, cursor_text)
+
+    def _fix_typed_word(self, separator: str) -> None:
+        """Apply the same unambiguous Romanian correction used by the poem text."""
+        if not config.get("autocorrect"):
+            return
+        current = self.text()
+        position = self._python_index(current, self.cursorPosition())
+        before = current[:position]
+        if separator and before.endswith(separator):
+            before = before[:-len(separator)]
+        correction = spell_checker.autocorrection_before(before)
+        if correction is None:
+            return
+        start, end, replacement = correction
+        candidate = current[:start] + replacement + current[end:]
+        cursor_position = position + len(replacement) - (end - start)
+        cursor_text = change_case(candidate[:cursor_position], config.get("title_case_mode", SENTENCE))
+        self.setSelection(self._qt_length(before[:start]), self._qt_length(before[start:end]))
+        self.insert(replacement)
+        self.setCursorPosition(self._qt_length(cursor_text))
 
     def paste(self) -> None:
         """Paste clipboard text through the same title capitalization rule as typed text."""

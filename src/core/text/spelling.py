@@ -13,6 +13,7 @@ from core.text.diacritics import CEDILLA_TO_COMMA
 from core.text.rich_edit import Edit
 
 WORD_PATTERN = re.compile(r"[^\W\d_]+(?:[-’'][^\W\d_]+)*")
+WORD_SEPARATORS = " .,!?:;…»”)\"-\r"
 _LATIN_ONLY = re.compile(r"[A-Za-zĂÂÎȘȚŞŢăâîșțşţ’'-]+")
 _LETTER_VARIANTS = {"a": "aăâ", "ă": "ăâa", "â": "âîa", "i": "iîâ", "î": "îâi", "s": "sș", "t": "tț"}
 # a part after a hyphen that begins with n or m and a consonant lost its î: s-a-ncins, a-ncercat
@@ -127,6 +128,14 @@ class SpellChecker:
         """True for a word the user added to the dictionary or skipped."""
         folded = _normalized(word).casefold()
         return folded in self._ignored or folded in self.added_words()
+
+    def autocorrection_before(self, text: str) -> tuple[int, int, str] | None:
+        """Return the correction and its range when text ends with one complete word."""
+        match = next((found for found in WORD_PATTERN.finditer(text) if found.end() == len(text)), None)
+        if match is None:
+            return None
+        correction = self.autocorrection(match.group())
+        return (match.start(), match.end(), correction) if correction else None
 
     def autocorrection(self, word: str) -> str | None:
         """Return the only safe correction of an unknown word, None when there is doubt."""

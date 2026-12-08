@@ -19,16 +19,6 @@ from ui.library.tree.library_delegate import LibraryDelegate
 from ui.library.tree.library_model import LibraryModel
 
 _ROOT_FOLDER_LABEL = "(корневая папка)"
-_BATCH_ACTIONS = (
-    ("latin", "В латиницу…"),
-    ("cyrillic", "В кириллицу…"),
-    ("letters", "Румынские буквы ș ț ă â î…"),
-    ("punctuation", "Тире, запятые и многоточие…"),
-    ("title_upper", "Названия: ВСЕ ПРОПИСНЫЕ…"),
-    ("title_sentence", "Названия: первая заглавная…"),
-    ("font", "Шрифт…"),
-    ("custom", "Всё сразу…"),
-)
 
 
 class LibraryTree(QTreeView):
@@ -41,7 +31,7 @@ class LibraryTree(QTreeView):
     deletion_finished = pyqtSignal(object)
     compare_requested = pyqtSignal(object)
     compare_toggled = pyqtSignal(object)
-    batch_requested = pyqtSignal(object, str)
+    batch_requested = pyqtSignal(object)
     number_requested = pyqtSignal(object, str)
     number_taken = pyqtSignal(object, int, bool)
     order_requested = pyqtSignal(object)
@@ -382,10 +372,8 @@ class LibraryTree(QTreeView):
             if len(paths) == 1 and is_collection(path):
                 menu.addAction("Экспортировать сборник…", partial(self.collection_export_requested.emit, path))
             menu.addSeparator()
-            batch_menu = menu.addMenu("Пакетная обработка")
-            for kind, label in _BATCH_ACTIONS:
-                action = batch_menu.addAction(label, partial(self.batch_requested.emit, paths, kind))
-                action.setEnabled(has_poems)
+            batch_action = menu.addAction("Пакетная обработка…", partial(self.batch_requested.emit, paths))
+            batch_action.setEnabled(has_poems)
             menu.addSeparator()
             menu.addAction("Переименовать (F2)", partial(self.edit, index))
             move_action = menu.addAction("Переместить в…", self.move_selected)

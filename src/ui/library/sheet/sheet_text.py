@@ -14,7 +14,7 @@ from core.text.indentation import indent_edits, outdent_edits
 from core.text.poem_text import detect_language
 from core.text.punctuation import ELLIPSIS, comma_edits, typographic_quote
 from core.text.rich_edit import Edit, apply_to_text
-from core.text.spelling import WORD_PATTERN, spell_checker
+from core.text.spelling import WORD_SEPARATORS, spell_checker
 from settings.config import config
 from themes.theme import theme_manager
 from ui.library.sheet.diacritic_inputs import DiacriticCycle, apply_diacritic, is_diacritic_key, may_correct
@@ -22,7 +22,6 @@ from ui.library.rich_text import replace_range
 from ui.library.sheet.spell_highlighter import SpellHighlighter
 from ui.library.sheet.spelling_menu import add_edit_actions, add_spelling_actions
 
-_WORD_SEPARATORS = " .,!?:;…»”)\"-\r"
 _DASH_SEPARATORS = " \r"
 _TYPED_DASH = re.compile(r"(?:^|[ \t])-$")
 _DELETE_KEYS = (Qt.Key.Key_Backspace, Qt.Key.Key_Delete)
@@ -151,7 +150,7 @@ class SheetTextEdit(QTextEdit):
             self._capitalize_typed_letter()
         if event.key() in _DELETE_KEYS:
             self._keep_comma_space(forward=event.key() == Qt.Key.Key_Delete)
-        elif typed and typed in _WORD_SEPARATORS and not self._fix_ellipsis(typed):
+        elif typed and typed in WORD_SEPARATORS and not self._fix_ellipsis(typed):
             self._fix_typing(typed)
 
     def insertFromMimeData(self, source):
@@ -194,7 +193,7 @@ class SheetTextEdit(QTextEdit):
         cursor = self.textCursor()
         cursor.insertText(quote)
         self.setTextCursor(cursor)
-        if quote in _WORD_SEPARATORS:
+        if quote in WORD_SEPARATORS:
             self._fix_typing(quote)
 
     def _move_lines(self, find_edits: Callable[[str, int, int], list[Edit]]) -> None:
@@ -289,12 +288,10 @@ class SheetTextEdit(QTextEdit):
             return
         if not config.get("autocorrect"):
             return
-        match = next((found for found in WORD_PATTERN.finditer(before) if found.end() == len(before)), None)
-        if match is None:
-            return
-        correction = spell_checker.autocorrection(match.group())
+        correction = spell_checker.autocorrection_before(before)
         if correction:
-            self._replace_word(block.position() + match.start(), position, correction)
+            start, end, replacement = correction
+            self._replace_word(block.position() + start, block.position() + end, replacement)
 
     def _apply_page_layout(self) -> None:
         if not self._cell_height:
