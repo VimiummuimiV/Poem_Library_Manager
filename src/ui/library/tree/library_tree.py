@@ -13,8 +13,9 @@ from core.storage.numbering import (
 )
 from core.storage.poem_files import POEM_SUFFIX
 from core.text.rich_edit import apply_to_text
-from core.text.spelling import restore_edits
+from core.text.spelling import spell_checker
 from helpers.files import move_to_trash, show_in_file_manager
+from settings.config import config
 from ui.library.tree.library_delegate import LibraryDelegate
 from ui.library.tree.library_model import LibraryModel
 
@@ -102,7 +103,7 @@ class LibraryTree(QTreeView):
         if path != self.library.path_of(self.currentIndex()):
             self.select_path(path, silent=True)
 
-    def select_files(self, paths: list[Path]) -> None:
+    def select_files(self, paths: list[Path], *, focus: bool = True) -> None:
         """Select several files at once, expanding their folders."""
         selection = QItemSelection()
         first = None
@@ -114,8 +115,10 @@ class LibraryTree(QTreeView):
                 first = first or index
         self.selectionModel().select(selection, QItemSelectionModel.SelectionFlag.ClearAndSelect)
         if first is not None:
+            self.selectionModel().setCurrentIndex(first, QItemSelectionModel.SelectionFlag.NoUpdate)
             self.scrollTo(first)
-        self.setFocus()
+        if focus:
+            self.setFocus()
 
     def selected_paths(self) -> list[Path]:
         """The selected files and folders, without those inside a selected folder."""
@@ -294,7 +297,8 @@ class LibraryTree(QTreeView):
     def _rename(self, path: Path, name: str) -> None:
         if path.is_file() and name.lower().endswith(POEM_SUFFIX):
             name = name[: -len(POEM_SUFFIX)]
-        name = apply_to_text(name, restore_edits)  # a Latin name typed without ș ț ă â î gets them
+        if config.get("autocorrect"):
+            name = apply_to_text(name, spell_checker.restore_edits)
         taken_number = None
         exchanges = False
         number = split_number(name)[0]

@@ -258,9 +258,11 @@ class PoemSheet(SheetMarksMixin, QFrame):
         self.save(rename=True)
 
     def save(self, *, rename: bool) -> bool:
-        """Write the file when it changed; returns False when writing failed."""
+        """Correct an edited title before saving; returns False when writing failed."""
         if self.path is None:
             return True
+        if rename and self._title_changed:
+            self.title_edit.correct_spelling()
         self._autosave_timer.stop()
         poem = self.current_poem()
         if self._dirty:
@@ -382,7 +384,7 @@ class PoemSheet(SheetMarksMixin, QFrame):
         self._autosave_timer.start(_AUTOSAVE_DELAY_MS)
 
     def _autosave(self) -> None:
-        self.save(rename=False)
+        self.save(rename=self._title_changed or self._follows_title)
 
     def _create_backup(self) -> None:
         if not self._backup_needed:

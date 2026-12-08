@@ -29,8 +29,8 @@ class FileChange(NamedTuple):
 
     @property
     def renamed(self) -> bool:
-        """True when the file got another name."""
-        return self.old_path != self.new_path
+        """True when the file name changed, including a change of letter case on Windows."""
+        return str(self.old_path) != str(self.new_path)
 
 
 class BatchReview(NamedTuple):

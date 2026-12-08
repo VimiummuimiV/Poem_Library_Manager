@@ -17,7 +17,7 @@ from core.state import collection_sources
 from core.state.ui_state import get_library_root, ui_state
 from core.storage.collection_files import is_collection
 from core.storage.docx_files import free_parsed_documents
-from core.storage.library_index import LibraryIndex
+from core.storage.library_index import LibraryIndex, moved_path
 from core.storage.numbering import name_part, retitle_to_name
 from core.storage.poem_files import POEM_SUFFIX, read_poem
 from core.text.duplicates import DuplicateFinder
@@ -265,6 +265,9 @@ class LibraryPage(LibraryCompareMixin, LibraryBatchMixin, LibraryOrderMixin, Lib
 
     def apply_moves(self, moves: list[tuple[Path, Path]]) -> None:
         """Follow renamed and moved files everywhere; files may have exchanged their names."""
+        if not moves:
+            return
+        selected = self.tree.selected_paths()
         placeholders = [old.with_name(f"~moving{number}") for number, (old, _) in enumerate(moves)]
         steps = [(old, placeholder) for (old, _), placeholder in zip(moves, placeholders)]
         steps += [(placeholder, new) for (_, new), placeholder in zip(moves, placeholders)]
@@ -277,6 +280,8 @@ class LibraryPage(LibraryCompareMixin, LibraryBatchMixin, LibraryOrderMixin, Lib
             if shown is not None and (shown == old or old in shown.parents):
                 self.collection_view.path = new / shown.relative_to(old)
         self.tree.refresh(moves)
+        if selected:
+            self.tree.select_files([moved_path(path, moves) for path in selected], focus=False)
         is_reading = self._views.currentWidget() is self.collection_view
         self.tree.library.set_open_path(self.collection_view.path if is_reading else self.editor.current_path)
         self.apply_index()
@@ -543,10 +548,7 @@ class LibraryPage(LibraryCompareMixin, LibraryBatchMixin, LibraryOrderMixin, Lib
             self.tree.select_path(neighbor, silent=True)
 
     def _on_editor_renamed(self, old: Path, new: Path) -> None:
-        was_selected = old in self.tree.selected_paths()
         self.apply_moves([(old, new)])
-        if was_selected:
-            self.tree.select_path(new, silent=True)
 
     def _on_application_state(self, state: Qt.ApplicationState) -> None:
         """Pick up files added or removed by other programs when the user comes back."""

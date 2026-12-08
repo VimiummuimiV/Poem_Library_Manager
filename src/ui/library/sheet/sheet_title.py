@@ -77,25 +77,73 @@ class SheetTitleEdit(DiacriticLineEdit):
         cursor_text = change_case(candidate[:start + len(text)], mode)
         self._replace_all(formatted, cursor_text)
 
-    def _fix_typed_word(self, separator: str) -> None:
-        """Apply the same unambiguous Romanian correction used by the poem text."""
-        if not config.get("autocorrect"):
-            return
+    def correct_spelling(self) -> bool:
+        """Apply every unambiguous Romanian spelling correction in the title."""
+        if not config.get("autocorrect") or not may_correct(self):
+            return False
         current = self.text()
-        position = self._python_index(current, self.cursorPosition())
-        before = current[:position]
-        if separator and before.endswith(separator):
-            before = before[:-len(separator)]
-        correction = spell_checker.autocorrection_before(before)
+        edits = spell_checker.restore_edits(current)
+        if not edits:
+            return False
+
+        cursor = self._python_index(current, self.cursorPosition())
+        selection_start = self.selectionStart()
+        has_selection = selection_start >= 0
+        if has_selection:
+            selection_start = self._python_index(current, selection_start)
+            selection_end = self._python_index(
+                current, self.selectionStart() + self._qt_length(self.selectedText())
+            )
+
+        def adjusted(position: int, *, forward: bool = True) -> int:
+            offset = 0
+            for start, end, replacement in edits:
+                if position <= start:
+                    break
+                if position < end:
+                    return start + offset + (len(replacement) if forward else 0)
+                offset += len(replacement) - (end - start)
+            return position + offset
+
+        cursor = adjusted(cursor)
+        if has_selection:
+            selection_start = adjusted(selection_start, forward=False)
+            selection_end = adjusted(selection_end)
+        for start, end, replacement in reversed(edits):
+            self.setSelection(self._qt_length(current[:start]), self._qt_length(current[start:end]))
+            QLineEdit.insert(self, replacement)
+
+        updated = self.text()
+        if has_selection:
+            self.setSelection(
+                self._qt_length(updated[:selection_start]),
+                self._qt_length(updated[selection_start:selection_end]),
+            )
+        else:
+            self.setCursorPosition(self._qt_length(updated[:cursor]))
+        return True
+
+    def _fix_typed_word(self, separator: str) -> None:
+        """Correct the word finished by a separator, using the same rule as the poem text."""
+        position = self._python_index(self.text(), self.cursorPosition()) - len(separator)
+        self._correct_word_before(position)
+
+    def _correct_word_before(self, position: int) -> bool:
+        """Correct the complete word ending at a Python string position."""
+        if not config.get("autocorrect") or position <= 0:
+            return False
+        current = self.text()
+        correction = spell_checker.autocorrection_before(current[:position])
         if correction is None:
-            return
+            return False
         start, end, replacement = correction
         candidate = current[:start] + replacement + current[end:]
         cursor_position = position + len(replacement) - (end - start)
         cursor_text = change_case(candidate[:cursor_position], config.get("title_case_mode", SENTENCE))
-        self.setSelection(self._qt_length(before[:start]), self._qt_length(before[start:end]))
+        self.setSelection(self._qt_length(current[:start]), self._qt_length(current[start:end]))
         self.insert(replacement)
         self.setCursorPosition(self._qt_length(cursor_text))
+        return True
 
     def paste(self) -> None:
         """Paste clipboard text through the same title capitalization rule as typed text."""
