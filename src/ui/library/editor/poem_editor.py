@@ -38,6 +38,7 @@ class PoemEditor(QWidget):
     errors_changed = pyqtSignal(object, int)
     file_requested = pyqtSignal()
     file_emptied = pyqtSignal()
+    batch_requested = pyqtSignal(object)
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -104,6 +105,7 @@ class PoemEditor(QWidget):
         self._sync_button.toggled.connect(self._on_sync_toggled)
         self._autosave_button.toggled.connect(self._on_autosave_toggled)
         self._copies_button.clicked.connect(self.compare_requested)
+        self.format_bar.batch_requested.connect(self.batch_requested)
         self.find_bar.reveal_requested.connect(self._reveal)
         self.compare.close_requested.connect(self.close_compare)
         self.compare.spelling_requested.connect(self.toggle_spelling)

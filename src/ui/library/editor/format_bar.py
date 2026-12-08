@@ -1,7 +1,7 @@
 """The toolbar over the sheets: font, size, style, colors, alignment and text fixes."""
 from functools import partial
 
-from PyQt6.QtCore import Qt
+from PyQt6.QtCore import Qt, pyqtSignal
 from PyQt6.QtGui import QColor, QFont, QTextBlockFormat, QTextCharFormat, QTextCursor
 from PyQt6.QtWidgets import (
     QColorDialog, QComboBox, QDialog, QMenu, QSizePolicy, QToolBar, QToolButton,
@@ -35,6 +35,8 @@ _ALIGNMENT_BUTTONS = (
 
 class FormatBar(ScrollableContainer):
     """Acts on the sheet the cursor was in last."""
+
+    batch_requested = pyqtSignal(object)
 
     def __init__(self, on_spelling_toggled, parent=None):
         super().__init__(orientation=Qt.Orientation.Horizontal, parent=parent)
@@ -83,14 +85,21 @@ class FormatBar(ScrollableContainer):
             "line/translate-2-line.svg", "Сменить письмо: кириллица ⇄ латиница (выделенное или весь стих)"
         )
         punctuation_button = self._add_button(
-            "line/text-line.svg", "Исправить тире и пробелы после запятых (выделенное или весь стих)"
+            "line/text-line.svg", "Исправить пунктуацию: пакетная обработка выделенного или всего стиха"
         )
         case_button = self._add_button(
             "line/case-line.svg", "Название стиха: ВСЕ ПРОПИСНЫЕ ⇄ с большой буквы; имя файла следует за ним"
         )
         self.toolbar.addSeparator()
-        typing_button = self._add_button("line/magic-line.svg", "Автоисправление при наборе…")
-        typing_button.clicked.connect(self._open_typing_settings)
+        typing_button = self._add_button(
+            "line/magic-line.svg", "Автоисправление: пакетная обработка этого стиха и настройки при наборе"
+        )
+        typing_menu = QMenu(typing_button)
+        self._batch_action = typing_menu.addAction("Пакетная обработка этого стиха…", self._request_batch)
+        typing_menu.addAction("Автоисправление при наборе…", self._open_typing_settings)
+        typing_menu.aboutToShow.connect(self._update_batch_action)
+        typing_button.setMenu(typing_menu)
+        typing_button.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
 
         self._formatting_widgets = (
             self._font_box, self._size_box, self._bold_button, self._italic_button, self._underline_button,
@@ -257,6 +266,17 @@ class FormatBar(ScrollableContainer):
             if title != sheet.title_edit.text():
                 sheet.title_edit.setText(title)
         replace_in_edit(sheet.body_edit, find_edits, selection_only=True)
+
+    def _update_batch_action(self) -> None:
+        """The batch change works on poems of the library only: it keeps backups there and renames files."""
+        self._forget_destroyed_sheet()
+        sheet = self._sheet
+        self._batch_action.setEnabled(
+            sheet is not None and sheet.path is not None and sheet.path.is_relative_to(sheet.root)
+        )
+
+    def _request_batch(self) -> None:
+        self.batch_requested.emit(self._sheet.path)
 
     def _open_typing_settings(self) -> None:
         dialog = TypingDialog(self)

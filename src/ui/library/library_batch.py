@@ -53,6 +53,10 @@ class LibraryBatchMixin:
         plan = dialog.plan()
         self._change_files(_BATCH_TITLE, files, plan.change, plan.new_name if plan.renames() else None)
 
+    def run_batch_on_file(self, path: Path) -> None:
+        """Run the batch change on the open poem, with every step ticked as in the tree menu."""
+        self.run_batch([path], "custom")
+
     def select_language(self, language: str) -> None:
         """Select every poem written in Latin or Cyrillic."""
         paths = self.index.paths_in_language(language)

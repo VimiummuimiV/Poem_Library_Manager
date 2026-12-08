@@ -156,6 +156,7 @@ class LibraryPage(LibraryCompareMixin, LibraryBatchMixin, LibraryOrderMixin, Lib
         self.tree.collection_requested.connect(self.create_collection)
         self.tree.collection_export_requested.connect(self.export_collection)
         self.editor.collection_requested.connect(self.show_collection)
+        self.editor.batch_requested.connect(self.run_batch_on_file)
         self.collection_view.close_requested.connect(self.show_editor)
         self.collection_view.edit_requested.connect(self.edit_collection)
         self.collection_view.rebuild_requested.connect(self.rebuild_collection)
