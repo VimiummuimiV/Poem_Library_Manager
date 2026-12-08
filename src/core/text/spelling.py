@@ -51,9 +51,19 @@ def _follows_modern_rule(word: str, is_word: Callable[[str], bool]) -> bool:
 
 
 def _match_case(word: str, model: str) -> str:
-    if model.isupper() and len(model) > 1:
-        return word.upper()
-    return word[:1].upper() + word[1:] if model[:1].isupper() else word
+    parts = re.split(r"([-’'])", word)
+    models = re.split(r"([-’'])", model)
+    matched = []
+    for part, source in zip(parts, models):
+        if not part or part in "-’'":
+            matched.append(part)
+        elif source.isupper():
+            matched.append(part.upper())
+        elif source[:1].isupper():
+            matched.append(part[:1].upper() + part[1:])
+        else:
+            matched.append(part)
+    return "".join(matched)
 
 
 class SpellChecker:
@@ -123,10 +133,28 @@ class SpellChecker:
         if self.is_correct(word):
             return None
         if word not in self._autocorrections:
-            old = _OLD_FORMS.get(word.casefold())
-            variants = [] if old else self._diacritic_variants(word)
-            self._autocorrections[word] = _match_case(old, word) if old else variants[0] if len(variants) == 1 else None
+            correction = self._unique_correction(word)
+            if correction is None and re.search(r"[-’']", word):
+                parts = re.split(r"([-’'])", word)
+                changed = False
+                for index, part in enumerate(parts):
+                    if not part or part in "-’'" or self.is_correct(part):
+                        continue
+                    part_correction = self._unique_correction(part)
+                    if part_correction:
+                        parts[index] = part_correction
+                        changed = True
+                correction = "".join(parts) if changed else None
+            self._autocorrections[word] = correction
         return self._autocorrections[word]
+
+    def _unique_correction(self, word: str) -> str | None:
+        """Return a correction only when the dictionary leaves one possible spelling."""
+        old = _OLD_FORMS.get(word.casefold())
+        if old:
+            return _match_case(old, word)
+        variants = self._diacritic_variants(word)
+        return variants[0] if len(variants) == 1 else None
 
     def quick_suggestions(self, word: str) -> list[str]:
         """Return the corrections that need no search of the dictionary: the old form and the diacritic variants."""

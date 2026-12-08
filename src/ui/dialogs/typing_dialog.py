@@ -26,27 +26,24 @@ class TypingDialog(QDialog):
         self.setWindowTitle("Автоисправление при наборе")
         self._boxes: dict[str, QCheckBox] = {}
         main_layout = QVBoxLayout(self)
-
         capitalization_layout = QHBoxLayout()
         capitalization_layout.addWidget(QLabel("Заглавные буквы"))
         self._capitalization = QComboBox()
         for mode, label in (
-            (CAPITALIZE_PARAGRAPHS, "Как в Word / LibreOffice"),
-            (CAPITALIZE_LINES, "Каждую строку (стих)"),
+            (CAPITALIZE_PARAGRAPHS, "После абзаца и конца предложения"),
+            (CAPITALIZE_LINES, "Каждая строка с заглавной"),
             (CAPITALIZE_SENTENCES, "Только после конца предложения"),
-            (CAPITALIZE_OFF, "Не менять автоматически"),
+            (CAPITALIZE_OFF, "Без автозаглавных"),
         ):
             self._capitalization.addItem(label, mode)
         self._capitalization.setCurrentIndex(max(
             0, self._capitalization.findData(config.get("capitalization_mode", CAPITALIZE_PARAGRAPHS))
         ))
         self._capitalization.setToolTip(
-            "Word / LibreOffice: заглавная после Enter и в начале нового предложения. "
-            "Режим стихов также учитывает Shift+Enter."
+            "Выберите, когда первая буква автоматически становится заглавной."
         )
         capitalization_layout.addWidget(self._capitalization, 1)
         main_layout.addLayout(capitalization_layout)
-
         for key, text, hint in OPTIONS:
             box = QCheckBox(text)
             box.setChecked(config.get(key))
