@@ -5,6 +5,7 @@
   "spell_check": true,
   "autocorrect": true,
   "capitalization_mode": "paragraphs",
+  "title_case_mode": "sentence",
   "live_dashes": true,
   "auto_comma_space": true,
   "live_ellipsis": true,

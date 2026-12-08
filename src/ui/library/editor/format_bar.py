@@ -12,7 +12,6 @@ from components.icon_button import IconButton, load_icon
 from components.scrollable_container import ScrollableContainer
 from core.text.poem_text import detect_language
 from core.text.rich_edit import apply_to_text
-from core.text.title_case import change_case, next_case
 from core.text.transliteration import cyrillic_edits, latin_edits
 from helpers.font_catalog import FontStyle
 from helpers.lifetime import is_alive
@@ -83,9 +82,6 @@ class FormatBar(ScrollableContainer):
         script_button = self._add_button(
             "line/translate-2-line.svg", "Сменить письмо: кириллица ⇄ латиница (выделенное или весь стих)"
         )
-        case_button = self._add_button(
-            "line/case-line.svg", "Название стиха: ВСЕ ПРОПИСНЫЕ ⇄ с большой буквы; имя файла следует за ним"
-        )
         self.toolbar.addSeparator()
         typing_button = self._add_button(
             "line/magic-line.svg", "Автоисправление: пакетная обработка этого стиха и настройки при наборе"
@@ -99,7 +95,7 @@ class FormatBar(ScrollableContainer):
 
         self._formatting_widgets = (
             self._font_box, self._size_box, self._bold_button, self._italic_button, self._underline_button,
-            self._strike_button, color_button, highlight_button, clear_button, *alignment_buttons, case_button,
+            self._strike_button, color_button, highlight_button, clear_button, *alignment_buttons,
         )
         self._text_widgets = (script_button,)
         self._font_box.font_chosen.connect(self._set_font)
@@ -111,7 +107,6 @@ class FormatBar(ScrollableContainer):
         self._strike_button.clicked.connect(self._set_strike)
         clear_button.clicked.connect(self._clear_formatting)
         script_button.clicked.connect(self._convert_script)
-        case_button.clicked.connect(self._toggle_title_case)
         self.set_widget(self.toolbar)
         self.set_sheet(None)
 
@@ -244,12 +239,6 @@ class FormatBar(ScrollableContainer):
         find_edits = cyrillic_edits if to_cyrillic else latin_edits
         self._apply_to_sheet(find_edits)
 
-    def _toggle_title_case(self) -> None:
-        sheet = self._sheet
-        title = sheet.title_edit.text()
-        sheet.title_edit.setText(change_case(title, next_case(title)))
-        sheet.save_with_rename()
-
     def _apply_to_sheet(self, find_edits) -> None:
         """Change the selection, or the title and the whole text."""
         sheet = self._sheet
@@ -272,5 +261,12 @@ class FormatBar(ScrollableContainer):
 
     def _open_typing_settings(self) -> None:
         dialog = TypingDialog(self)
-        if dialog.exec() == QDialog.DialogCode.Accepted and "spell_check" in dialog.apply():
+        if dialog.exec() != QDialog.DialogCode.Accepted:
+            return
+        changed = dialog.apply()
+        if "spell_check" in changed:
             self._on_spelling_toggled()
+        if "title_case_mode" in changed:
+            self._forget_destroyed_sheet()
+            if self._sheet is not None:
+                self._sheet.title_edit.apply_case_mode()

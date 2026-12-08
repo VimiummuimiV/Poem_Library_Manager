@@ -16,7 +16,3 @@ def change_case(text: str, mode: str) -> str:
             return lowered[:index] + character.upper() + lowered[index + 1:]
     return lowered
 
-
-def next_case(text: str) -> str:
-    """Return the mode of a toggle: small letters after capitals, capitals otherwise."""
-    return SENTENCE if text.isupper() else UPPER

@@ -1,14 +1,17 @@
 """The title input of a poem sheet."""
 from PyQt6.QtCore import QEvent, Qt, pyqtSignal
-from PyQt6.QtWidgets import QMenu
+from PyQt6.QtGui import QKeySequence
+from PyQt6.QtWidgets import QApplication, QLineEdit, QMenu
 
 from components.suggestion_loader import SuggestionLoader
-from ui.library.sheet.diacritic_inputs import DiacriticLineEdit, may_correct
+from core.text.title_case import SENTENCE, change_case
+from settings.config import config
+from ui.library.sheet.diacritic_inputs import DiacriticLineEdit, is_diacritic_key, may_correct
 from ui.library.sheet.spelling_menu import add_edit_actions, add_spelling_actions
 
 
 class SheetTitleEdit(DiacriticLineEdit):
-    """Tab goes to the text, the ` key puts diacritics, and on a right click the replacements for a selected letter or the word, then the editing actions."""
+    """Tab goes to the text; title case and diacritic replacements are applied while editing."""
 
     word_accepted = pyqtSignal()
     tab_pressed = pyqtSignal()
@@ -25,6 +28,85 @@ class SheetTitleEdit(DiacriticLineEdit):
             return True
         return super().event(event)
 
+    def keyPressEvent(self, event):
+        """Apply the chosen title case to typed and pasted text without adding an extra undo step."""
+        if is_diacritic_key(event) or self.isReadOnly():
+            super().keyPressEvent(event)
+            return
+        if event.matches(QKeySequence.StandardKey.Paste):
+            self.paste()
+            event.accept()
+            return
+        if event.matches(QKeySequence.StandardKey.Cut):
+            self.cut()
+            event.accept()
+            return
+        if event.key() in (Qt.Key.Key_Backspace, Qt.Key.Key_Delete) and not event.modifiers():
+            if self._delete(backward=event.key() == Qt.Key.Key_Backspace):
+                event.accept()
+                return
+        modifiers = event.modifiers()
+        has_shortcut_modifier = bool(
+            modifiers & (Qt.KeyboardModifier.ControlModifier | Qt.KeyboardModifier.MetaModifier)
+        )
+        alt_gr = bool(modifiers & Qt.KeyboardModifier.ControlModifier and modifiers & Qt.KeyboardModifier.AltModifier)
+        has_alt_modifier = bool(modifiers & Qt.KeyboardModifier.AltModifier)
+        if event.text() and event.text().isprintable() and (
+            (not has_shortcut_modifier and not has_alt_modifier) or alt_gr
+        ):
+            self.insert(event.text())
+            event.accept()
+            return
+        super().keyPressEvent(event)
+
+    def insert(self, text: str) -> None:
+        """Insert text and keep the whole title in its selected capitalization style."""
+        if not may_correct(self):
+            return
+        current = self.text()
+        start, end = self._selection_range()
+        candidate = current[:start] + text + current[end:]
+        mode = config.get("title_case_mode", SENTENCE)
+        formatted = change_case(candidate, mode)
+        if formatted == candidate:
+            QLineEdit.insert(self, text)
+            return
+        cursor_text = change_case(candidate[:start + len(text)], mode)
+        self._replace_all(formatted, cursor_text)
+
+    def paste(self) -> None:
+        """Paste clipboard text through the same title capitalization rule as typed text."""
+        text = QApplication.clipboard().text()
+        if text and not self.isReadOnly():
+            self.insert(text)
+
+    def cut(self) -> None:
+        """Cut the selection and keep the title capitalization valid."""
+        if self.isReadOnly() or not self.hasSelectedText():
+            return
+        current = self.text()
+        start, end = self._selection_range()
+        candidate = current[:start] + current[end:]
+        mode = config.get("title_case_mode", SENTENCE)
+        formatted = change_case(candidate, mode)
+        if formatted == candidate:
+            QLineEdit.cut(self)
+            return
+        self.copy()
+        cursor_text = change_case(candidate[:start], mode)
+        self._replace_all(formatted, cursor_text)
+
+    def apply_case_mode(self) -> None:
+        """Apply the current title capitalization setting to the existing title."""
+        if self.isReadOnly():
+            return
+        current = self.text()
+        mode = config.get("title_case_mode", SENTENCE)
+        formatted = change_case(current, mode)
+        if formatted != current:
+            cursor = self._python_index(current, self.cursorPosition())
+            self._replace_all(formatted, change_case(current[:cursor], mode))
+
     def contextMenuEvent(self, event):
         """Show the menu; it has no parent, as popups of a sheet must not."""
         if self.hasSelectedText():
@@ -33,11 +115,64 @@ class SheetTitleEdit(DiacriticLineEdit):
             first = last = self.cursorPositionAt(event.pos())
         menu = QMenu()
         if may_correct(self):
-            add_spelling_actions(menu, self._suggestions, self.text(), first, last, self._replace, self.word_accepted.emit)
+            add_spelling_actions(
+                menu, self._suggestions, self.text(), first, last, self._replace, self.word_accepted.emit
+            )
         add_edit_actions(menu, self, self.isUndoAvailable(), self.isRedoAvailable(), self.hasSelectedText())
         menu.exec(event.globalPos())
         self._suggestions.cancel()
 
     def _replace(self, start: int, end: int, replacement: str) -> None:
+        """Replace a spelling range and preserve the selected title case."""
         self.setSelection(start, end - start)
         self.insert(replacement)
+
+    def _delete(self, backward: bool) -> bool:
+        """Normalize the title after deleting its first letter; otherwise let QLineEdit handle deletion."""
+        current = self.text()
+        if self.hasSelectedText():
+            start, end = self._selection_range()
+        else:
+            cursor = self._python_index(current, self.cursorPosition())
+            start, end = (cursor - 1, cursor) if backward else (cursor, cursor + 1)
+            if start < 0 or end > len(current):
+                return False
+        candidate = current[:start] + current[end:]
+        mode = config.get("title_case_mode", SENTENCE)
+        formatted = change_case(candidate, mode)
+        if formatted == candidate:
+            return False
+        cursor_text = change_case(candidate[:start], mode)
+        self._replace_all(formatted, cursor_text)
+        return True
+
+    def _replace_all(self, text: str, cursor_text: str) -> None:
+        """Replace the full title as one edit and restore the cursor after the changed text."""
+        self.setSelection(0, self._qt_length(self.text()))
+        QLineEdit.insert(self, text)
+        self.setCursorPosition(self._qt_length(cursor_text))
+
+    def _selection_range(self) -> tuple[int, int]:
+        """Return the selected range, or the cursor, as Python string positions."""
+        current = self.text()
+        if not self.hasSelectedText():
+            cursor = self._python_index(current, self.cursorPosition())
+            return cursor, cursor
+        start = self._python_index(current, self.selectionStart())
+        end = self._python_index(current, self.selectionStart() + self._qt_length(self.selectedText()))
+        return start, end
+
+    @staticmethod
+    def _python_index(text: str, position: int) -> int:
+        """Convert a Qt UTF-16 cursor position to a Python string index."""
+        units = 0
+        for index, character in enumerate(text):
+            if units >= position:
+                return index
+            units += 2 if ord(character) > 0xFFFF else 1
+        return len(text)
+
+    @staticmethod
+    def _qt_length(text: str) -> int:
+        """Return the length Qt uses for a string cursor position."""
+        return sum(2 if ord(character) > 0xFFFF else 1 for character in text)

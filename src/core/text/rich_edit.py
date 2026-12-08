@@ -15,7 +15,8 @@ def apply_to_text(text: str, find_edits: EditFinder) -> str:
     return text
 
 
-def _apply_to_line(line: Line, find_edits: EditFinder) -> Line:
+def apply_to_line(line: Line, find_edits: EditFinder) -> Line:
+    """Return one line with edits applied while keeping its character formatting."""
     edits = find_edits(line.text)
     if not edits:
         return line
@@ -48,5 +49,5 @@ def apply_to_poem(poem: PoemDocument, find_edits: EditFinder) -> PoemDocument:
     return replace(
         poem,
         title=apply_to_text(poem.title, find_edits),
-        lines=[_apply_to_line(line, find_edits) for line in poem.lines],
+        lines=[apply_to_line(line, find_edits) for line in poem.lines],
     )

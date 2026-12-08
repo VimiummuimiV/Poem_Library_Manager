@@ -3,8 +3,9 @@ from dataclasses import dataclass, replace
 
 from core.models import PoemDocument
 from core.storage.numbering import numbered_stem, split_number
+from core.text.capitalization import capitalization_edits
 from core.text.punctuation import punctuation_finder
-from core.text.rich_edit import EditFinder, apply_to_poem, apply_to_text, with_fonts
+from core.text.rich_edit import EditFinder, apply_to_line, apply_to_poem, apply_to_text, with_fonts
 from core.text.spelling import restore_edits
 from core.text.title_case import change_case
 from core.text.transliteration import cyrillic_edits, latin_edits
@@ -23,6 +24,7 @@ class BatchPlan:
     commas: bool = False
     ellipsis: bool = False
     title_case: str = ""
+    capitalization_mode: str = ""
     title_font: str | None = None
     body_font: str | None = None
     rename_files: bool = True
@@ -30,7 +32,8 @@ class BatchPlan:
     def is_empty(self) -> bool:
         """True when the plan changes nothing."""
         return not (
-            self._letter_finders() or self._punctuation_finder() or self.title_case or self.title_font or self.body_font
+            self._letter_finders() or self._punctuation_finder() or self.title_case or self.capitalization_mode
+            or self.title_font or self.body_font
         )
 
     def renames(self) -> bool:
@@ -44,6 +47,18 @@ class BatchPlan:
             finders.append(punctuation)
         for find_edits in finders:
             poem = apply_to_poem(poem, find_edits)
+        if self.capitalization_mode:
+            previous_paragraph = None
+            lines = []
+            for line in poem.lines:
+                if line.text:
+                    line = apply_to_line(
+                        line, lambda text: capitalization_edits(text, previous_paragraph, self.capitalization_mode)
+                    )
+                    if line.text.strip():
+                        previous_paragraph = line.text
+                lines.append(line)
+            poem = replace(poem, lines=lines)
         poem = with_fonts(poem, self.title_font, self.body_font)
         return replace(poem, title=change_case(poem.title, self.title_case))
 

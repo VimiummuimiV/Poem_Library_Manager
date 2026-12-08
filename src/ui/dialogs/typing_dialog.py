@@ -1,11 +1,11 @@
-"""The settings of what the editor fixes while you type: one tick for each, so a new one is one more line of OPTIONS; the quotes also have a style to choose."""
+"""The capitalization and automatic text fixes used while writing poems."""
 from PyQt6.QtWidgets import QCheckBox, QComboBox, QDialog, QDialogButtonBox, QHBoxLayout, QLabel, QVBoxLayout
 
-from core.text.capitalization import (
-    CAPITALIZE_LINES, CAPITALIZE_OFF, CAPITALIZE_PARAGRAPHS, CAPITALIZE_SENTENCES,
-)
+from core.text.capitalization import CAPITALIZE_OFF, CAPITALIZE_PARAGRAPHS
 from core.text.punctuation import QUOTE_STYLES
+from core.text.title_case import SENTENCE
 from settings.config import config
+from ui.dialogs.text_options import CAPITALIZATION_OPTIONS, TITLE_CASE_OPTIONS
 
 # (setting, text, hint); the settings live in settings/config.json
 OPTIONS = (
@@ -27,14 +27,9 @@ class TypingDialog(QDialog):
         self._boxes: dict[str, QCheckBox] = {}
         main_layout = QVBoxLayout(self)
         capitalization_layout = QHBoxLayout()
-        capitalization_layout.addWidget(QLabel("Заглавные буквы"))
+        capitalization_layout.addWidget(QLabel("Заглавные буквы в тексте"))
         self._capitalization = QComboBox()
-        for mode, label in (
-            (CAPITALIZE_PARAGRAPHS, "После абзаца и конца предложения"),
-            (CAPITALIZE_LINES, "Каждая строка с заглавной"),
-            (CAPITALIZE_SENTENCES, "Только после конца предложения"),
-            (CAPITALIZE_OFF, "Без автозаглавных"),
-        ):
+        for mode, label in (*CAPITALIZATION_OPTIONS, (CAPITALIZE_OFF, "Без автозаглавных")):
             self._capitalization.addItem(label, mode)
         self._capitalization.setCurrentIndex(max(
             0, self._capitalization.findData(config.get("capitalization_mode", CAPITALIZE_PARAGRAPHS))
@@ -44,6 +39,20 @@ class TypingDialog(QDialog):
         )
         capitalization_layout.addWidget(self._capitalization, 1)
         main_layout.addLayout(capitalization_layout)
+        title_case_layout = QHBoxLayout()
+        title_case_layout.addWidget(QLabel("Регистр названия стиха"))
+        self._title_case = QComboBox()
+        for mode, label in TITLE_CASE_OPTIONS:
+            self._title_case.addItem(label, mode)
+        title_case_index = self._title_case.findData(config.get("title_case_mode", SENTENCE))
+        self._title_case.setCurrentIndex(
+            title_case_index if title_case_index >= 0 else self._title_case.findData(SENTENCE)
+        )
+        self._title_case.setToolTip(
+            "Выберите, как автоматически оформлять название стиха."
+        )
+        title_case_layout.addWidget(self._title_case, 1)
+        main_layout.addLayout(title_case_layout)
         for key, text, hint in OPTIONS:
             box = QCheckBox(text)
             box.setChecked(config.get(key))
@@ -74,6 +83,10 @@ class TypingDialog(QDialog):
         if capitalization_mode != config.get("capitalization_mode", CAPITALIZE_PARAGRAPHS):
             config.set("capitalization_mode", capitalization_mode)
             changed.add("capitalization_mode")
+        title_case_mode = self._title_case.currentData()
+        if title_case_mode != config.get("title_case_mode", SENTENCE):
+            config.set("title_case_mode", title_case_mode)
+            changed.add("title_case_mode")
         style = self._quote_style.currentData()
         if style != config.get("quote_style"):
             config.set("quote_style", style)
