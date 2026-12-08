@@ -11,7 +11,6 @@ from components.font_picker.font_picker_box import FontPickerBox
 from components.icon_button import IconButton, load_icon
 from components.scrollable_container import ScrollableContainer
 from core.text.poem_text import detect_language
-from core.text.punctuation import punctuation_edits
 from core.text.rich_edit import apply_to_text
 from core.text.title_case import change_case, next_case
 from core.text.transliteration import cyrillic_edits, latin_edits
@@ -84,9 +83,6 @@ class FormatBar(ScrollableContainer):
         script_button = self._add_button(
             "line/translate-2-line.svg", "Сменить письмо: кириллица ⇄ латиница (выделенное или весь стих)"
         )
-        punctuation_button = self._add_button(
-            "line/text-line.svg", "Исправить пунктуацию: пакетная обработка выделенного или всего стиха"
-        )
         case_button = self._add_button(
             "line/case-line.svg", "Название стиха: ВСЕ ПРОПИСНЫЕ ⇄ с большой буквы; имя файла следует за ним"
         )
@@ -105,7 +101,7 @@ class FormatBar(ScrollableContainer):
             self._font_box, self._size_box, self._bold_button, self._italic_button, self._underline_button,
             self._strike_button, color_button, highlight_button, clear_button, *alignment_buttons, case_button,
         )
-        self._text_widgets = (script_button, punctuation_button)
+        self._text_widgets = (script_button,)
         self._font_box.font_chosen.connect(self._set_font)
         self._size_box.textActivated.connect(self._set_size)
         self._size_box.lineEdit().returnPressed.connect(lambda: self._set_size(self._size_box.currentText()))
@@ -115,7 +111,6 @@ class FormatBar(ScrollableContainer):
         self._strike_button.clicked.connect(self._set_strike)
         clear_button.clicked.connect(self._clear_formatting)
         script_button.clicked.connect(self._convert_script)
-        punctuation_button.clicked.connect(self._fix_punctuation)
         case_button.clicked.connect(self._toggle_title_case)
         self.set_widget(self.toolbar)
         self.set_sheet(None)
@@ -254,9 +249,6 @@ class FormatBar(ScrollableContainer):
         title = sheet.title_edit.text()
         sheet.title_edit.setText(change_case(title, next_case(title)))
         sheet.save_with_rename()
-
-    def _fix_punctuation(self) -> None:
-        self._apply_to_sheet(punctuation_edits)
 
     def _apply_to_sheet(self, find_edits) -> None:
         """Change the selection, or the title and the whole text."""

@@ -52,5 +52,3 @@ def punctuation_finder(dashes: bool = True, commas: bool = True, ellipsis: bool 
 
     return find_edits
 
-
-punctuation_edits = punctuation_finder()

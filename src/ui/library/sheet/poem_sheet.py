@@ -248,20 +248,9 @@ class PoemSheet(SheetMarksMixin, QFrame):
         return replace(self._poem, title=self.title_edit.text(), lines=read_lines(self.body_edit))
 
     def commit(self) -> bool:
-        """Save (or ask about) unsaved changes and sync the file name; returns False when the user cancelled."""
+        """Save unsaved changes and sync the file name; returns False when writing failed."""
         if self.path is None or not (self._dirty or self._title_changed):
             return True
-        if self._dirty and not config.get("autosave"):
-            answer = QMessageBox.question(
-                QApplication.activeWindow(), "Несохранённые изменения", f"Сохранить изменения в «{self.path.stem}»?",
-                QMessageBox.StandardButton.Save | QMessageBox.StandardButton.Discard | QMessageBox.StandardButton.Cancel,
-                QMessageBox.StandardButton.Save,
-            )
-            if answer == QMessageBox.StandardButton.Discard:
-                self._dirty = self._title_changed = False
-                return True
-            if answer != QMessageBox.StandardButton.Save:
-                return False
         return self.save(rename=True)
 
     def save_with_rename(self) -> None:
@@ -286,16 +275,6 @@ class PoemSheet(SheetMarksMixin, QFrame):
             self._set_state(f"Сохранено {datetime.now():%H:%M}")
         if rename:
             self._sync_file_name(poem)
-        return True
-
-    def save_as(self, path: Path) -> bool:
-        """Write the poem to another file and continue editing that one."""
-        try:
-            write_poem(path, self.current_poem())
-        except Exception as error:
-            QMessageBox.critical(QApplication.activeWindow(), "Не удалось сохранить", str(error))
-            return False
-        self._dirty = self._title_changed = False
         return True
 
     def relocate(self, old: Path, new: Path) -> None:
@@ -334,13 +313,6 @@ class PoemSheet(SheetMarksMixin, QFrame):
     def selected_line_counts(self) -> tuple[int, int]:
         """Return the lines the selection spans and how many of them are not empty."""
         return count_selected_lines(self.selected_text())
-
-    def update_autosave(self) -> None:
-        """Start or stop the autosave timer after the setting changed."""
-        if config.get("autosave") and self._dirty:
-            self._autosave_timer.start(_AUTOSAVE_DELAY_MS)
-        else:
-            self._autosave_timer.stop()
 
     def apply_page_setup(self) -> None:
         """Lay the sheet out on pages of the size and with the margins of the settings."""
@@ -391,7 +363,7 @@ class PoemSheet(SheetMarksMixin, QFrame):
             self._on_edited()
 
     def _on_title_finished(self) -> None:
-        if self._title_changed and config.get("autosave"):
+        if self._title_changed:
             self.save(rename=True)
 
     def _on_edited(self) -> None:
@@ -407,8 +379,7 @@ class PoemSheet(SheetMarksMixin, QFrame):
         self._dirty = True
         self._set_state("Не сохранено")
         self.edited.emit()
-        if config.get("autosave"):
-            self._autosave_timer.start(_AUTOSAVE_DELAY_MS)
+        self._autosave_timer.start(_AUTOSAVE_DELAY_MS)
 
     def _autosave(self) -> None:
         self.save(rename=False)

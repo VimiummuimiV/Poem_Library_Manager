@@ -10,7 +10,6 @@ from components.badge_button import BadgeButton
 from components.icon_button import IconButton
 from components.zoom_shortcuts import add_zoom_shortcuts
 from core.storage.collection_files import is_collection
-from core.storage.poem_files import POEM_SUFFIX, TEXT_SUFFIX
 from core.text.spelling import spell_checker
 from helpers.lifetime import is_alive
 from settings.config import config
@@ -23,7 +22,6 @@ from ui.library.sheet.sheet_area import SheetArea
 from ui.library.editor.spelling_panel import SpellingPanel
 
 _OPEN_FILTER = "Стихи (*.docx *.txt);;Word (*.docx);;Текст (*.txt)"
-_SAVE_FILTER = "Word (*.docx);;Текст (*.txt)"
 
 
 class PoemEditor(QWidget):
@@ -48,13 +46,10 @@ class PoemEditor(QWidget):
         self._zoom_before_compare = 0
 
         new_button = IconButton("line/file-add-line.svg", "Закрыть файл и открыть пустой лист (Ctrl+N)")
-        open_button = IconButton("line/file-edit-line.svg", "Открыть файл DOCX или TXT (Ctrl+O)")
-        self._save_button = IconButton("line/save-line.svg", "Сохранить (Ctrl+S)")
-        self._save_as_button = IconButton("line/save-3-line.svg", "Сохранить как…")
+        open_button = IconButton("line/folder-open-arrow-line.svg", "Открыть файл DOCX или TXT (Ctrl+O)")
         find_button = IconButton("line/search-line.svg", "Найти в стихе (Ctrl+F)")
         replace_button = IconButton("line/find-replace-line.svg", "Найти и заменить (Ctrl+H)")
         self._sync_button = IconButton("line/link-m-line.svg", "", checkable=True)
-        self._autosave_button = IconButton("line/timer-line.svg", "", checkable=True)
         self._paper_button = IconButton("line/contrast-2-line.svg", "Тёмный лист (в тёмной теме)", checkable=True)
         self._copies_button = BadgeButton(
             "line/file-copy-line.svg", "Дубликатов: {count}. Сравнить", "duplicateBadge", "duplicate"
@@ -71,8 +66,7 @@ class PoemEditor(QWidget):
         self.spelling = SpellingPanel()
 
         file_layout = QHBoxLayout()
-        for button in (new_button, open_button, self._save_button, self._save_as_button, find_button, replace_button,
-                       self._sync_button, self._autosave_button, self._paper_button):
+        for button in (new_button, open_button, find_button, replace_button, self._sync_button, self._paper_button):
             file_layout.addWidget(button)
         file_layout.addStretch()
         main_layout = QVBoxLayout(self)
@@ -91,19 +85,14 @@ class PoemEditor(QWidget):
         self.sheet.emptied.connect(self.file_emptied)
         self.sheet.show_blank()
         self._sync_button.setChecked(config.get("sync_file_name"))
-        self._autosave_button.setChecked(config.get("autosave"))
-        self._update_toggle_tooltips()
-        self._update_buttons()
+        self._update_sync_tooltip()
         self._update_paper_button()
 
         new_button.clicked.connect(self.close_document)
         open_button.clicked.connect(self._choose_file)
-        self._save_button.clicked.connect(self._save_active)
-        self._save_as_button.clicked.connect(self._save_as)
         find_button.clicked.connect(self.toggle_find)
         replace_button.clicked.connect(self.toggle_replace)
         self._sync_button.toggled.connect(self._on_sync_toggled)
-        self._autosave_button.toggled.connect(self._on_autosave_toggled)
         self._copies_button.clicked.connect(self.compare_requested)
         self.format_bar.batch_requested.connect(self.batch_requested)
         self.find_bar.reveal_requested.connect(self._reveal)
@@ -211,13 +200,11 @@ class PoemEditor(QWidget):
         self.compare.remove_file(path)
         if self.sheet.is_inside(path):
             self._show_blank()
-        self._update_buttons()
 
     def close_document(self) -> None:
         """Close the open poem (saving its changes) and show the blank sheet, where typing makes a new file."""
         if self.commit():
             self._show_blank()
-            self._update_buttons()
             self.sheet.title_edit.setFocus()
 
     def _show_blank(self) -> None:
@@ -312,7 +299,6 @@ class PoemEditor(QWidget):
             self.format_bar.refresh()
         self.find_bar.refresh()
         self._show_state()
-        self._update_buttons()
 
     def _show_state(self) -> None:
         self.area.state_label.setText(self.sheet.state_text)
@@ -321,10 +307,6 @@ class PoemEditor(QWidget):
     def _show_selection(self, sheet: PoemSheet) -> None:
         area = self.area if sheet is self.sheet else self.compare.area
         area.show_selection(*sheet.selected_line_counts())
-
-    def _update_buttons(self) -> None:
-        for button in (self._save_button, self._save_as_button):
-            button.setEnabled(self._active.path is not None)
 
     def _reveal(self, sheet: PoemSheet) -> None:
         area = self.area if sheet is self.sheet else self.compare.area
@@ -339,21 +321,6 @@ class PoemEditor(QWidget):
     def _save_active(self) -> None:
         self._active.save_with_rename()
 
-    def _save_as(self) -> None:
-        sheet = self._active
-        if sheet.path is None:
-            return
-        filename, _ = QFileDialog.getSaveFileName(self, "Сохранить как", str(sheet.path), _SAVE_FILTER)
-        if not filename:
-            return
-        path = Path(filename)
-        if path.suffix.lower() not in (POEM_SUFFIX, TEXT_SUFFIX):
-            path = path.with_name(path.name + POEM_SUFFIX)
-        if sheet.save_as(path):
-            self.close_compare()
-            self.sheet.load(path)
-            self.current_changed.emit()
-
     def _escape(self) -> None:
         if self.spelling.isVisible():
             self.spelling.close_panel()
@@ -364,18 +331,9 @@ class PoemEditor(QWidget):
 
     def _on_sync_toggled(self, checked: bool) -> None:
         config.set("sync_file_name", checked)
-        self._update_toggle_tooltips()
+        self._update_sync_tooltip()
 
-    def _on_autosave_toggled(self, checked: bool) -> None:
-        config.set("autosave", checked)
-        self._update_toggle_tooltips()
-        for sheet in self.sheets():
-            sheet.update_autosave()
-
-    def _update_toggle_tooltips(self) -> None:
+    def _update_sync_tooltip(self) -> None:
         self._sync_button.setToolTip(
             f"Имя файла по заголовку: {'включено' if self._sync_button.isChecked() else 'выключено'}"
-        )
-        self._autosave_button.setToolTip(
-            f"Автосохранение: {'включено' if self._autosave_button.isChecked() else 'выключено'}"
         )
