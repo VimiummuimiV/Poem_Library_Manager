@@ -8,6 +8,7 @@ from PyQt6.QtGui import QColor, QFont, QKeySequence, QPainter, QTextBlock, QText
 from PyQt6.QtWidgets import QMenu, QTextEdit
 
 from components.suggestion_loader import SuggestionLoader
+from core.text.capitalization import CAPITALIZE_PARAGRAPHS, should_capitalize
 from core.text.dashes import DASH
 from core.text.indentation import indent_edits, outdent_edits
 from core.text.poem_text import detect_language
@@ -21,7 +22,7 @@ from ui.library.rich_text import replace_range
 from ui.library.sheet.spell_highlighter import SpellHighlighter
 from ui.library.sheet.spelling_menu import add_edit_actions, add_spelling_actions
 
-_WORD_SEPARATORS = " .,!?:;…»”)\"\r"
+_WORD_SEPARATORS = " .,!?:;…»”)\"-\r"
 _DASH_SEPARATORS = " \r"
 _TYPED_DASH = re.compile(r"(?:^|[ \t])-$")
 _DELETE_KEYS = (Qt.Key.Key_Backspace, Qt.Key.Key_Delete)
@@ -144,7 +145,10 @@ class SheetTextEdit(QTextEdit):
         if typed.isalpha() and config.get("auto_comma_space") and self._text_before_cursor().endswith(","):
             if not self.textCursor().hasSelection():
                 self.textCursor().insertText(" ")
+        had_selection = self.textCursor().hasSelection()
         super().keyPressEvent(event)
+        if typed.isalpha() and not had_selection:
+            self._capitalize_typed_letter()
         if event.key() in _DELETE_KEYS:
             self._keep_comma_space(forward=event.key() == Qt.Key.Key_Delete)
         elif typed and typed in _WORD_SEPARATORS and not self._fix_ellipsis(typed):
@@ -235,6 +239,38 @@ class SheetTextEdit(QTextEdit):
             # leave the cursor at the comma, so the next Backspace removes the comma
             cursor.movePosition(QTextCursor.MoveOperation.Left)
         self.setTextCursor(cursor)
+
+    def _capitalize_typed_letter(self) -> None:
+        """Capitalize a newly typed letter at a sentence, paragraph or verse line start."""
+        cursor = self.textCursor()
+        block = cursor.block()
+        position = cursor.positionInBlock()
+        if position < 1:
+            return
+        before = block.text()[:position - 1]
+        paragraph_start = not before.strip() and "\u2028" not in before
+        line_start = "\u2028" in before and not before.rsplit("\u2028", 1)[-1].strip()
+        previous_paragraph = self._previous_paragraph_text(block) if paragraph_start else None
+        if not should_capitalize(
+            before, previous_paragraph, config.get("capitalization_mode", CAPITALIZE_PARAGRAPHS),
+            paragraph_start=paragraph_start, line_start=line_start,
+        ):
+            return
+        letter = block.text()[position - 1]
+        capital = letter.upper()
+        if capital != letter:
+            self._replace_word(cursor.position() - 1, cursor.position(), capital)
+
+    @staticmethod
+    def _previous_paragraph_text(block: QTextBlock) -> str | None:
+        """Return the nearest non-empty paragraph before block, or None at the start of the document."""
+        previous = block.previous()
+        while previous.isValid():
+            text = previous.text()
+            if text.strip():
+                return text
+            previous = previous.previous()
+        return None
 
     def _fix_ellipsis(self, typed: str) -> bool:
         """Turn the third typed dot into the ellipsis character; True when it did."""

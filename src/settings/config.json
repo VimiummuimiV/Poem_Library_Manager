@@ -4,6 +4,7 @@
   "smart_search": true,
   "spell_check": true,
   "autocorrect": true,
+  "capitalization_mode": "paragraphs",
   "live_dashes": true,
   "auto_comma_space": true,
   "live_ellipsis": true,

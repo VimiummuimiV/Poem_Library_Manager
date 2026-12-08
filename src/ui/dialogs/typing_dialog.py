@@ -1,6 +1,9 @@
 """The settings of what the editor fixes while you type: one tick for each, so a new one is one more line of OPTIONS; the quotes also have a style to choose."""
-from PyQt6.QtWidgets import QCheckBox, QComboBox, QDialog, QDialogButtonBox, QVBoxLayout
+from PyQt6.QtWidgets import QCheckBox, QComboBox, QDialog, QDialogButtonBox, QHBoxLayout, QLabel, QVBoxLayout
 
+from core.text.capitalization import (
+    CAPITALIZE_LINES, CAPITALIZE_OFF, CAPITALIZE_PARAGRAPHS, CAPITALIZE_SENTENCES,
+)
 from core.text.punctuation import QUOTE_STYLES
 from settings.config import config
 
@@ -23,6 +26,27 @@ class TypingDialog(QDialog):
         self.setWindowTitle("Автоисправление при наборе")
         self._boxes: dict[str, QCheckBox] = {}
         main_layout = QVBoxLayout(self)
+
+        capitalization_layout = QHBoxLayout()
+        capitalization_layout.addWidget(QLabel("Заглавные буквы"))
+        self._capitalization = QComboBox()
+        for mode, label in (
+            (CAPITALIZE_PARAGRAPHS, "Как в Word / LibreOffice"),
+            (CAPITALIZE_LINES, "Каждую строку (стих)"),
+            (CAPITALIZE_SENTENCES, "Только после конца предложения"),
+            (CAPITALIZE_OFF, "Не менять автоматически"),
+        ):
+            self._capitalization.addItem(label, mode)
+        self._capitalization.setCurrentIndex(max(
+            0, self._capitalization.findData(config.get("capitalization_mode", CAPITALIZE_PARAGRAPHS))
+        ))
+        self._capitalization.setToolTip(
+            "Word / LibreOffice: заглавная после Enter и в начале нового предложения. "
+            "Режим стихов также учитывает Shift+Enter."
+        )
+        capitalization_layout.addWidget(self._capitalization, 1)
+        main_layout.addLayout(capitalization_layout)
+
         for key, text, hint in OPTIONS:
             box = QCheckBox(text)
             box.setChecked(config.get(key))
@@ -49,6 +73,10 @@ class TypingDialog(QDialog):
         changed = {key for key, box in self._boxes.items() if box.isChecked() != config.get(key)}
         for key in changed:
             config.set(key, self._boxes[key].isChecked())
+        capitalization_mode = self._capitalization.currentData()
+        if capitalization_mode != config.get("capitalization_mode", CAPITALIZE_PARAGRAPHS):
+            config.set("capitalization_mode", capitalization_mode)
+            changed.add("capitalization_mode")
         style = self._quote_style.currentData()
         if style != config.get("quote_style"):
             config.set("quote_style", style)

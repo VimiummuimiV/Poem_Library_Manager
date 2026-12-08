@@ -2,6 +2,7 @@
 import gc
 import re
 import threading
+from collections.abc import Callable
 from itertools import islice, product
 from pathlib import Path
 
@@ -13,7 +14,7 @@ from core.text.rich_edit import Edit
 
 WORD_PATTERN = re.compile(r"[^\W\d_]+(?:[-’'][^\W\d_]+)*")
 _LATIN_ONLY = re.compile(r"[A-Za-zĂÂÎȘȚŞŢăâîșțşţ’'-]+")
-_LETTER_VARIANTS = {"a": "aăâ", "ă": "ăâa", "â": "âîa", "i": "iî", "î": "îâi", "s": "sș", "t": "tț"}
+_LETTER_VARIANTS = {"a": "aăâ", "ă": "ăâa", "â": "âîa", "i": "iîâ", "î": "îâi", "s": "sș", "t": "tț"}
 # a part after a hyphen that begins with n or m and a consonant lost its î: s-a-ncins, a-ncercat
 _ELIDED_START = re.compile(r"(?<=[-'])(?=[nmNM][^\W\d_aeiouyăâîAEIOUYĂÂÎ])")
 _MAXIMUM_VARIABLE_LETTERS = 8
@@ -37,9 +38,16 @@ def _restored_i(match: re.Match) -> str:
     return "Î" if match.string[match.end():][:2].isupper() else "î"
 
 
-def _follows_modern_rule(word: str) -> bool:
-    """The 1993 rule: î opens or closes a word, â stands inside it."""
-    return "î" not in word[1:-1].lower() and "â" not in (word[:1] + word[-1:]).lower()
+def _follows_modern_rule(word: str, is_word: Callable[[str], bool]) -> bool:
+    """The 1993 rule: î opens or closes a word or compound part; â stays inside it."""
+    for part in re.split(r"[-'’]", word.lower()):
+        for index, character in enumerate(part):
+            at_edge = index == 0 or index == len(part) - 1
+            if character == "â" and at_edge:
+                return False
+            if character == "î" and not at_edge and not is_word(part[index:]):
+                return False
+    return True
 
 
 def _match_case(word: str, model: str) -> str:
@@ -172,8 +180,18 @@ class SpellChecker:
             return []
         variants = (_match_case("".join(letters), word) for letters in product(*choices))
         known = [variant for variant in variants if variant.lower() != lowered and self._is_known_variant(variant)]
-        # where several spellings are known, the one that follows the current rule is meant
-        return [variant for variant in known if _follows_modern_rule(variant)] or known if len(known) > 1 else known
+        # When the dictionary accepts several spellings, prefer the one that follows the current rule.
+        if len(known) < 2:
+            return known
+        compound_parts: dict[str, bool] = {}
+
+        def is_word(part: str) -> bool:
+            if part not in compound_parts:
+                compound_parts[part] = self._dictionary.lookup(part)
+            return compound_parts[part]
+
+        preferred = [variant for variant in known if _follows_modern_rule(variant, is_word)]
+        return preferred or known
 
     def _is_known_variant(self, variant: str) -> bool:
         """True for a variant the dictionary or the user knows; the many wrong variants stay out of the cache of words."""
