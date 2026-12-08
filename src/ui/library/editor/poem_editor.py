@@ -46,7 +46,7 @@ class PoemEditor(QWidget):
         self._zoom_before_compare = 0
 
         new_button = IconButton("line/file-add-line.svg", "Закрыть файл и открыть пустой лист (Ctrl+N)")
-        open_button = IconButton("line/folder-open-arrow-line.svg", "Открыть файл DOCX или TXT (Ctrl+O)")
+        open_button = IconButton("line/file-open-fill.svg", "Открыть файл DOCX или TXT (Ctrl+O)")
         find_button = IconButton("line/search-line.svg", "Найти в стихе (Ctrl+F)")
         replace_button = IconButton("line/find-replace-line.svg", "Найти и заменить (Ctrl+H)")
         self._sync_button = IconButton("line/link-m-line.svg", "", checkable=True)
