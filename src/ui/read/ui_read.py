@@ -2,13 +2,15 @@
 and words can be replaced.
 """
 
+from functools import partial
 from pathlib import Path
 
 from PyQt6.QtCore import Qt, pyqtSignal
 from PyQt6.QtWidgets import QFrame, QHBoxLayout, QLabel, QVBoxLayout
 
+from components.auto_repeat import repeat_while_held
+from components.hotkeys import NO_MODIFIER, add_hotkey
 from components.icon_button import IconButton
-from components.hotkeys import event_matches_key
 from components.scroll_edge_button import ScrollEdgeButton
 from components.zoom_shortcuts import add_zoom_shortcuts
 from core.models import Line, PoemDocument, Run
@@ -22,7 +24,7 @@ _NO_POEMS = "В библиотеке нет стихов"
 
 class ReadView(QFrame):
     """Poems of the library one after another on pages of the page settings; Esc or Q leaves, the arrows or H and L
-    turn the poem, J and K scroll (Vim keys, also on the Russian layout).
+    turn the poem, J and K scroll (Vim keys, also on the Russian layout); a held key or button repeats.
     """
 
     closed = pyqtSignal(object)
@@ -58,29 +60,16 @@ class ReadView(QFrame):
         self._close_button.clicked.connect(self.leave)
         self._previous_button.clicked.connect(lambda: self._turn(-1))
         self._next_button.clicked.connect(lambda: self._turn(1))
+        repeat_while_held(self._previous_button, self._next_button)
         add_zoom_shortcuts(self, self._area.step_zoom, self._area.reset_zoom)
-
-    def keyPressEvent(self, event) -> None:
-        """Handle reading keys by physical letter, never by a layout-produced character."""
-        if event.isAutoRepeat():
-            return
-        if event.modifiers() != Qt.KeyboardModifier.NoModifier:
-            super().keyPressEvent(event)
-            return
-        if event_matches_key(event, Qt.Key.Key_Escape):
-            self.leave()
-        elif event_matches_key(event, Qt.Key.Key_Q):
-            self.leave()
-        elif event_matches_key(event, Qt.Key.Key_Left) or event_matches_key(event, Qt.Key.Key_H):
-            self._turn(-1)
-        elif event_matches_key(event, Qt.Key.Key_Right) or event_matches_key(event, Qt.Key.Key_L):
-            self._turn(1)
-        elif event_matches_key(event, Qt.Key.Key_J):
-            self._scroll(1)
-        elif event_matches_key(event, Qt.Key.Key_K):
-            self._scroll(-1)
-        else:
-            super().keyPressEvent(event)
+        for key in (Qt.Key.Key_Escape, Qt.Key.Key_Q):
+            add_hotkey(self, NO_MODIFIER, key, self.leave)
+        for key in (Qt.Key.Key_Left, Qt.Key.Key_H):
+            add_hotkey(self, NO_MODIFIER, key, partial(self._turn, -1), repeat=True)
+        for key in (Qt.Key.Key_Right, Qt.Key.Key_L):
+            add_hotkey(self, NO_MODIFIER, key, partial(self._turn, 1), repeat=True)
+        add_hotkey(self, NO_MODIFIER, Qt.Key.Key_J, partial(self._scroll, 1), repeat=True)
+        add_hotkey(self, NO_MODIFIER, Qt.Key.Key_K, partial(self._scroll, -1), repeat=True)
 
     def start(self, paths: list[Path], current: Path | None, root: Path) -> None:
         """Begin reading the poems of the library folder `root`; the one at `current` comes first, else the first."""

@@ -106,13 +106,16 @@ class PoemEditor(QWidget):
         self._paper_button.toggled.connect(self._on_paper_toggled)
         theme_manager.theme_changed.connect(self._update_paper_button)
         add_zoom_shortcuts(self, self._step_zoom, self._reset_zoom)
-        QShortcut(QKeySequence.StandardKey.Save, self, self._save_active)
-        QShortcut(QKeySequence.StandardKey.Open, self, self._choose_file)
-        QShortcut(QKeySequence.StandardKey.New, self, self.close_document)
-        QShortcut(QKeySequence.StandardKey.Find, self, self.toggle_find)
+        for key, action in (
+            (Qt.Key.Key_S, self._save_active),
+            (Qt.Key.Key_O, self._choose_file),
+            (Qt.Key.Key_N, self.close_document),
+            (Qt.Key.Key_F, self.toggle_find),
+            (Qt.Key.Key_H, self.toggle_replace),
+        ):
+            add_hotkey(self, CONTROL, key, action, window_wide=True)
         QShortcut(QKeySequence(Qt.Key.Key_F7), self, self.toggle_spelling)
         QShortcut(QKeySequence(Qt.Key.Key_Escape), self, self._escape)
-        add_hotkey(self, CONTROL, Qt.Key.Key_H, self.toggle_replace)
 
     @property
     def current_path(self) -> Path | None:

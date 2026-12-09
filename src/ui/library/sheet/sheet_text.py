@@ -5,9 +5,10 @@ import re
 from collections.abc import Callable
 
 from PyQt6.QtCore import QRect, QSizeF, Qt, pyqtSignal
-from PyQt6.QtGui import QColor, QFont, QKeySequence, QPainter, QTextBlock, QTextCharFormat, QTextCursor
+from PyQt6.QtGui import QColor, QFont, QPainter, QTextBlock, QTextCharFormat, QTextCursor
 from PyQt6.QtWidgets import QMenu, QTextEdit
 
+from components.hotkeys import CONTROL, event_matches_modifier_key
 from components.suggestion_loader import SuggestionLoader
 from core.text.capitalization import CAPITALIZE_PARAGRAPHS, should_capitalize
 from core.text.cleanup import is_surplus_space, spaces_before_mark, tidy
@@ -164,11 +165,11 @@ class SheetTextEdit(QTextEdit):
             super().keyPressEvent(event)
             return
         for key, toggle in (
-            (QKeySequence.StandardKey.Bold, self.toggle_bold),
-            (QKeySequence.StandardKey.Italic, self.toggle_italic),
-            (QKeySequence.StandardKey.Underline, self.toggle_underline),
+            (Qt.Key.Key_B, self.toggle_bold),
+            (Qt.Key.Key_I, self.toggle_italic),
+            (Qt.Key.Key_U, self.toggle_underline),
         ):
-            if event.matches(key):
+            if event_matches_modifier_key(event, key, CONTROL):
                 toggle()
                 return
         if event.key() == Qt.Key.Key_Backtab:

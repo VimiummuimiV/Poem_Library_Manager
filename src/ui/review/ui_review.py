@@ -19,7 +19,8 @@ from PyQt6.QtWidgets import (
 )
 
 from components.icon_button import IconButton
-from components.hotkeys import event_matches_modifier_key, event_matches_key
+from components.auto_repeat import repeat_while_held
+from components.hotkeys import CONTROL, NO_MODIFIER, add_hotkey, event_matches_modifier_key
 from components.scroll_link import ScrollLink
 from core.storage.batch_edit import BatchReview, FileChange
 from core.storage.poem_files import read_poem
@@ -173,33 +174,24 @@ class ReviewPage(QWidget):
         library_button.clicked.connect(self._open_in_library)
         next_button.clicked.connect(partial(self._step_change, 1))
         previous_button.clicked.connect(partial(self._step_change, -1))
+        repeat_while_held(previous_button, next_button)
+        for key, action in (
+            (Qt.Key.Key_J, partial(self._step, 1)),
+            (Qt.Key.Key_K, partial(self._step, -1)),
+            (Qt.Key.Key_N, partial(self._step_change, 1)),
+            (Qt.Key.Key_P, partial(self._step_change, -1)),
+        ):
+            add_hotkey(self, CONTROL, key, action, repeat=True)
+        add_hotkey(self, CONTROL, Qt.Key.Key_R, self.revert_change)
 
     def keyPressEvent(self, event) -> None:
-        """Handle review navigation and edit actions by layout-independent keys."""
-        control = Qt.KeyboardModifier.ControlModifier
-        if event_matches_modifier_key(event, Qt.Key.Key_J, control):
+        """J and K step through the files where nothing is typed (the editable text keeps the letters)."""
+        if event_matches_modifier_key(event, Qt.Key.Key_J, NO_MODIFIER):
             self._step(1)
-            return
-        if event_matches_modifier_key(event, Qt.Key.Key_K, control):
+        elif event_matches_modifier_key(event, Qt.Key.Key_K, NO_MODIFIER):
             self._step(-1)
-            return
-        if event_matches_modifier_key(event, Qt.Key.Key_N, control):
-            self._step_change(1)
-            return
-        if event_matches_modifier_key(event, Qt.Key.Key_P, control):
-            self._step_change(-1)
-            return
-        if event_matches_modifier_key(event, Qt.Key.Key_R, control):
-            self.revert_change()
-            return
-        if event.modifiers() == Qt.KeyboardModifier.NoModifier:
-            if event_matches_key(event, Qt.Key.Key_J):
-                self._step(1)
-                return
-            if event_matches_key(event, Qt.Key.Key_K):
-                self._step(-1)
-                return
-        super().keyPressEvent(event)
+        else:
+            super().keyPressEvent(event)
 
     def show_review(self, review: BatchReview) -> None:
         """Show the result of a batch change, starting with its first file."""
