@@ -1,11 +1,11 @@
 """Background restore of an SQLite analysis backup in a separate process."""
-from concurrent.futures import ProcessPoolExecutor
-from multiprocessing import get_context
+
 from pathlib import Path
 
 from PyQt6.QtCore import QThread, pyqtSignal
 
 from core.storage.backup import load_backup
+from helpers.processes import spawn_pool
 
 
 class RestoreWorker(QThread):
@@ -20,7 +20,7 @@ class RestoreWorker(QThread):
     def run(self):
         """Load the backup in a spawned child process and return its groups."""
         try:
-            with ProcessPoolExecutor(max_workers=1, mp_context=get_context("spawn")) as pool:
+            with spawn_pool(1) as pool:
                 groups = pool.submit(load_backup, self._path).result()
         except Exception as error:
             self.restored.emit(None, str(error) or type(error).__name__)

@@ -1,4 +1,5 @@
 """Readability of text colors: the WCAG contrast ratio."""
+
 from PyQt6.QtGui import QColor
 
 _CHANNEL_WEIGHTS = (0.2126, 0.7152, 0.0722)

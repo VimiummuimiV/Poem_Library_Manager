@@ -1,8 +1,9 @@
 """A flat JSON file in the state folder."""
+
 import json
-import os
 
 from helpers.data import get_state_dir
+from helpers.files import replacing
 
 
 class JsonState:
@@ -27,6 +28,5 @@ class JsonState:
         if key in self._values and self._values[key] == value:
             return
         self._values[key] = value
-        temp = self._path.with_name(self._path.name + ".tmp")
-        temp.write_text(json.dumps(self._values, ensure_ascii=False, indent=2), encoding="utf-8")
-        os.replace(temp, self._path)
+        with replacing(self._path) as temporary:
+            temporary.write_text(json.dumps(self._values, ensure_ascii=False, indent=2), encoding="utf-8")

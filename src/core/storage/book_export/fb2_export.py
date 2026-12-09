@@ -1,20 +1,32 @@
 """A collection as an FB2 e-book, the format of many readers of Russian books."""
+
 import uuid
 from datetime import date
 from pathlib import Path
 
 from core.models import PoemDocument
 from core.storage.book_export.export_options import (
-    ExportOptions, alignment_groups, book_language, indent_text, poem_title, split_stanzas, xml_text,
+    ExportOptions,
+    alignment_groups,
+    book_language,
+    indent_text,
+    poem_title,
+    split_stanzas,
+    xml_text,
 )
 
 _UNKNOWN_AUTHOR = "Автор не указан"
+
 
 def _verse(line) -> str:
     pieces = []
     for number, run in enumerate(line.runs):
         piece = xml_text(indent_text(run.text) if number == 0 else run.text)
-        for flag, tag in ((run.style.bold, "strong"), (run.style.italic, "emphasis"), (run.style.strike, "strikethrough")):
+        for flag, tag in (
+            (run.style.bold, "strong"),
+            (run.style.italic, "emphasis"),
+            (run.style.strike, "strikethrough"),
+        ):
             if flag:
                 piece = f"<{tag}>{piece}</{tag}>"
         pieces.append(piece)
@@ -28,7 +40,8 @@ def export_fb2(poems: list[PoemDocument], title: str, target: Path, options: Exp
         heading = f"<title><p>{xml_text(poem_title(poem))}</p></title>\n" if options.titles else ""
         stanzas = "\n".join(
             "<stanza>" + "".join(_verse(line) for line in group) + "</stanza>"
-            for stanza in split_stanzas(poem.lines) for group in alignment_groups(stanza)
+            for stanza in split_stanzas(poem.lines)
+            for group in alignment_groups(stanza)
         )
         sections.append(f"<section>\n{heading}<poem>\n{stanzas}\n</poem>\n</section>")
     author = xml_text(options.author or _UNKNOWN_AUTHOR)

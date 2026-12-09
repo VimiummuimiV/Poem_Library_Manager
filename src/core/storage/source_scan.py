@@ -1,7 +1,7 @@
 """Scanning and grouping poems from source TXT files."""
+
 from pathlib import Path
 
-from core.deduplication import build_groups
 from core.models import PoemOccurrence
 from core.text.poem_text import LANGUAGES, detect_language, normalize_poem, read_txt, split_poems
 
@@ -22,11 +22,6 @@ def scan_files(paths: list[Path]) -> tuple[list[PoemOccurrence], list[tuple[Path
         except Exception as error:
             errors.append((path, str(error)))
     return poems, errors
-
-
-def build_scan_groups(poems: list[PoemOccurrence]) -> list[list[PoemOccurrence]]:
-    """Group scanned poems outside the GUI process."""
-    return build_groups(poems)
 
 
 def is_language_folder(name: str) -> bool:

@@ -1,4 +1,5 @@
 """The poem editor: toolbars, the open sheet and, beside it, the duplicates being compared."""
+
 from functools import partial
 from pathlib import Path
 
@@ -183,10 +184,10 @@ class PoemEditor(QWidget):
                 sheet.load(sheet.path)
         self.format_bar.refresh()
 
-    def relocate(self, old: Path, new: Path) -> None:
+    def relocate(self, moves: list[tuple[Path, Path]]) -> None:
         """Follow open files that were moved or renamed."""
         for sheet in self.sheets():
-            sheet.relocate(old, new)
+            sheet.relocate(moves)
 
     def show_title(self, path: Path, title: str) -> None:
         """Show the new title of an open file whose name changed."""
@@ -223,8 +224,9 @@ class PoemEditor(QWidget):
         self._copies_button.set_count(count)
 
     def toggle_spelling(self, sheet: PoemSheet | None = None) -> None:
-        """Open the spelling pane for a sheet (the active one by default), or close it when it is open for that sheet."""
-        self.spelling.toggle_panel(sheet or self._active)
+        """Open the spelling pane for a sheet (the active one by default), or close it when it is open for that sheet.
+        """
+        self.spelling.toggle_panel(sheet or self.active_sheet())
 
     def toggle_find(self) -> None:
         """Show or hide the search in the open poem."""
@@ -240,7 +242,7 @@ class PoemEditor(QWidget):
 
     def selected_text(self) -> str:
         """Return the selected text of the active sheet."""
-        return self._active.selected_text()
+        return self.active_sheet().selected_text()
 
     def refresh_spelling(self) -> None:
         """Underline again, after the dictionary loaded or the check was switched."""
@@ -319,7 +321,7 @@ class PoemEditor(QWidget):
             self.open_document(Path(filename))
 
     def _save_active(self) -> None:
-        self._active.save_with_rename()
+        self.active_sheet().save_with_rename()
 
     def _escape(self) -> None:
         if self.spelling.isVisible():

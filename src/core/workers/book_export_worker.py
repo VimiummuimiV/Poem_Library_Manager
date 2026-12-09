@@ -1,7 +1,6 @@
 """Background export of a collection: every format is written by its own process."""
-import os
-from concurrent.futures import ProcessPoolExecutor, as_completed
-from multiprocessing import get_context
+
+from concurrent.futures import as_completed
 from pathlib import Path
 
 from PyQt6.QtCore import QThread, pyqtSignal
@@ -9,6 +8,7 @@ from PyQt6.QtCore import QThread, pyqtSignal
 from core.storage.book_export.export_book import export_format, target_path
 from core.storage.book_export.export_options import FORMATS, ExportOptions
 from core.storage.collection_files import read_collection
+from helpers.processes import spawn_pool
 
 _LABELS = {export_format_info.key: export_format_info.label for export_format_info in FORMATS}
 
@@ -35,11 +35,15 @@ class BookExportWorker(QThread):
         except Exception as error:
             self.errors.append(str(error))
             return
-        workers = min(len(self._keys), os.cpu_count() or 1)
-        with ProcessPoolExecutor(max_workers=workers, mp_context=get_context("spawn")) as pool:
+        with spawn_pool(len(self._keys)) as pool:
             futures = {
                 pool.submit(
-                    export_format, key, poems, self._title, target_path(self._folder, self._collection.stem, key), self._options
+                    export_format,
+                    key,
+                    poems,
+                    self._title,
+                    target_path(self._folder, self._collection.stem, key),
+                    self._options,
                 ): key
                 for key in self._keys
             }

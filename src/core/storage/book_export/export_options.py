@@ -1,4 +1,5 @@
 """Settings and helpers shared by the exporters of a collection to other formats."""
+
 import re
 from dataclasses import dataclass
 from xml.sax.saxutils import escape

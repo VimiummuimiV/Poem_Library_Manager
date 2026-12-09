@@ -1,11 +1,10 @@
 """The list of the font picker: families with a star and a group arrow, styles under them, a sample in every font."""
+
 from dataclasses import dataclass
 
 from PyQt6.QtCore import QAbstractListModel, QEvent, QModelIndex, QPoint, QRect, QSize, Qt, pyqtSignal
 from PyQt6.QtGui import QColor, QFont, QFontDatabase, QIcon, QKeyEvent, QMouseEvent, QPainter, QPalette
-from PyQt6.QtWidgets import (
-    QAbstractItemView, QListView, QStyle, QStyledItemDelegate, QStyleOptionViewItem, QToolTip,
-)
+from PyQt6.QtWidgets import QAbstractItemView, QListView, QStyle, QStyledItemDelegate, QStyleOptionViewItem, QToolTip
 
 from components.auto_scroll import AutoScroller
 from components.icon_button import load_icon
@@ -123,17 +122,21 @@ class FontListModel(QAbstractListModel):
         if opening:
             self._expanded.add(family)
             self.beginInsertRows(QModelIndex(), number + 1, number + count)
-            self._rows[number + 1:number + 1] = [FontRow(self._rows[number].entry, style) for style in self._rows[number].entry.styles]
+            self._rows[number + 1 : number + 1] = [
+                FontRow(self._rows[number].entry, style) for style in self._rows[number].entry.styles
+            ]
             self.endInsertRows()
         else:
             self._expanded.discard(family)
             self.beginRemoveRows(QModelIndex(), number + 1, number + count)
-            del self._rows[number + 1:number + 1 + count]
+            del self._rows[number + 1 : number + 1 + count]
             self.endRemoveRows()
 
     def row_of_family(self, family: str) -> int:
         """Return the row of a family, -1 when it is not shown."""
-        return next((number for number, row in enumerate(self._rows) if row.style is None and row.entry.family == family), -1)
+        return next(
+            (number for number, row in enumerate(self._rows) if row.style is None and row.entry.family == family), -1
+        )
 
     def _rebuild(self) -> None:
         self.beginResetModel()
@@ -172,8 +175,10 @@ class FontListDelegate(QStyledItemDelegate):
         rect = option.rect
         painter.save()
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-        background = QColor(tokens["accent_soft"]) if option.state & QStyle.StateFlag.State_Selected else (
-            QColor(tokens["hover_bg"]) if option.state & QStyle.StateFlag.State_MouseOver else None
+        background = (
+            QColor(tokens["accent_soft"])
+            if option.state & QStyle.StateFlag.State_Selected
+            else (QColor(tokens["hover_bg"]) if option.state & QStyle.StateFlag.State_MouseOver else None)
         )
         if background is not None:
             painter.setPen(Qt.PenStyle.NoPen)
@@ -181,30 +186,49 @@ class FontListDelegate(QStyledItemDelegate):
             painter.drawRoundedRect(rect.adjusted(_ROW_INSET, 1, -_ROW_INSET, -1), _ROW_RADIUS, _ROW_RADIUS)
         text_color = option.palette.color(QPalette.ColorRole.Text)
         if row.style is None:
-            self._paint_family(painter, option, row, index.data(FAVORITE_ROLE), text_color, QColor(tokens["text_muted"]))
+            self._paint_family(
+                painter, option, row, index.data(FAVORITE_ROLE), text_color, QColor(tokens["text_muted"])
+            )
         else:
-            self._paint_text(painter, rect, _STYLE_NAME_LEFT, rect.width() - _STYLE_NAME_LEFT - _RIGHT_MARGIN, row.style.name, text_color)
+            self._paint_text(
+                painter,
+                rect,
+                _STYLE_NAME_LEFT,
+                rect.width() - _STYLE_NAME_LEFT - _RIGHT_MARGIN,
+                row.style.name,
+                text_color,
+            )
         painter.restore()
 
-    def _paint_family(self, painter, option, row: FontRow, is_favorite: bool, text_color: QColor, muted: QColor) -> None:
+    def _paint_family(
+        self, painter, option, row: FontRow, is_favorite: bool, text_color: QColor, muted: QColor
+    ) -> None:
         rect = option.rect
         entry = row.entry
         star_icon = self._icons["star_filled" if is_favorite else "star"]
         star_icon.paint(painter, star_rect(rect))
         if len(entry.styles) > 1:
-            self._icons["arrow_expanded" if self._model.is_expanded(entry.family) else "arrow"].paint(painter, arrow_rect(rect))
+            self._icons["arrow_expanded" if self._model.is_expanded(entry.family) else "arrow"].paint(
+                painter, arrow_rect(rect)
+            )
         sample_left = rect.right() - _RIGHT_MARGIN - _SAMPLE_WIDTH
         tag_left = sample_left - _GAP - _TAG_WIDTH
         is_current = entry.family == self._current_family
         self._paint_text(
-            painter, rect, _NAME_LEFT, tag_left - _GAP - _NAME_LEFT - rect.left(), entry.family,
+            painter,
+            rect,
+            _NAME_LEFT,
+            tag_left - _GAP - _NAME_LEFT - rect.left(),
+            entry.family,
             QColor(theme_manager.tokens["accent"]) if is_current else text_color,
         )
         tag_font = QFont(option.font)
         tag_font.setPointSize(_TAG_POINT_SIZE)
         painter.setFont(tag_font)
         painter.setPen(muted)
-        painter.drawText(QRect(tag_left, rect.top(), _TAG_WIDTH, rect.height()), Qt.AlignmentFlag.AlignCenter, entry.kind)
+        painter.drawText(
+            QRect(tag_left, rect.top(), _TAG_WIDTH, rect.height()), Qt.AlignmentFlag.AlignCenter, entry.kind
+        )
         sample_rect = QRect(sample_left, rect.top(), _SAMPLE_WIDTH, rect.height())
         painter.setClipRect(sample_rect)
         painter.setFont(self._family_font(entry.family))
@@ -215,7 +239,8 @@ class FontListDelegate(QStyledItemDelegate):
         painter.setPen(color)
         text_rect = QRect(rect.left() + left, rect.top(), max(width, 0), rect.height())
         painter.drawText(
-            text_rect, Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft,
+            text_rect,
+            Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft,
             painter.fontMetrics().elidedText(text, Qt.TextElideMode.ElideRight, text_rect.width()),
         )
 

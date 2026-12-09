@@ -1,4 +1,5 @@
 """Installs missing or damaged requirements before the rest of the app is imported."""
+
 import csv
 import importlib
 import importlib.metadata
@@ -56,10 +57,7 @@ def _install(arguments: list[str]) -> None:
         print("The system Python is externally managed (PEP 668).")
         print("Retrying with --break-system-packages; this may conflict with pacman-managed Python packages.")
         try:
-            subprocess.run(
-                [sys.executable, "-m", "pip", "install", "--break-system-packages", *arguments],
-                check=True,
-            )
+            subprocess.run([sys.executable, "-m", "pip", "install", "--break-system-packages", *arguments], check=True)
         except (subprocess.CalledProcessError, OSError) as retry_error:
             print(_MANUAL_HINT)
             raise SystemExit(1) from retry_error

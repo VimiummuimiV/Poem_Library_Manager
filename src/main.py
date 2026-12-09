@@ -1,4 +1,5 @@
 """Application entry point."""
+
 import sys
 
 from helpers.dependencies import ensure_dependencies
@@ -31,7 +32,9 @@ def main() -> None:
     application.setDesktopFileName("Poem_Library_Manager")  # ties the window to its desktop entry on Linux
     application.setWindowIcon(QIcon(str(get_resource_dir("icons") / "app" / "app.svg")))
     theme_manager.apply()
-    loading = LoadingScreen()  # its own process: it is ready while this one imports, and keeps turning while it builds the window
+    loading = (
+        LoadingScreen()
+    )  # its own process: it is ready while this one imports, and keeps turning while it builds the window
     loading.start(application.palette().window().color().name(), theme_manager.tokens["accent"])
     from ui.ui_main_window import MainWindow  # the slowest import, so it comes after the loading screen has started
 

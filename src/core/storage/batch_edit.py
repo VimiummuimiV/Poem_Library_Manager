@@ -1,4 +1,5 @@
 """One text change applied to many poem files, with a backup of every file it touches."""
+
 import shutil
 from collections.abc import Callable
 from datetime import datetime
@@ -54,7 +55,10 @@ def backup_file(path: Path, root: Path, backup_folder: Path) -> Path:
 
 
 def edit_file(
-    path: Path, change: Callable[[PoemDocument], PoemDocument], rename: Callable[[str], str] | None, root: Path,
+    path: Path,
+    change: Callable[[PoemDocument], PoemDocument],
+    rename: Callable[[str], str] | None,
+    root: Path,
     backup_folder: Path,
 ) -> FileChange | None:
     """Change one poem, and its name with the function when given; returns what was done, None when nothing changed.

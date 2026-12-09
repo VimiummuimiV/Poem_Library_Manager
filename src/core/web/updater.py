@@ -1,4 +1,5 @@
 """Self-update from GitHub: compare the installed commit with the branch head, stage the changed files, apply them at the next start."""
+
 import json
 import re
 import shutil
@@ -21,7 +22,9 @@ from settings.config import config
 REPOSITORY = "VimiummuimiV/Poem_Library_Manager"
 _BRANCH = "main"
 _SOURCE_PREFIX = "src/"
-_REQUIREMENTS_PATH = "requirements.txt"  # beside src/, applied with the update: dependencies.py installs the packages at the start
+_REQUIREMENTS_PATH = (
+    "requirements.txt"  # beside src/, applied with the update: dependencies.py installs the packages at the start
+)
 _INSTALLED_COMMIT_FILE = "installed_commit.txt"
 _STATE_KEY = "update"
 _STAGING_FOLDER = "update"
@@ -170,14 +173,14 @@ def stage_update(info: UpdateInfo) -> None:
         raw_url = f"https://raw.githubusercontent.com/{REPOSITORY}/{info.latest_commit}"
         with ThreadPoolExecutor(max_workers=_DOWNLOAD_WORKERS) as pool:
             list(pool.map(lambda path: _stage_file(raw_url, path, _staged_path(staging, path)), info.written_paths))
-    removed = [] if info.needs_archive else [path[len(_SOURCE_PREFIX):] for path in info.removed_paths]
+    removed = [] if info.needs_archive else [path[len(_SOURCE_PREFIX) :] for path in info.removed_paths]
     manifest = {"commit": info.latest_commit, "removed": removed}
     (staging / _MANIFEST_NAME).write_text(json.dumps(manifest), encoding="utf-8")  # last: marks a complete download
 
 
 def _staged_path(staging: Path, path: str) -> Path:
     """Where a repository path is kept until it is applied: the source files under files/, requirements.txt beside it."""
-    return staging / path if path == _REQUIREMENTS_PATH else staging / _STAGED_FILES_NAME / path[len(_SOURCE_PREFIX):]
+    return staging / path if path == _REQUIREMENTS_PATH else staging / _STAGED_FILES_NAME / path[len(_SOURCE_PREFIX) :]
 
 
 def _stage_file(raw_url: str, path: str, target: Path) -> None:
@@ -223,7 +226,9 @@ def apply_pending_update() -> bool:
         if (staging / _REQUIREMENTS_PATH).is_file():
             shutil.copy2(staging / _REQUIREMENTS_PATH, app_dir.parent / _REQUIREMENTS_PATH)
         relative_paths = [path.relative_to(staged_files) for path in staged_files.rglob("*") if path.is_file()]
-        for relative_path in sorted(relative_paths, key=lambda path: path == Path("main.py")):  # the entry point goes last
+        for relative_path in sorted(
+            relative_paths, key=lambda path: path == Path("main.py")
+        ):  # the entry point goes last
             target = app_dir / relative_path
             target.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(staged_files / relative_path, target)

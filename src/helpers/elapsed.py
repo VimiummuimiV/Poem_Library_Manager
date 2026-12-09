@@ -1,4 +1,5 @@
 """Elapsed time of a long task: a readable duration and a clock that ticks while the task runs."""
+
 import time
 from collections.abc import Callable
 
@@ -31,7 +32,9 @@ class ElapsedClock(QObject):
         self._started_at = 0.0
         self._timer = QTimer(self)
         self._timer.setInterval(_TICK_MS)
-        self._timer.setTimerType(Qt.TimerType.PreciseTimer)  # a coarse tick may come early and show the old second again
+        self._timer.setTimerType(
+            Qt.TimerType.PreciseTimer
+        )  # a coarse tick may come early and show the old second again
         self._timer.timeout.connect(self.ticked)
 
     @property

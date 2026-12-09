@@ -1,10 +1,11 @@
 """The right half of the editor: every duplicate of the open poem on its own editable sheet."""
+
 from collections.abc import Callable
 from functools import partial
 from pathlib import Path
 
 from PyQt6.QtCore import Qt, pyqtSignal
-from PyQt6.QtWidgets import QHBoxLayout, QLabel, QMenu, QToolButton, QVBoxLayout, QWidget
+from PyQt6.QtWidgets import QHBoxLayout, QLabel, QMenu, QVBoxLayout, QWidget
 
 from components.icon_button import IconButton
 from core.text.duplicates import CONTAINS, INSIDE, SHARES, Match
@@ -36,15 +37,16 @@ class ComparePanel(QWidget):
         super().__init__(parent)
         self._connect_sheet = add_sheet
         self._count_label = QLabel()
-        bulk_button = IconButton("line/delete-bin-line.svg", "Удалить копии в корзину сразу несколько; хотя бы одна всегда остаётся")
+        bulk_button = IconButton(
+            "line/delete-bin-line.svg", "Удалить копии в корзину сразу несколько; хотя бы одна всегда остаётся"
+        )
         bulk_menu = QMenu(bulk_button)
         for kind, label in _BULK_ACTIONS:
             if kind is None:
                 bulk_menu.addSeparator()
             else:
                 bulk_menu.addAction(label, partial(self.bulk_delete_requested.emit, kind))
-        bulk_button.setMenu(bulk_menu)
-        bulk_button.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
+        bulk_button.set_instant_menu(bulk_menu)
         close_button = IconButton("line/close-line.svg", "Закрыть сравнение (Esc)")
         self.area = SheetArea("compare_zoom")
 
@@ -75,7 +77,8 @@ class ComparePanel(QWidget):
             promote_button = IconButton("line/arrow-left-line.svg", "Показать слева: поменять местами с левым файлом")
             folder_button = IconButton("line/folder-open-line.svg", "Показать в папке")
             delete_button = IconButton(
-                "line/delete-bin-line.svg", "Удалить этот дубликат в корзину (правая кнопка: без подтверждения)",
+                "line/delete-bin-line.svg",
+                "Удалить этот дубликат в корзину (правая кнопка: без подтверждения)",
                 object_name="dangerButton",
             )
             delete_button.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)

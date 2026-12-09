@@ -1,4 +1,5 @@
 """Loads the slow suggestions of the dictionary in the background, so a menu or a pane can open at once."""
+
 from collections.abc import Callable
 
 from PyQt6.QtCore import QObject

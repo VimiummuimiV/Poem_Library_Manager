@@ -1,4 +1,5 @@
 """A box that shows the family of the text and opens the font picker instead of a drop-down list."""
+
 from PyQt6.QtCore import pyqtSignal
 from PyQt6.QtWidgets import QComboBox
 

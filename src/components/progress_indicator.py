@@ -1,4 +1,5 @@
 """A reusable caption and progress bar for background operations."""
+
 from PyQt6.QtWidgets import QLabel, QProgressBar, QVBoxLayout, QWidget
 
 from helpers.elapsed import ElapsedClock

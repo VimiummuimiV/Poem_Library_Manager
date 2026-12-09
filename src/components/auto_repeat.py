@@ -1,4 +1,5 @@
 """Holding a button down repeats its action; shortcuts repeat by themselves at the keyboard rate."""
+
 from PyQt6.QtWidgets import QAbstractButton
 
 _DELAY_MS = 350

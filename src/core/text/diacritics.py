@@ -1,4 +1,7 @@
-"""Choosing the diacritic for a typed letter: Romanian Latin (â and î are one sound, so both belong to i), and the Moldovan ӂ for a Cyrillic ж."""
+"""Choosing the diacritic for a typed letter: Romanian Latin (â and î are one sound, so both belong to i), and the
+Moldovan ӂ for a Cyrillic ж.
+"""
+
 import re
 
 CEDILLA_TO_COMMA = str.maketrans("şţŞŢ", "șțȘȚ")
@@ -38,9 +41,11 @@ def diacritic_origin(character: str) -> str:
 
 
 def next_diacritic_variant(before: str, following: str = "", origin: str = "") -> str | None:
-    """Return the replacement for the last letter of before (cycling through its variants, ending at the plain letter), or None.
+    """Return the replacement for the last letter of before (cycling through its
+    variants, ending at the plain letter), or None.
 
-    origin is the plain letter the cycle began with when this press continues one (i gives î, â and i again), else empty.
+    origin is the plain letter the cycle began with when this press continues one (i gives î, â and i again),
+    else empty.
     """
     if not before:
         return None

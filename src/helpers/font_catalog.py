@@ -1,4 +1,5 @@
 """The installed font families with their class, kind and shape numbers, for the font picker."""
+
 import math
 import re
 import time
@@ -24,12 +25,47 @@ OPENTYPE = "OT"
 TRUETYPE = "TT"
 
 _BLACKLETTER_NAMES = ("fraktur", "blackletter", "old english", "textura")
-_DECORATIVE_WORDS = frozenset({
-    "decorative", "ornament", "ornaments", "stencil", "inline", "shadow", "outline", "poster", "dingbats",
-    "emoji", "wingdings", "webdings",
-})
-_SCRIPT_WORDS = frozenset({"script", "brush", "calligraphy", "calligraphic", "chancery", "cursive", "copperplate", "vivaldi"})
-_HANDWRITTEN_WORDS = frozenset({"hand", "handwriting", "handwritten", "marker", "comic", "chalk", "chalkboard", "sketch", "pencil"})
+_DECORATIVE_WORDS = frozenset(
+    {
+        "decorative",
+        "ornament",
+        "ornaments",
+        "stencil",
+        "inline",
+        "shadow",
+        "outline",
+        "poster",
+        "dingbats",
+        "emoji",
+        "wingdings",
+        "webdings",
+    }
+)
+_SCRIPT_WORDS = frozenset(
+    {
+        "script",
+        "brush",
+        "calligraphy",
+        "calligraphic",
+        "chancery",
+        "cursive",
+        "copperplate",
+        "vivaldi"
+    }
+)
+_HANDWRITTEN_WORDS = frozenset(
+    {
+        "hand",
+        "handwriting",
+        "handwritten",
+        "marker",
+        "comic",
+        "chalk",
+        "chalkboard",
+        "sketch",
+        "pencil"
+    }
+)
 
 _SAMPLE_GLYPH = "H"
 _SHAPE_LETTERS = "onmiH"
@@ -147,11 +183,20 @@ def _entry(family: str) -> FontEntry:
     writing_systems = QFontDatabase.writingSystems(family)
     metrics = QFontMetricsF(font)
     letters = [metrics.horizontalAdvance(letter) / _PROBE_PIXELS for letter in _SHAPE_LETTERS]
-    is_monospace = QFontDatabase.isFixedPitch(family) or abs(letters[_SHAPE_LETTERS.index("i")] - letters[_SHAPE_LETTERS.index("m")]) < _EQUAL_ADVANCE
+    is_monospace = (
+        QFontDatabase.isFixedPitch(family)
+        or abs(letters[_SHAPE_LETTERS.index("i")] - letters[_SHAPE_LETTERS.index("m")]) < _EQUAL_ADVANCE
+    )
     font_class = _font_class(
         family, is_monospace, writing_systems == [QFontDatabase.WritingSystem.Symbol], serif_ratio, serif_thickness
     )
-    shape = (*letters, metrics.xHeight() / _PROBE_PIXELS, metrics.capHeight() / _PROBE_PIXELS, stem * _STEM_WEIGHT, serif_ratio)
+    shape = (
+        *letters,
+        metrics.xHeight() / _PROBE_PIXELS,
+        metrics.capHeight() / _PROBE_PIXELS,
+        stem * _STEM_WEIGHT,
+        serif_ratio,
+    )
     styles = tuple(
         FontStyle(name, QFontDatabase.weight(family, name) >= _MARKED_STYLE_WEIGHT, QFontDatabase.italic(family, name))
         for name in QFontDatabase.styles(family)
@@ -167,7 +212,8 @@ class FontCatalog(QObject):
     def __init__(self):
         super().__init__()
         families = [
-            family for family in QFontDatabase.families()
+            family
+            for family in QFontDatabase.families()
             if not family.startswith("@") and QFontDatabase.isSmoothlyScalable(family)
         ]
         self._order = sorted(families, key=str.casefold)

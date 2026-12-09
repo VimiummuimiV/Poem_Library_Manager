@@ -1,9 +1,20 @@
 """The font picker: a popup with a preview, filters, font classes, a search and the list of families."""
+
 from PyQt6.QtCore import QEvent, QPoint, QSize, Qt, pyqtSignal
 from PyQt6.QtGui import QColor, QIcon, QPixmap
 from PyQt6.QtWidgets import (
-    QApplication, QFrame, QHBoxLayout, QLabel, QLineEdit, QListWidget, QListWidgetItem, QPushButton, QSizePolicy,
-    QStackedLayout, QVBoxLayout, QWidget,
+    QApplication,
+    QFrame,
+    QHBoxLayout,
+    QLabel,
+    QLineEdit,
+    QListWidget,
+    QListWidgetItem,
+    QPushButton,
+    QSizePolicy,
+    QStackedLayout,
+    QVBoxLayout,
+    QWidget,
 )
 
 from components.elided_label import ElidedLabel
@@ -11,8 +22,18 @@ from components.font_picker.font_list import FontListModel, FontListView, FontRo
 from components.icon_button import IconButton, load_icon
 from core.state.font_favorites import favorite_fonts, toggle_favorite
 from helpers.font_catalog import (
-    BLACKLETTER, DECORATIVE, HANDWRITTEN, MONOSPACE, SANS_SERIF, SCRIPT, SERIF, SLAB_SERIF, VARIABLE, FontEntry,
-    font_catalog, font_distance,
+    BLACKLETTER,
+    DECORATIVE,
+    HANDWRITTEN,
+    MONOSPACE,
+    SANS_SERIF,
+    SCRIPT,
+    SERIF,
+    SLAB_SERIF,
+    VARIABLE,
+    FontEntry,
+    font_catalog,
+    font_distance,
 )
 from themes.theme import theme_manager
 
@@ -42,11 +63,20 @@ _CLASS_LABELS = (
     (DECORATIVE, "Декоративные"),
 )
 _CHECK_ICON = "line/check-line.svg"
-_LIST_KEYS = (Qt.Key.Key_Up, Qt.Key.Key_Down, Qt.Key.Key_PageUp, Qt.Key.Key_PageDown, Qt.Key.Key_Return, Qt.Key.Key_Enter)
+_LIST_KEYS = (
+    Qt.Key.Key_Up,
+    Qt.Key.Key_Down,
+    Qt.Key.Key_PageUp,
+    Qt.Key.Key_PageDown,
+    Qt.Key.Key_Return,
+    Qt.Key.Key_Enter,
+)
 
 
 class FontPicker(QWidget):
-    """Pick a family or one of its styles; filters by font class, variable, favorite and similar; the star keeps favorites."""
+    """Pick a family or one of its styles; filters by font class, variable, favorite and similar;
+    the star keeps favorites.
+    """
 
     font_chosen = pyqtSignal(str, object)  # the family and its FontStyle, None for the family itself
 
@@ -94,7 +124,13 @@ class FontPicker(QWidget):
         self._search_edit.installEventFilter(self)
         toolbar_layout = QHBoxLayout()
         toolbar_layout.setSpacing(2)
-        for button in (self._classes_button, self._variable_button, self._favorites_button, self._similar_button, self._clear_button):
+        for button in (
+            self._classes_button,
+            self._variable_button,
+            self._favorites_button,
+            self._similar_button,
+            self._clear_button,
+        ):
             toolbar_layout.addWidget(button)
         toolbar_layout.addSpacing(_SPACING)
         toolbar_layout.addWidget(self._search_edit, 1)
@@ -108,7 +144,9 @@ class FontPicker(QWidget):
         for key, label in _CLASS_LABELS:
             item = QListWidgetItem(label)
             item.setData(Qt.ItemDataRole.UserRole, key)
-            item.setSizeHint(QSize(_CLASS_LIST_WIDTH, _CLASS_ROW_HEIGHT))  # a fixed height: the rows never stretch with the popup
+            item.setSizeHint(
+                QSize(_CLASS_LIST_WIDTH, _CLASS_ROW_HEIGHT)
+            )  # a fixed height: the rows never stretch with the popup
             self._class_list.addItem(item)
         self._class_list.setFixedHeight(len(_CLASS_LABELS) * _CLASS_ROW_HEIGHT + _CLASS_LIST_PADDING)
         self._class_list.setCurrentRow(0)
@@ -194,8 +232,11 @@ class FontPicker(QWidget):
 
     def _has_filters(self) -> bool:
         return bool(
-            self._search_edit.text() or self._selected_class() or self._variable_button.isChecked()
-            or self._favorites_button.isChecked() or self._similar_button.isChecked()
+            self._search_edit.text()
+            or self._selected_class()
+            or self._variable_button.isChecked()
+            or self._favorites_button.isChecked()
+            or self._similar_button.isChecked()
         )
 
     def _passes(self, entry: FontEntry, words: list[str], font_class: str) -> bool:
@@ -256,7 +297,9 @@ class FontPicker(QWidget):
             self._preview_name_label.set_full_text(self._family)
             self._preview_sample_label.clear()
             return
-        self._preview_name_label.set_full_text(row.entry.family if row.style is None else f"{row.entry.family} {row.style.name}")
+        self._preview_name_label.set_full_text(
+            row.entry.family if row.style is None else f"{row.entry.family} {row.style.name}"
+        )
         self._preview_sample_label.setFont(row_font(row, _PREVIEW_PIXELS))
         self._preview_sample_label.setText(sample_text(row.entry))
 

@@ -1,4 +1,5 @@
 """Moving whole lines one tab to the right or back."""
+
 from core.text.rich_edit import Edit
 
 TAB = "\t"
@@ -17,14 +18,14 @@ def _line_starts(text: str, first: int, last: int) -> list[int]:
 def indent_edits(text: str, first: int, last: int) -> list[Edit]:
     """Edits that put a tab before every selected line; empty lines among several stay empty."""
     starts = _line_starts(text, first, last)
-    return [(start, start, TAB) for start in starts if len(starts) == 1 or text[start:start + 1] not in ("", "\n")]
+    return [(start, start, TAB) for start in starts if len(starts) == 1 or text[start : start + 1] not in ("", "\n")]
 
 
 def outdent_edits(text: str, first: int, last: int) -> list[Edit]:
     """Edits that take one tab, or the spaces standing for it, from the start of every selected line."""
     edits = []
     for start in _line_starts(text, first, last):
-        indent = text[start:start + _SPACES_PER_TAB]
+        indent = text[start : start + _SPACES_PER_TAB]
         length = 1 if indent.startswith(TAB) else len(indent) - len(indent.lstrip(" "))
         if length:
             edits.append((start, start + length, ""))

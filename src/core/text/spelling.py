@@ -1,4 +1,5 @@
 """Romanian spell checking of Latin words with the bundled Hunspell dictionary."""
+
 import gc
 import re
 import threading
@@ -10,6 +11,7 @@ from spylls.hunspell import Dictionary
 
 from core.state.json_state import JsonState
 from core.text.diacritics import CEDILLA_TO_COMMA
+from core.text.homoglyphs import has_mixed_scripts, unmixed
 from core.text.rich_edit import Edit
 
 WORD_PATTERN = re.compile(r"[^\W\d_]+(?:[-’'][^\W\d_]+)*")
@@ -25,9 +27,16 @@ _LOAD_TIMEOUT_SECONDS = 10
 _ALWAYS_WITH_DIACRITICS = {"si": "și", "in": "în"}
 # Spellings used before the 1993 reform, and the same typed without diacritics.
 _OLD_FORMS = {
-    "sînt": "sunt", "sânt": "sunt", "sint": "sunt",
-    "sîntem": "suntem", "sântem": "suntem", "sintem": "suntem",
-    "sînteți": "sunteți", "sânteți": "sunteți", "sinteți": "sunteți", "sinteti": "sunteți",
+    "sînt": "sunt",
+    "sânt": "sunt",
+    "sint": "sunt",
+    "sîntem": "suntem",
+    "sântem": "suntem",
+    "sintem": "suntem",
+    "sînteți": "sunteți",
+    "sânteți": "sunteți",
+    "sinteți": "sunteți",
+    "sinteti": "sunteți",
 }
 
 
@@ -36,7 +45,7 @@ def _normalized(word: str) -> str:
 
 
 def _restored_i(match: re.Match) -> str:
-    return "Î" if match.string[match.end():][:2].isupper() else "î"
+    return "Î" if match.string[match.end() :][:2].isupper() else "î"
 
 
 def _follows_modern_rule(word: str, is_word: Callable[[str], bool]) -> bool:
@@ -73,6 +82,7 @@ class SpellChecker:
     def __init__(self):
         self._dictionary: Dictionary | None = None
         self._words = JsonState("personal_words.json")
+        self._added: set[str] | None = None
         self._ignored: set[str] = set()
         self._suggestion_cache: dict[str, list[str]] = {}
         self._known: dict[str, bool] = {}
@@ -105,7 +115,7 @@ class SpellChecker:
     def is_unknown(self, word: str) -> bool:
         """True when the dictionary does not know a Romanian Latin word; the words of the user are not considered."""
         if self._dictionary is None or len(word) < 2 or not _LATIN_ONLY.fullmatch(word):
-            return False
+            return self._dictionary is not None and has_mixed_scripts(word)
         word = _normalized(word)
         if word not in self._known:
             self._known[word] = self._dictionary_knows(word)
@@ -127,7 +137,7 @@ class SpellChecker:
     def is_accepted(self, word: str) -> bool:
         """True for a word the user added to the dictionary or skipped."""
         folded = _normalized(word).casefold()
-        return folded in self._ignored or folded in self.added_words()
+        return folded in self._ignored or folded in self._added_set()
 
     def autocorrection_before(self, text: str) -> tuple[int, int, str] | None:
         """Return the correction and its range when text ends with one complete word."""
@@ -141,6 +151,8 @@ class SpellChecker:
         """Return the only safe correction of an unknown word, None when there is doubt."""
         if self.is_correct(word):
             return None
+        if has_mixed_scripts(word):
+            return unmixed(word)
         if word not in self._autocorrections:
             correction = self._unique_correction(word)
             if correction is None and re.search(r"[-’']", word):
@@ -169,6 +181,9 @@ class SpellChecker:
         """Return the corrections that need no search of the dictionary: the old form and the diacritic variants."""
         if self._dictionary is None:
             return []
+        if has_mixed_scripts(word):
+            fixed = unmixed(word)
+            return [fixed] if fixed else []
         found = dict.fromkeys(self._diacritic_variants(word))
         old = _OLD_FORMS.get(word.casefold())
         if old:
@@ -184,16 +199,15 @@ class SpellChecker:
             self._suggestion_cache[word] = list(islice(suggestions, _MAXIMUM_SUGGESTIONS))
         return self._suggestion_cache[word]
 
-    def suggestions(self, word: str) -> list[str]:
-        """Return possible corrections, the most likely first."""
-        found = dict.fromkeys(self.quick_suggestions(word))
-        for suggestion in self.dictionary_suggestions(word):
-            found.setdefault(suggestion)
-        return list(found)[:_MAXIMUM_SUGGESTIONS]
-
     def added_words(self) -> list[str]:
         """Return the words the user added to the dictionary, sorted."""
         return self._words.get("words", [])
+
+    def _added_set(self) -> set[str]:
+        """The added words for lookups: every misspelled word of every poem asks, a list is too slow."""
+        if self._added is None:
+            self._added = set(self.added_words())
+        return self._added
 
     def add_word(self, word: str) -> None:
         """Remember a word as correct."""
@@ -202,6 +216,7 @@ class SpellChecker:
     def add_words(self, words: list[str]) -> None:
         """Remember several words as correct."""
         self._words.set("words", sorted({*self.added_words(), *(word.casefold() for word in words)}))
+        self._added = None
         self._autocorrections.clear()
 
     def ignore_word(self, word: str) -> None:
@@ -231,7 +246,8 @@ class SpellChecker:
         return preferred or known
 
     def _is_known_variant(self, variant: str) -> bool:
-        """True for a variant the dictionary or the user knows; the many wrong variants stay out of the cache of words."""
+        """True for a variant the dictionary or the user knows; the many wrong variants stay out of the cache of words.
+        """
         return self._dictionary_knows(_normalized(variant)) or self.is_accepted(variant)
 
     def restore_edits(self, text: str) -> list[Edit]:
@@ -251,4 +267,3 @@ class SpellChecker:
 
 
 spell_checker = SpellChecker()
-restore_edits = spell_checker.restore_edits

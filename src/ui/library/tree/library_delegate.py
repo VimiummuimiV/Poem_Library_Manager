@@ -1,5 +1,6 @@
-"""Draws the marks of the library tree: the open file, its misspelled words, the duplicate counter and the poems of a folder."""
-from PyQt6.QtCore import QRect, Qt
+"""Draws the marks of the library tree: the open file, its misspelled words, the duplicate counter and the poems of afolder."""
+
+from PyQt6.QtCore import QPointF, QRect, Qt
 from PyQt6.QtGui import QColor, QFont, QPainter
 from PyQt6.QtWidgets import QStyle, QStyledItemDelegate, QStyleOptionViewItem
 
@@ -48,10 +49,16 @@ class LibraryDelegate(QStyledItemDelegate):
         painter.setPen(QColor(color))
         painter.setBrush(QColor(theme_manager.tokens["card_bg"]))
         painter.drawRoundedRect(badge, _RADIUS, _RADIUS)
-        load_icon(icon_name, QColor(color)).paint(
-            painter, badge.left() + _BADGE_MARGIN, badge.center().y() - _ICON_SIZE // 2, _ICON_SIZE, _ICON_SIZE
-        )
-        painter.drawText(badge.adjusted(_ICON_SIZE, 0, 0, 0), Qt.AlignmentFlag.AlignCenter, str(count))
+        self._draw_icon(painter, icon_name, color, badge.left() + _BADGE_MARGIN, badge)
+        # digits are centered by their own height: centering the line of the font leaves them off the icon
+        text, metrics = str(count), painter.fontMetrics()
+        left = badge.left() + _ICON_SIZE + (badge.width() - _ICON_SIZE - metrics.horizontalAdvance(text)) / 2
+        painter.drawText(QPointF(left, badge.top() + (badge.height() + metrics.capHeight()) / 2), text)
+
+    def _draw_icon(self, painter: QPainter, icon_name: str, color: str, left: int, row: QRect) -> None:
+        """Draw an icon in the middle of the height of a row or a badge."""
+        top = row.top() + (row.height() - _ICON_SIZE) // 2
+        load_icon(icon_name, QColor(color)).paint(painter, left, top, _ICON_SIZE, _ICON_SIZE)
 
     def paint(self, painter, option, index):
         """Draw the tint of a duplicate of the open file and the marks; the open file has no fill, it would look selected."""
@@ -75,16 +82,17 @@ class LibraryDelegate(QStyledItemDelegate):
             self._draw_badge(painter, badge, "line/error-warning-line.svg", tokens["spelling_error"], errors)
             right = badge.left() - _BADGE_MARGIN
         if is_open:
-            painter.fillRect(option.rect.left(), option.rect.top(), _MARK_WIDTH, option.rect.height(), QColor(tokens["accent"]))
-            load_icon("line/eye-line.svg", QColor(tokens["accent"])).paint(
-                painter, right - _ICON_SIZE - _BADGE_MARGIN, option.rect.center().y() - _ICON_SIZE // 2,
-                _ICON_SIZE, _ICON_SIZE,
+            painter.fillRect(
+                option.rect.left(), option.rect.top(), _MARK_WIDTH, option.rect.height(), QColor(tokens["accent"])
             )
+            left = right - _ICON_SIZE - _BADGE_MARGIN
+            self._draw_icon(painter, "line/eye-line.svg", tokens["accent"], left, option.rect)
         if count := model.poem_count_of(index):
             is_selected = option.state & QStyle.StateFlag.State_Selected
             painter.setPen(option.palette.highlightedText().color() if is_selected else QColor(tokens["text_muted"]))
             painter.drawText(
                 option.rect.adjusted(0, 0, -_BADGE_MARGIN, 0),
-                Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter, str(count),
+                Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter,
+                str(count),
             )
         painter.restore()

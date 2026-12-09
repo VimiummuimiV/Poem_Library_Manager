@@ -1,8 +1,9 @@
-"""Display-only formats of a sheet: wavy underline under unknown words, readable colored text."""
-from PyQt6.QtGui import QColor, QSyntaxHighlighter, QTextCharFormat, QTextFormat
+"""Display-only formats of a sheet: tinted, wavy-underlined unknown words, readable colored text."""
+
+from PyQt6.QtGui import QColor, QSyntaxHighlighter, QTextCharFormat, QTextCursor, QTextFormat
 from PyQt6.QtWidgets import QTextEdit
 
-from core.text.spelling import WORD_PATTERN, spell_checker
+from core.text.spelling import spell_checker
 from settings.config import config
 from themes.contrast import contrast_ratio, readable_color
 from themes.theme import theme_manager
@@ -10,6 +11,13 @@ from themes.theme import theme_manager
 _READABLE_CONTRAST = 3.5
 # uncolored text on a highlight becomes almost black or white
 _PLAIN_TEXT_CONTRAST = 12.0
+
+
+def marked_spans(text: str, typing_end: int) -> list[tuple[int, int]]:
+    """The misspelled words to mark in a line; the one that ends at typing_end is still being typed."""
+    if not config.get("spell_check") or not spell_checker.is_ready:
+        return []
+    return [span for span in spell_checker.misspelled_spans(text) if span[1] != typing_end]
 
 
 class SpellHighlighter(QSyntaxHighlighter):
@@ -25,18 +33,22 @@ class SpellHighlighter(QSyntaxHighlighter):
     def highlightBlock(self, text: str):
         """Format one line."""
         self._keep_text_readable()
-        if not config.get("spell_check") or not spell_checker.is_ready:
-            return
         cursor = self._edit.textCursor()
         typing_end = cursor.positionInBlock() if cursor.block() == self.currentBlock() and self._edit.hasFocus() else -1
-        underline_color = QColor(theme_manager.tokens["spelling_error"])
-        for match in WORD_PATTERN.finditer(text):
-            if match.end() == typing_end or spell_checker.is_correct(match.group()):
-                continue
-            error_format = QTextCharFormat(self.format(match.start()))
+        tokens = theme_manager.tokens
+        for start, end in marked_spans(text, typing_end):
+            error_format = QTextCharFormat(self.format(start))
             error_format.setUnderlineStyle(QTextCharFormat.UnderlineStyle.WaveUnderline)
-            error_format.setUnderlineColor(underline_color)
-            self.setFormat(match.start(), match.end() - match.start(), error_format)
+            error_format.setUnderlineColor(QColor(tokens["spelling_line"]))
+            if not self._has_highlight(start):
+                error_format.setBackground(QColor(tokens["spelling_tint"]))
+            self.setFormat(start, end - start, error_format)
+
+    def _has_highlight(self, position: int) -> bool:
+        """True when the text at the position of the line carries a highlight of its own."""
+        cursor = QTextCursor(self.currentBlock())
+        cursor.setPosition(self.currentBlock().position() + position + 1)
+        return cursor.charFormat().hasProperty(QTextFormat.Property.BackgroundBrush)
 
     def _keep_text_readable(self) -> None:
         """Recolor on screen the text whose own colors would vanish on the paper or on its highlight."""
@@ -57,7 +69,9 @@ class SpellHighlighter(QSyntaxHighlighter):
             if contrast_ratio(shown, behind) >= _READABLE_CONTRAST:
                 continue
             readable_format = QTextCharFormat()
-            readable_format.setForeground(readable_color(shown, behind, _READABLE_CONTRAST if has_color else _PLAIN_TEXT_CONTRAST))
+            readable_format.setForeground(
+                readable_color(shown, behind, _READABLE_CONTRAST if has_color else _PLAIN_TEXT_CONTRAST)
+            )
             self.setFormat(fragment.position() - block.position(), fragment.length(), readable_format)
 
     def _on_cursor_moved(self) -> None:

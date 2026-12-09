@@ -1,8 +1,18 @@
 """Compose a collection: which poems, in what order, how it looks and where it is saved."""
+
 from pathlib import Path
 
 from PyQt6.QtWidgets import (
-    QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFileDialog, QHBoxLayout, QLabel, QLineEdit, QPushButton, QVBoxLayout,
+    QCheckBox,
+    QComboBox,
+    QDialog,
+    QDialogButtonBox,
+    QFileDialog,
+    QHBoxLayout,
+    QLabel,
+    QLineEdit,
+    QPushButton,
+    QVBoxLayout,
 )
 
 from components.elided_label import ElidedLabel
@@ -20,8 +30,14 @@ class CollectionDialog(QDialog):
     """With existing set, the dialog edits that collection and saves over it."""
 
     def __init__(
-        self, root: Path, sources: list[Path], folder: Path, name: str, options: CollectionOptions,
-        existing: Path | None = None, parent=None,
+        self,
+        root: Path,
+        sources: list[Path],
+        folder: Path,
+        name: str,
+        options: CollectionOptions,
+        existing: Path | None = None,
+        parent=None,
     ):
         super().__init__(parent)
         self.setWindowTitle("Изменить сборник" if existing else "Новый сборник")
@@ -38,7 +54,9 @@ class CollectionDialog(QDialog):
         self._titles_box = QCheckBox("Показывать названия стихов")
         self._title_gap_box = QCheckBox("Пустая строка после названия")
         self._breaks_box = QCheckBox("Каждый стих с новой страницы")
-        self._breaks_box.setToolTip("Если выключено, следующий стих идёт через отступ в две строки; в начале листа отступа нет")
+        self._breaks_box.setToolTip(
+            "Если выключено, следующий стих идёт через отступ в две строки; в начале листа отступа нет"
+        )
         self._titles_box.setChecked(options.titles)
         self._title_gap_box.setChecked(options.blank_after_title)
         self._breaks_box.setChecked(options.page_breaks)
@@ -110,9 +128,7 @@ class CollectionDialog(QDialog):
         )
 
     def _add_files(self) -> None:
-        filenames, _ = QFileDialog.getOpenFileNames(
-            self, "Добавить стихи", str(self._root), "Стихи (*.docx *.txt)"
-        )
+        filenames, _ = QFileDialog.getOpenFileNames(self, "Добавить стихи", str(self._root), "Стихи (*.docx *.txt)")
         paths = [Path(filename) for filename in filenames]
         self._order_list.add_paths([path for path in paths if not is_collection(path)])
 

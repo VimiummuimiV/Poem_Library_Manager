@@ -1,4 +1,5 @@
 """Ordering poems by numbers and compiling them into collections."""
+
 from pathlib import Path
 
 from PyQt6.QtWidgets import QMessageBox
@@ -6,12 +7,22 @@ from PyQt6.QtWidgets import QMessageBox
 from components.timed_progress_dialog import TimedProgressDialog
 from core.state import collection_sources
 from core.storage.collection_files import (
-    COLLECTION_PREFIX, COLLECTIONS_FOLDER, CollectionOptions, is_collection, write_collection,
+    COLLECTION_PREFIX,
+    COLLECTIONS_FOLDER,
+    CollectionOptions,
+    is_collection,
+    write_collection,
 )
 from core.storage.library_files import list_poems
 from core.storage.numbering import (
-    apply_numbers, next_number, numbers_to_exchange, numbers_to_insert, numbers_to_swap, ordered_poems,
-    split_number, taken_numbers,
+    apply_numbers,
+    next_number,
+    numbers_to_exchange,
+    numbers_to_insert,
+    numbers_to_swap,
+    ordered_poems,
+    split_number,
+    taken_numbers,
 )
 from core.workers.book_export_worker import BookExportWorker
 from helpers.files import natural_key, show_in_file_manager
@@ -19,6 +30,7 @@ from ui.dialogs.book_export_dialog import BookExportDialog
 from ui.dialogs.collection_dialog import CollectionDialog
 from ui.dialogs.number_dialog import NumberDialog
 from ui.dialogs.order_dialog import OrderDialog
+from ui.dialogs.question import ask
 
 _EXPORT_TITLE = "Экспорт сборника"
 
@@ -63,11 +75,7 @@ class LibraryOrderMixin:
         if not numbered:
             QMessageBox.information(self, "Сбросить нумерацию", "В этой папке нет номеров.")
             return
-        answer = QMessageBox.question(
-            self, "Сбросить нумерацию", f"Убрать номера у стихов в папке «{folder.name}»?",
-            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No, QMessageBox.StandardButton.No,
-        )
-        if answer == QMessageBox.StandardButton.Yes:
+        if ask(self, "Сбросить нумерацию", f"Убрать номера у стихов в папке «{folder.name}»?"):
             self._renumber({path: None for path in ordered_poems(folder) if split_number(path.stem)[0] is not None})
 
     def order_folder(self, folder: Path) -> None:
@@ -112,8 +120,13 @@ class LibraryOrderMixin:
             return
         sources, options = recipe
         dialog = CollectionDialog(
-            self.tree.library.root, [source for source in sources if source.is_file()], path.parent,
-            path.stem, options, existing=path, parent=self,
+            self.tree.library.root,
+            [source for source in sources if source.is_file()],
+            path.parent,
+            path.stem,
+            options,
+            existing=path,
+            parent=self,
         )
         if dialog.exec():
             name = self._collection_name(path)
@@ -128,10 +141,7 @@ class LibraryOrderMixin:
         missing = [source for source in sources if not source.is_file()]
         if missing:
             listed = "\n".join(str(source) for source in missing[:10])
-            answer = QMessageBox.question(
-                self, "Сборник", f"Не найдено файлов: {len(missing)}.\n{listed}\n\nСобрать без них?"
-            )
-            if answer != QMessageBox.StandardButton.Yes:
+            if not ask(self, "Сборник", f"Не найдено файлов: {len(missing)}.\n{listed}\n\nСобрать без них?"):
                 return
         found = [source for source in sources if source.is_file()]
         self._build_collection(path, self._collection_name(path), found, options)
@@ -144,15 +154,13 @@ class LibraryOrderMixin:
         keys = dialog.keys()
         worker = BookExportWorker(path, self._collection_name(path), dialog.folder(), keys, dialog.options())
         progress = TimedProgressDialog(_EXPORT_TITLE, len(keys), self)
-        worker.progress.connect(progress.setValue)
-        worker.finished.connect(progress.accept)
-        worker.start()
-        progress.exec()
-        worker.wait()
+        progress.run(worker)
         if worker.errors:
             QMessageBox.warning(self, _EXPORT_TITLE, "Ошибки:\n" + "\n".join(worker.errors))
         if worker.written:
-            self.status_message.emit(f"Экспорт: файлов {len(worker.written)} за {progress.elapsed_text()}, папка {dialog.folder()}")
+            self.status_message.emit(
+                f"Экспорт: файлов {len(worker.written)} за {progress.elapsed_text()}, папка {dialog.folder()}"
+            )
             show_in_file_manager(dialog.folder())
 
     def _collection_name(self, path: Path) -> str:

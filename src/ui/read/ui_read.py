@@ -1,4 +1,7 @@
-"""Reading mode: the poems of the library one at a time on the same sheets as the other desks; no typing, but letters and words can be replaced."""
+"""Reading mode: the poems of the library one at a time on the same sheets as the other desks; no typing, but letters
+and words can be replaced.
+"""
+
 from pathlib import Path
 
 from PyQt6.QtCore import Qt, pyqtSignal
@@ -18,7 +21,9 @@ _NO_POEMS = "В библиотеке нет стихов"
 
 
 class ReadView(QFrame):
-    """Poems of the library one after another on pages of the page settings; Esc or Q leaves, the arrows or H and L turn the poem, J and K scroll (Vim keys, also on the Russian layout)."""
+    """Poems of the library one after another on pages of the page settings; Esc or Q leaves, the arrows or H and L
+    turn the poem, J and K scroll (Vim keys, also on the Russian layout).
+    """
 
     closed = pyqtSignal(object)
     files_changed = pyqtSignal()

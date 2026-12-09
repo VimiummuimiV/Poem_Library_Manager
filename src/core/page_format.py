@@ -1,4 +1,5 @@
 """The page sizes shared by the sheets, the DOCX files and the exports, and the one chosen in the settings."""
+
 from settings.config import config
 
 DEFAULT_PAGE_SIZE = "A4"

@@ -1,4 +1,5 @@
 """The library index: duplicates (the same poem written differently) and searchable text."""
+
 from collections import Counter
 from collections.abc import Iterable
 from dataclasses import dataclass, field
@@ -27,7 +28,9 @@ class IndexEntry:
     body: str
     language: str
     words: Counter[str]
-    misspelled: dict[str, int] = field(default_factory=dict)  # the words the dictionary does not know, with their counts
+    misspelled: dict[str, int] = field(
+        default_factory=dict
+    )  # the words the dictionary does not know, with their counts
 
 
 def make_entry(poem: PoemDocument) -> IndexEntry:
@@ -78,7 +81,7 @@ def check_spelling(entries: Iterable[IndexEntry], report=None, is_stopped=None) 
 def moved_path(path: Path, moves: list[tuple[Path, Path]]) -> Path:
     """Return where a path is after the moves, which happen all at once."""
     for old, new in moves:
-        if path == old or old in path.parents:
+        if path.is_relative_to(old):
             return new / path.relative_to(old)
     return path
 
@@ -101,6 +104,10 @@ class LibraryIndex:
         self.duplicates_ready = duplicates is not None
         self._duplicates = duplicates or DuplicateFinder()
 
+    def has_poems(self) -> bool:
+        """True when anything is indexed."""
+        return bool(self._entries)
+
     def keys(self) -> dict[Path, str]:
         """Return the comparison key of every poem."""
         return {path: entry.key for path, entry in self._entries.items()}
@@ -114,7 +121,7 @@ class LibraryIndex:
 
     def remove(self, path: Path) -> None:
         """Forget a file or everything below a folder."""
-        for item in [item for item in self._entries if item == path or path in item.parents]:
+        for item in [item for item in self._entries if item.is_relative_to(path)]:
             del self._entries[item]
             self._duplicates.remove(item)
 

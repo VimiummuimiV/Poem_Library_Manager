@@ -1,5 +1,5 @@
 """Writes a collection in the chosen formats; one format is one task, so formats can run in separate processes."""
-import os
+
 from pathlib import Path
 
 from core.models import PoemDocument
@@ -10,6 +10,7 @@ from core.storage.book_export.html_export import export_html
 from core.storage.book_export.idml_export import export_idml
 from core.storage.book_export.pdf_export import export_pdf
 from core.storage.book_export.text_export import export_text
+from helpers.files import replacing
 
 _EXPORTERS = {
     "pdf": export_pdf,
@@ -30,11 +31,6 @@ def target_path(folder: Path, name: str, key: str) -> Path:
 def export_format(key: str, poems: list[PoemDocument], title: str, target: Path, options: ExportOptions) -> str:
     """Write one format through a temporary file; returns the path written."""
     target.parent.mkdir(parents=True, exist_ok=True)
-    temporary = target.with_name(target.name + ".tmp")
-    try:
+    with replacing(target) as temporary:
         _EXPORTERS[key](poems, title, temporary, options)
-    except Exception:
-        temporary.unlink(missing_ok=True)
-        raise
-    os.replace(temporary, target)
     return str(target)

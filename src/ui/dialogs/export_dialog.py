@@ -1,9 +1,18 @@
 """Where to export the unique poems; the choice is remembered."""
+
 from pathlib import Path
 
 from PyQt6.QtWidgets import (
-    QButtonGroup, QCheckBox, QDialog, QDialogButtonBox, QFileDialog, QHBoxLayout, QLabel, QPushButton,
-    QRadioButton, QVBoxLayout,
+    QButtonGroup,
+    QCheckBox,
+    QDialog,
+    QDialogButtonBox,
+    QFileDialog,
+    QHBoxLayout,
+    QLabel,
+    QPushButton,
+    QRadioButton,
+    QVBoxLayout,
 )
 
 from components.elided_label import ElidedLabel
@@ -83,11 +92,14 @@ class ExportDialog(QDialog):
 
     def accept(self):
         """Remember the choice."""
-        ui_state.set("export", {
-            "target": self._target(),
-            "folder": str(self._custom_folder) if self._custom_folder else "",
-            "open": self.open_in_library(),
-        })
+        ui_state.set(
+            "export",
+            {
+                "target": self._target(),
+                "folder": str(self._custom_folder) if self._custom_folder else "",
+                "open": self.open_in_library(),
+            },
+        )
         super().accept()
 
     def _target(self) -> str:

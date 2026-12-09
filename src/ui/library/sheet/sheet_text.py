@@ -1,4 +1,5 @@
 """The text of a poem sheet: laid out in pages, checks spelling and fixes typing as you go."""
+
 import math
 import re
 from collections.abc import Callable
@@ -9,7 +10,9 @@ from PyQt6.QtWidgets import QMenu, QTextEdit
 
 from components.suggestion_loader import SuggestionLoader
 from core.text.capitalization import CAPITALIZE_PARAGRAPHS, should_capitalize
+from core.text.cleanup import is_surplus_space, spaces_before_mark, tidy
 from core.text.dashes import DASH
+from core.text.homoglyphs import homoglyph_edits
 from core.text.indentation import indent_edits, outdent_edits
 from core.text.poem_text import detect_language
 from core.text.punctuation import ELLIPSIS, comma_edits, typographic_quote
@@ -92,7 +95,9 @@ class SheetTextEdit(QTextEdit):
     def toggle_bold(self) -> None:
         """Switch bold for the selection or the text typed next."""
         text_format = QTextCharFormat()
-        text_format.setFontWeight(QFont.Weight.Normal if self.fontWeight() >= QFont.Weight.DemiBold else QFont.Weight.Bold)
+        text_format.setFontWeight(
+            QFont.Weight.Normal if self.fontWeight() >= QFont.Weight.DemiBold else QFont.Weight.Bold
+        )
         self.mergeCurrentCharFormat(text_format)
 
     def toggle_italic(self) -> None:
@@ -138,6 +143,12 @@ class SheetTextEdit(QTextEdit):
             self._move_lines(indent_edits)
             return
         typed = event.text()
+        if config.get("live_cleanup") and typed and not self.textCursor().hasSelection():
+            before = self._text_before_cursor()
+            if is_surplus_space(before, typed):
+                return
+            for _ in range(spaces_before_mark(before, typed)):
+                self.textCursor().deletePreviousChar()
         if typed == '"' and config.get("live_quotes") and not self.textCursor().hasSelection():
             self._type_quote()
             return
@@ -154,11 +165,16 @@ class SheetTextEdit(QTextEdit):
             self._fix_typing(typed)
 
     def insertFromMimeData(self, source):
-        """Paste plain text, with the spaces after commas."""
-        if source.hasText() and config.get("auto_comma_space"):
-            self.insertPlainText(apply_to_text(source.text(), comma_edits))
-        else:
+        """Paste plain text, put right by the fixes chosen for typing."""
+        if not source.hasText():
             super().insertFromMimeData(source)
+            return
+        text = source.text().replace("\r\n", "\n")
+        if config.get("auto_comma_space"):
+            text = apply_to_text(text, comma_edits)
+        self.insertPlainText(
+            tidy(text, mixed_letters=config.get("fix_mixed_letters"), spaces=config.get("live_cleanup"))
+        )
 
     def contextMenuEvent(self, event):
         """Replacements for the selected letter or the clicked word, then the usual editing actions."""
@@ -166,13 +182,21 @@ class SheetTextEdit(QTextEdit):
         block, first, last = self._selected_range(self.cursorForPosition(event.pos()))
         if may_correct(self):
             add_spelling_actions(
-                menu, self._suggestions, block.text(), first, last,
+                menu,
+                self._suggestions,
+                block.text(),
+                first,
+                last,
                 lambda start, end, text: self._replace_word(block.position() + start, block.position() + end, text),
                 self.highlighter.rehighlight,
             )
         add_edit_actions(
-            menu, self, self.document().isUndoAvailable(), self.document().isRedoAvailable(),
-            self.textCursor().hasSelection(), self.canPaste(),
+            menu,
+            self,
+            self.document().isUndoAvailable(),
+            self.document().isRedoAvailable(),
+            self.textCursor().hasSelection(),
+            self.canPaste(),
         )
         menu.exec(event.globalPos())
         self._suggestions.cancel()  # the menu is gone: a late answer is not for it
@@ -228,7 +252,7 @@ class SheetTextEdit(QTextEdit):
         if not config.get("auto_comma_space"):
             return
         cursor = self.textCursor()
-        after = cursor.block().text()[cursor.positionInBlock():]
+        after = cursor.block().text()[cursor.positionInBlock() :]
         if not self._text_before_cursor().endswith(",") or not after[:1].isalpha():
             return
         cursor.joinPreviousEditBlock()
@@ -246,13 +270,16 @@ class SheetTextEdit(QTextEdit):
         position = cursor.positionInBlock()
         if position < 1:
             return
-        before = block.text()[:position - 1]
+        before = block.text()[: position - 1]
         paragraph_start = not before.strip() and "\u2028" not in before
         line_start = "\u2028" in before and not before.rsplit("\u2028", 1)[-1].strip()
         previous_paragraph = self._previous_paragraph_text(block) if paragraph_start else None
         if not should_capitalize(
-            before, previous_paragraph, config.get("capitalization_mode", CAPITALIZE_PARAGRAPHS),
-            paragraph_start=paragraph_start, line_start=line_start,
+            before,
+            previous_paragraph,
+            config.get("capitalization_mode", CAPITALIZE_PARAGRAPHS),
+            paragraph_start=paragraph_start,
+            line_start=line_start,
         ):
             return
         letter = block.text()[position - 1]
@@ -286,6 +313,10 @@ class SheetTextEdit(QTextEdit):
         if separator in _DASH_SEPARATORS and config.get("live_dashes") and _TYPED_DASH.search(before):
             self._replace_word(position - 1, position, DASH)
             return
+        if config.get("fix_mixed_letters"):
+            for start, end, replacement in homoglyph_edits(before):
+                self._replace_word(block.position() + start, block.position() + end, replacement)
+            before = block.text()[: position - block.position()]
         if not config.get("autocorrect"):
             return
         correction = spell_checker.autocorrection_before(before)
@@ -301,7 +332,10 @@ class SheetTextEdit(QTextEdit):
         frame_format = frame.frameFormat()
         left, top, right, bottom = self._frame_margins
         current = (
-            frame_format.leftMargin(), frame_format.topMargin(), frame_format.rightMargin(), frame_format.bottomMargin(),
+            frame_format.leftMargin(),
+            frame_format.topMargin(),
+            frame_format.rightMargin(),
+            frame_format.bottomMargin(),
         )
         if current != self._frame_margins:
             frame_format.setLeftMargin(left)

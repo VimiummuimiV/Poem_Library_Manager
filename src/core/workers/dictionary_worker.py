@@ -1,4 +1,5 @@
 """Background load of the spelling dictionary."""
+
 from PyQt6.QtCore import QThread, pyqtSignal
 
 from core.text.spelling import spell_checker

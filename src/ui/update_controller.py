@@ -1,11 +1,19 @@
 """Checking for updates: once a day in the background and on demand, then installing the one the user accepts."""
+
 from PyQt6.QtCore import QObject, Qt, pyqtSignal
 from PyQt6.QtWidgets import QApplication, QMessageBox, QWidget
 
 from components.timed_progress_dialog import TimedProgressDialog
 from core.web.updater import (
-    UpdateInfo, check_for_update, is_check_due, is_configured, is_development_checkout, relaunch_application,
-    save_check_result, saved_update, stage_update,
+    UpdateInfo,
+    check_for_update,
+    is_check_due,
+    is_configured,
+    is_development_checkout,
+    relaunch_application,
+    save_check_result,
+    saved_update,
+    stage_update,
 )
 from core.workers.call_worker import CallWorker
 from helpers.lifetime import run_after_delay
@@ -43,7 +51,9 @@ class UpdateController(QObject):
             return
         if not is_configured():
             if manual:
-                QMessageBox.information(self._window, _TITLE, "Репозиторий обновлений не задан (REPOSITORY в core/web/updater.py).")
+                QMessageBox.information(
+                    self._window, _TITLE, "Репозиторий обновлений не задан (REPOSITORY в core/web/updater.py)."
+                )
             return
         if is_development_checkout():
             if manual:

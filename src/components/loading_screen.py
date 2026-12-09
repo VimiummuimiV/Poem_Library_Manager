@@ -1,4 +1,5 @@
 """The loading screen: a separate process, so its spinner keeps turning while the main process is busy building the window."""
+
 import math
 import multiprocessing
 import sys
@@ -24,13 +25,17 @@ _TRACK_ALPHA = 40
 
 
 class _Spinner(QWidget):
-    """A frameless window over the client area of the main window: the background color and an arc running at a constant speed along a wavy ring, its angle follows the clock."""
+    """A frameless window over the client area of the main window: the background color and an arc running at a
+    constant speed along a wavy ring, its angle follows the clock.
+    """
 
     def __init__(self, background: str, accent: str):
         super().__init__()
         self.setWindowFlags(
-            Qt.WindowType.FramelessWindowHint | Qt.WindowType.WindowStaysOnTopHint
-            | Qt.WindowType.Tool | Qt.WindowType.WindowDoesNotAcceptFocus,
+            Qt.WindowType.FramelessWindowHint
+            | Qt.WindowType.WindowStaysOnTopHint
+            | Qt.WindowType.Tool
+            | Qt.WindowType.WindowDoesNotAcceptFocus
         )
         self._background = QColor(background)
         self._accent = QColor(accent)

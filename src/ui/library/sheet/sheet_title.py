@@ -1,182 +1,73 @@
 """The title input of a poem sheet."""
-from PyQt6.QtCore import QEvent, Qt, pyqtSignal
-from PyQt6.QtGui import QKeySequence
-from PyQt6.QtWidgets import QApplication, QLineEdit, QMenu
+
+from PyQt6.QtCore import QEvent, QPointF, QRectF, Qt, pyqtSignal
+from PyQt6.QtGui import QColor, QPainter, QPen, QPolygonF
+from PyQt6.QtWidgets import QLineEdit, QMenu
 
 from components.suggestion_loader import SuggestionLoader
+from core.text.cleanup import tidy
+from core.text.rich_edit import Edit
 from core.text.spelling import WORD_SEPARATORS, spell_checker
-from core.text.title_case import SENTENCE, change_case
+from core.text.title_case import change_case
 from settings.config import config
-from ui.library.sheet.diacritic_inputs import DiacriticLineEdit, is_diacritic_key, may_correct
+from themes.theme import theme_manager
+from ui.library.sheet.diacritic_inputs import DiacriticCycle, apply_line_diacritic, is_diacritic_key, may_correct
+from ui.library.sheet.spell_highlighter import marked_spans
 from ui.library.sheet.spelling_menu import add_edit_actions, add_spelling_actions
 
+_WAVE_STEP = 3  # half of a wave length, in pixels
+_WAVE_HEIGHT = 3
+_WAVE_WIDTH = 1.5
 
-class SheetTitleEdit(DiacriticLineEdit):
-    """Tab goes to the text; title case and diacritic replacements are applied while editing."""
+
+class SheetTitleEdit(QLineEdit):
+    """Tab goes to the text; the title case and the spelling marks and corrections follow the editing."""
 
     word_accepted = pyqtSignal()
     tab_pressed = pyqtSignal()
 
     def __init__(self, parent=None):
         super().__init__(parent)
+        self.corrections_allowed = False  # a read-only title that still replaces letters, set by the sheet
+        self._diacritic_cycle = DiacriticCycle()
         self._suggestions = SuggestionLoader(self)
+        self.textEdited.connect(self._keep_case)
 
     def event(self, event):
         """Take Tab before Qt moves the focus by its own chain."""
-        if (event.type() == QEvent.Type.KeyPress and event.key() == Qt.Key.Key_Tab
-                and event.modifiers() == Qt.KeyboardModifier.NoModifier):
+        if (
+            event.type() == QEvent.Type.KeyPress
+            and event.key() == Qt.Key.Key_Tab
+            and event.modifiers() == Qt.KeyboardModifier.NoModifier
+        ):
             self.tab_pressed.emit()
             return True
         return super().event(event)
 
     def keyPressEvent(self, event):
-        """Apply the chosen title case to typed and pasted text without adding an extra undo step."""
-        if is_diacritic_key(event) or self.isReadOnly():
-            super().keyPressEvent(event)
+        """Diacritic key; autocorrection after a word is finished."""
+        if is_diacritic_key(event) and may_correct(self):
+            apply_line_diacritic(self, self._diacritic_cycle)
             return
-        if event.matches(QKeySequence.StandardKey.Paste):
-            self.paste()
-            event.accept()
-            return
-        if event.matches(QKeySequence.StandardKey.Cut):
-            self.cut()
-            event.accept()
-            return
-        if event.key() in (Qt.Key.Key_Backspace, Qt.Key.Key_Delete) and not event.modifiers():
-            if self._delete(backward=event.key() == Qt.Key.Key_Backspace):
-                event.accept()
-                return
-        modifiers = event.modifiers()
-        has_shortcut_modifier = bool(
-            modifiers & (Qt.KeyboardModifier.ControlModifier | Qt.KeyboardModifier.MetaModifier)
-        )
-        alt_gr = bool(modifiers & Qt.KeyboardModifier.ControlModifier and modifiers & Qt.KeyboardModifier.AltModifier)
-        has_alt_modifier = bool(modifiers & Qt.KeyboardModifier.AltModifier)
-        if event.text() and event.text().isprintable() and (
-            (not has_shortcut_modifier and not has_alt_modifier) or alt_gr
-        ):
-            self.insert(event.text())
-            if event.text() in WORD_SEPARATORS:
-                self._fix_typed_word(event.text())
-            event.accept()
-            return
+        self._diacritic_cycle.reset()
         super().keyPressEvent(event)
+        typed = event.text()
+        if typed.isprintable() and typed and typed in WORD_SEPARATORS and not self.isReadOnly():
+            self._correct_typed_word()
 
-    def insert(self, text: str) -> None:
-        """Insert text and keep the whole title in its selected capitalization style."""
+    def correct_spelling(self) -> None:
+        """Tidy the finished title and apply every unambiguous Romanian spelling correction."""
         if not may_correct(self):
             return
-        current = self.text()
-        start, end = self._selection_range()
-        candidate = current[:start] + text + current[end:]
-        mode = config.get("title_case_mode", SENTENCE)
-        formatted = change_case(candidate, mode)
-        if formatted == candidate:
-            QLineEdit.insert(self, text)
-            return
-        cursor_text = change_case(candidate[:start + len(text)], mode)
-        self._replace_all(formatted, cursor_text)
-
-    def correct_spelling(self) -> bool:
-        """Apply every unambiguous Romanian spelling correction in the title."""
-        if not config.get("autocorrect") or not may_correct(self):
-            return False
-        current = self.text()
-        edits = spell_checker.restore_edits(current)
-        if not edits:
-            return False
-
-        cursor = self._python_index(current, self.cursorPosition())
-        selection_start = self.selectionStart()
-        has_selection = selection_start >= 0
-        if has_selection:
-            selection_start = self._python_index(current, selection_start)
-            selection_end = self._python_index(
-                current, self.selectionStart() + self._qt_length(self.selectedText())
-            )
-
-        def adjusted(position: int, *, forward: bool = True) -> int:
-            offset = 0
-            for start, end, replacement in edits:
-                if position <= start:
-                    break
-                if position < end:
-                    return start + offset + (len(replacement) if forward else 0)
-                offset += len(replacement) - (end - start)
-            return position + offset
-
-        cursor = adjusted(cursor)
-        if has_selection:
-            selection_start = adjusted(selection_start, forward=False)
-            selection_end = adjusted(selection_end)
-        for start, end, replacement in reversed(edits):
-            self.setSelection(self._qt_length(current[:start]), self._qt_length(current[start:end]))
-            QLineEdit.insert(self, replacement)
-
-        updated = self.text()
-        if has_selection:
-            self.setSelection(
-                self._qt_length(updated[:selection_start]),
-                self._qt_length(updated[selection_start:selection_end]),
-            )
-        else:
-            self.setCursorPosition(self._qt_length(updated[:cursor]))
-        return True
-
-    def _fix_typed_word(self, separator: str) -> None:
-        """Correct the word finished by a separator, using the same rule as the poem text."""
-        position = self._python_index(self.text(), self.cursorPosition()) - len(separator)
-        self._correct_word_before(position)
-
-    def _correct_word_before(self, position: int) -> bool:
-        """Correct the complete word ending at a Python string position."""
-        if not config.get("autocorrect") or position <= 0:
-            return False
-        current = self.text()
-        correction = spell_checker.autocorrection_before(current[:position])
-        if correction is None:
-            return False
-        start, end, replacement = correction
-        candidate = current[:start] + replacement + current[end:]
-        cursor_position = position + len(replacement) - (end - start)
-        cursor_text = change_case(candidate[:cursor_position], config.get("title_case_mode", SENTENCE))
-        self.setSelection(self._qt_length(current[:start]), self._qt_length(current[start:end]))
-        self.insert(replacement)
-        self.setCursorPosition(self._qt_length(cursor_text))
-        return True
-
-    def paste(self) -> None:
-        """Paste clipboard text through the same title capitalization rule as typed text."""
-        text = QApplication.clipboard().text()
-        if text and not self.isReadOnly():
-            self.insert(text)
-
-    def cut(self) -> None:
-        """Cut the selection and keep the title capitalization valid."""
-        if self.isReadOnly() or not self.hasSelectedText():
-            return
-        current = self.text()
-        start, end = self._selection_range()
-        candidate = current[:start] + current[end:]
-        mode = config.get("title_case_mode", SENTENCE)
-        formatted = change_case(candidate, mode)
-        if formatted == candidate:
-            QLineEdit.cut(self)
-            return
-        self.copy()
-        cursor_text = change_case(candidate[:start], mode)
-        self._replace_all(formatted, cursor_text)
+        text = tidy(self.text(), mixed_letters=config.get("fix_mixed_letters"), spaces=config.get("live_cleanup"))
+        self._rewrite(text)
+        if config.get("autocorrect"):
+            self._apply_corrections(spell_checker.restore_edits(self.text()))
 
     def apply_case_mode(self) -> None:
-        """Apply the current title capitalization setting to the existing title."""
-        if self.isReadOnly():
-            return
-        current = self.text()
-        mode = config.get("title_case_mode", SENTENCE)
-        formatted = change_case(current, mode)
-        if formatted != current:
-            cursor = self._python_index(current, self.cursorPosition())
-            self._replace_all(formatted, change_case(current[:cursor], mode))
+        """Apply the chosen title case to the existing title."""
+        if not self.isReadOnly():
+            self._rewrite(change_case(self.text(), config.get("title_case_mode")))
 
     def contextMenuEvent(self, event):
         """Show the menu; it has no parent, as popups of a sheet must not."""
@@ -193,57 +84,86 @@ class SheetTitleEdit(DiacriticLineEdit):
         menu.exec(event.globalPos())
         self._suggestions.cancel()
 
+    def paintEvent(self, event):
+        """Mark the misspelled words as in the text: a tint and a wavy line (QLineEdit has no highlighter)."""
+        words = self._marked_words()
+        tokens = theme_manager.tokens
+        if words:  # the tint goes under the text: the title has no background of its own
+            painter = QPainter(self)
+            for word in words:
+                painter.fillRect(word, QColor(tokens["spelling_tint"]))
+            painter.end()
+        super().paintEvent(event)
+        if not words:
+            return
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        painter.setPen(QPen(QColor(tokens["spelling_line"]), _WAVE_WIDTH))
+        for word in words:
+            painter.drawPolyline(
+                QPolygonF(
+                    [
+                        QPointF(x, word.bottom() - (_WAVE_HEIGHT if number % 2 else 0))
+                        for number, x in enumerate(range(int(word.left()), int(word.right()) + 1, _WAVE_STEP))
+                    ]
+                )
+            )
+
+    def _marked_words(self) -> list[QRectF]:
+        """Where the visible parts of the misspelled words are."""
+        text = self.text()
+        spans = marked_spans(text, self.cursorPosition() if self.hasFocus() else -1)
+        if not spans:
+            return []
+        metrics = self.fontMetrics()
+        cursor = self.cursorRect()  # the only clue Qt gives to where the (scrolled, aligned) text begins
+        origin = cursor.center().x() - metrics.horizontalAdvance(text[: self.cursorPosition()])
+        height = min(metrics.height(), self.height() - 1 - cursor.top())
+        visible = QRectF(self.contentsRect())
+        words = [
+            QRectF(
+                origin + metrics.horizontalAdvance(text[:start]),
+                cursor.top(),
+                metrics.horizontalAdvance(text[start:end]),
+                height,
+            )
+            & visible
+            for start, end in spans
+        ]
+        return [word for word in words if not word.isEmpty()]
+
+    def _keep_case(self) -> None:
+        """Keep the chosen title case through typing, pasting and deleting; an undo is left as it is."""
+        if not self.isRedoAvailable():
+            self._rewrite(change_case(self.text(), config.get("title_case_mode")))
+
+    def _rewrite(self, text: str) -> None:
+        """Replace the whole title as one undo step, the cursor staying at its position."""
+        if text == self.text():
+            return
+        position = self.cursorPosition()
+        self.selectAll()
+        self.insert(text)
+        self.setCursorPosition(position)
+
+    def _correct_typed_word(self) -> None:
+        """Correct the word finished by the typed separator, by the same rule as in the poem text."""
+        if not config.get("autocorrect"):
+            return
+        correction = spell_checker.autocorrection_before(self.text()[: self.cursorPosition() - 1])
+        if correction:
+            self._apply_corrections([correction])
+
+    def _apply_corrections(self, edits: list[Edit]) -> None:
+        """Replace words; a correction keeps the length of its word, so the cursor and the selection stay put."""
+        position, start, selected = self.cursorPosition(), self.selectionStart(), len(self.selectedText())
+        for edit_start, edit_end, replacement in edits:
+            self._replace(edit_start, edit_end, replacement)
+        if start >= 0:
+            self.setSelection(start, selected)
+        else:
+            self.setCursorPosition(position)
+
     def _replace(self, start: int, end: int, replacement: str) -> None:
-        """Replace a spelling range and preserve the selected title case."""
         self.setSelection(start, end - start)
         self.insert(replacement)
-
-    def _delete(self, backward: bool) -> bool:
-        """Normalize the title after deleting its first letter; otherwise let QLineEdit handle deletion."""
-        current = self.text()
-        if self.hasSelectedText():
-            start, end = self._selection_range()
-        else:
-            cursor = self._python_index(current, self.cursorPosition())
-            start, end = (cursor - 1, cursor) if backward else (cursor, cursor + 1)
-            if start < 0 or end > len(current):
-                return False
-        candidate = current[:start] + current[end:]
-        mode = config.get("title_case_mode", SENTENCE)
-        formatted = change_case(candidate, mode)
-        if formatted == candidate:
-            return False
-        cursor_text = change_case(candidate[:start], mode)
-        self._replace_all(formatted, cursor_text)
-        return True
-
-    def _replace_all(self, text: str, cursor_text: str) -> None:
-        """Replace the full title as one edit and restore the cursor after the changed text."""
-        self.setSelection(0, self._qt_length(self.text()))
-        QLineEdit.insert(self, text)
-        self.setCursorPosition(self._qt_length(cursor_text))
-
-    def _selection_range(self) -> tuple[int, int]:
-        """Return the selected range, or the cursor, as Python string positions."""
-        current = self.text()
-        if not self.hasSelectedText():
-            cursor = self._python_index(current, self.cursorPosition())
-            return cursor, cursor
-        start = self._python_index(current, self.selectionStart())
-        end = self._python_index(current, self.selectionStart() + self._qt_length(self.selectedText()))
-        return start, end
-
-    @staticmethod
-    def _python_index(text: str, position: int) -> int:
-        """Convert a Qt UTF-16 cursor position to a Python string index."""
-        units = 0
-        for index, character in enumerate(text):
-            if units >= position:
-                return index
-            units += 2 if ord(character) > 0xFFFF else 1
-        return len(text)
-
-    @staticmethod
-    def _qt_length(text: str) -> int:
-        """Return the length Qt uses for a string cursor position."""
-        return sum(2 if ord(character) > 0xFFFF else 1 for character in text)

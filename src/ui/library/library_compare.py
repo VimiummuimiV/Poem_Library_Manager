@@ -1,9 +1,11 @@
 """Comparing duplicates in the library: opening the panel, deleting copies, swapping sides."""
+
 from pathlib import Path
 
 from PyQt6.QtWidgets import QMessageBox
 
 from helpers.files import move_to_trash
+from ui.dialogs.question import ask
 
 _LISTED_FILES = 15
 
@@ -110,10 +112,8 @@ class LibraryCompareMixin:
                 lines.append(f"… и ещё {len(paths) - len(lines)}")
             return "\n".join(lines)
 
-        answer = QMessageBox.question(
-            self, title,
+        question = (
             f"Переместить в корзину ({len(victims)}):\n{listed(victims)}\n\n"
-            f"Останется ({len(remaining)}):\n{listed(remaining)}",
-            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No, QMessageBox.StandardButton.No,
+            f"Останется ({len(remaining)}):\n{listed(remaining)}"
         )
-        return answer == QMessageBox.StandardButton.Yes
+        return ask(self, title, question)

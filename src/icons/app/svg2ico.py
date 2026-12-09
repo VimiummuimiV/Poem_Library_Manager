@@ -61,11 +61,7 @@ def export_svg(svg_path: Path) -> tuple[list[Path], list[Path], Path]:
     rendered_images = {}
 
     for size in SIZES:
-        png_data = resvg_py.svg_to_bytes(
-            svg_path=str(svg_path),
-            width=size,
-            height=size,
-        )
+        png_data = resvg_py.svg_to_bytes(svg_path=str(svg_path), width=size, height=size)
 
         with Image.open(BytesIO(png_data)) as rendered:
             image = rendered.convert("RGBA")

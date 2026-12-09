@@ -1,4 +1,5 @@
 """Plain find and replace."""
+
 import re
 from functools import partial
 

@@ -1,4 +1,5 @@
 """The review workspace: the files a batch change touched, each poem before and after, side by side; the one after is editable."""
+
 from functools import partial
 from html import escape
 from pathlib import Path
@@ -6,7 +7,15 @@ from pathlib import Path
 from PyQt6.QtCore import QSignalBlocker, Qt, QTimer, pyqtSignal
 from PyQt6.QtGui import QColor, QKeySequence, QShortcut, QTextCursor
 from PyQt6.QtWidgets import (
-    QComboBox, QHBoxLayout, QLabel, QMessageBox, QSplitter, QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget,
+    QComboBox,
+    QHBoxLayout,
+    QLabel,
+    QMessageBox,
+    QSplitter,
+    QTreeWidget,
+    QTreeWidgetItem,
+    QVBoxLayout,
+    QWidget,
 )
 
 from components.icon_button import IconButton
@@ -15,6 +24,7 @@ from core.storage.batch_edit import BatchReview, FileChange
 from core.storage.poem_files import read_poem
 from core.text.text_diff import Change, changes_between
 from helpers.files import show_in_file_manager
+from helpers.lifetime import run_after_delay
 from themes.theme import theme_manager
 from ui.library.sheet.poem_sheet import PoemSheet
 from ui.library.sheet.sheet_area import SheetArea
@@ -43,8 +53,14 @@ def _difference_html(old: str, new: str, removed: str, added: str) -> tuple[str,
     """Return the old and the new text as HTML with the differing words on a colored background."""
     old_parts, new_parts, old_position, new_position = [], [], 0, 0
     for change in changes_between(old, new):
-        old_parts += [escape(old[old_position:change.old_start]), _marked(old[change.old_start:change.old_end], removed)]
-        new_parts += [escape(new[new_position:change.new_start]), _marked(new[change.new_start:change.new_end], added)]
+        old_parts += [
+            escape(old[old_position : change.old_start]),
+            _marked(old[change.old_start : change.old_end], removed),
+        ]
+        new_parts += [
+            escape(new[new_position : change.new_start]),
+            _marked(new[change.new_start : change.new_end], added),
+        ]
         old_position, new_position = change.old_end, change.new_end
     return "".join(old_parts) + escape(old[old_position:]), "".join(new_parts) + escape(new[new_position:])
 
@@ -85,7 +101,8 @@ class ReviewPage(QWidget):
         self._errors_button = IconButton("line/error-warning-line.svg", "Ошибки обработки")
         self._errors_button.hide()
         revert_button = IconButton(
-            "line/history-line.svg", "Вернуть исходный вариант изменения под курсором (Ctrl+R); любой текст справа можно править",
+            "line/history-line.svg",
+            "Вернуть исходный вариант изменения под курсором (Ctrl+R); любой текст справа можно править",
         )
         library_button = IconButton("line/book-2-line.svg", "Открыть этот стих в библиотеке")
         previous_button = IconButton("line/arrow-up-s-line.svg", f"Предыдущее изменение ({_PREVIOUS_CHANGE_KEY})")
@@ -199,7 +216,7 @@ class ReviewPage(QWidget):
                 cursor.beginEditBlock()
                 cursor.setPosition(change.new_start)
                 cursor.setPosition(change.new_end, QTextCursor.MoveMode.KeepAnchor)
-                cursor.insertText(old_text[change.old_start:change.old_end])
+                cursor.insertText(old_text[change.old_start : change.old_end])
                 cursor.endEditBlock()
                 self._after.body_edit.setTextCursor(cursor)
                 return
@@ -210,7 +227,7 @@ class ReviewPage(QWidget):
         super().showEvent(event)
         if not self._is_fitted:
             self._is_fitted = True
-            QTimer.singleShot(0, self._fit_width)
+            run_after_delay(self, 0, self._fit_width)
 
     def hideEvent(self, event):
         """Tell the library when the files it shows were edited here."""
@@ -296,18 +313,29 @@ class ReviewPage(QWidget):
         """Mark the changes on both sheets; the one the cursor of the poem on the right is on stands out."""
         tokens = theme_manager.tokens
         position = self._after.body_edit.textCursor().position()
-        current = next((number for number, change in enumerate(self._changes) if change.new_start <= position <= change.new_end), None)
+        current = next(
+            (number for number, change in enumerate(self._changes) if change.new_start <= position <= change.new_end),
+            None,
+        )
         self._before.show_changed_spans(
-            [(change.old_start, change.old_end) for change in self._changes], QColor(tokens["diff_removed"]), current,
+            [(change.old_start, change.old_end) for change in self._changes],
+            QColor(tokens["diff_removed"]),
+            current,
             QColor(tokens["diff_removed_current"]),
         )
         self._after.show_changed_spans(
-            [(change.new_start, change.new_end) for change in self._changes], QColor(tokens["diff_added"]), current,
+            [(change.new_start, change.new_end) for change in self._changes],
+            QColor(tokens["diff_added"]),
+            current,
             QColor(tokens["diff_added_current"]),
         )
         count = len(self._changes)
         self._position_label.setText(
-            "Изменений нет" if not count else f"Изменение {current + 1} из {count}" if current is not None else f"Изменений: {count}"
+            "Изменений нет"
+            if not count
+            else f"Изменение {current + 1} из {count}"
+            if current is not None
+            else f"Изменений: {count}"
         )
 
     def _step_change(self, direction: int) -> None:
@@ -318,7 +346,9 @@ class ReviewPage(QWidget):
         if direction > 0:
             target = next((change for change in self._changes if change.new_start > position), self._changes[0])
         else:
-            target = next((change for change in reversed(self._changes) if change.new_start < position), self._changes[-1])
+            target = next(
+                (change for change in reversed(self._changes) if change.new_start < position), self._changes[-1]
+            )
         cursor = self._after.body_edit.textCursor()
         cursor.setPosition(target.new_start)
         self._after.body_edit.setTextCursor(cursor)

@@ -1,10 +1,11 @@
 """Theme-aware SVG icons (drawn as vectors, sharp at any size) and the icon-only button."""
+
 from functools import lru_cache
 
 from PyQt6.QtCore import QByteArray, QRect, QRectF, QSize, Qt
 from PyQt6.QtGui import QColor, QIcon, QIconEngine, QPainter, QPixmap
 from PyQt6.QtSvg import QSvgRenderer
-from PyQt6.QtWidgets import QStyle, QStyleOptionToolButton, QStylePainter, QToolButton
+from PyQt6.QtWidgets import QMenu, QStyle, QStyleOptionToolButton, QStylePainter, QToolButton
 
 from helpers.data import get_resource_dir
 from themes.theme import theme_manager
@@ -51,9 +52,9 @@ def load_icon(name: str, color: QColor | None = None) -> QIcon:
     """Load an SVG from icons/ (e.g. "line/search-line.svg") recolored for the current theme."""
     tokens = theme_manager.tokens
     normal = color or QColor(tokens["icon"])
-    return QIcon(_SvgIconEngine(
-        _renderer(name, normal.rgba()), _renderer(name, QColor(tokens["icon_disabled"]).rgba())
-    ))
+    return QIcon(
+        _SvgIconEngine(_renderer(name, normal.rgba()), _renderer(name, QColor(tokens["icon_disabled"]).rgba()))
+    )
 
 
 class IconButton(QToolButton):
@@ -87,6 +88,11 @@ class IconButton(QToolButton):
         self._icon_name = icon_name
         self.setToolTip(tooltip)
         self.setIcon(load_icon(icon_name))
+
+    def set_instant_menu(self, menu: QMenu) -> None:
+        """Open the menu on a click of the button."""
+        self.setMenu(menu)
+        self.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
 
     def _refresh_icon(self) -> None:
         self.setIcon(load_icon(self._icon_name))

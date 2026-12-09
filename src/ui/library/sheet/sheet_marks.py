@@ -1,4 +1,5 @@
 """Places in the title and the text of a poem sheet: misspelled and found words, selecting, marking, replacing."""
+
 from collections.abc import Callable
 from typing import NamedTuple
 
@@ -68,7 +69,7 @@ class SheetMarksMixin:
         """Replace a place, keeping the formatting of the text."""
         if span.region == TITLE_REGION:
             text = self.title_edit.text()
-            self.title_edit.setText(text[: span.start] + replacement + text[span.end:])
+            self.title_edit.setText(text[: span.start] + replacement + text[span.end :])
             return
         replace_range(self.body_edit.textCursor(), span.start, span.end, replacement)
 
@@ -84,7 +85,8 @@ class SheetMarksMixin:
         tokens = theme_manager.tokens
         self._found_marks = [
             self._mark(span, QColor(tokens["found_bg"]), QColor(tokens["found_text"]))
-            for span in spans if span.region == BODY_REGION
+            for span in spans
+            if span.region == BODY_REGION
         ]
         self._show_marks()
 
@@ -118,30 +120,33 @@ class SheetMarksMixin:
         cursor.setPosition(span.end, QTextCursor.MoveMode.KeepAnchor)
         return cursor
 
-    def _mark(self, span: Span | Misspelling, background: QColor, foreground: QColor) -> QTextEdit.ExtraSelection:
-        mark = QTextEdit.ExtraSelection()
-        mark.cursor = self._body_cursor(span)
-        mark.format = QTextCharFormat()
-        mark.format.setBackground(background)
-        mark.format.setForeground(foreground)
-        return mark
-
     def show_changed_spans(
-        self, spans: list[tuple[int, int]], background: QColor, current: int | None = None,
+        self,
+        spans: list[tuple[int, int]],
+        background: QColor,
+        current: int | None = None,
         current_background: QColor | None = None,
     ) -> None:
         """Mark the parts of the text a batch change replaced, the current one stronger and underlined."""
         self._changed_marks = []
         for number, (start, end) in enumerate(spans):
             if end > start:
-                mark = QTextEdit.ExtraSelection()
-                mark.cursor = self._body_cursor(Span(BODY_REGION, start, end))
-                mark.format = QTextCharFormat()
                 is_current = number == current and current_background is not None
-                mark.format.setBackground(current_background if is_current else background)
+                mark = self._mark(Span(BODY_REGION, start, end), current_background if is_current else background)
                 mark.format.setFontUnderline(is_current)
                 self._changed_marks.append(mark)
         self._show_marks()
+
+    def _mark(
+        self, span: Span | Misspelling, background: QColor, foreground: QColor | None = None
+    ) -> QTextEdit.ExtraSelection:
+        mark = QTextEdit.ExtraSelection()
+        mark.cursor = self._body_cursor(span)
+        mark.format = QTextCharFormat()
+        mark.format.setBackground(background)
+        if foreground is not None:
+            mark.format.setForeground(foreground)
+        return mark
 
     def _show_marks(self) -> None:
         error = [] if self._error_mark is None else [self._error_mark]

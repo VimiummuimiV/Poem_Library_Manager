@@ -1,4 +1,5 @@
 """A collection: one DOCX file compiled from several poems, each under its own heading."""
+
 import zipfile
 from dataclasses import dataclass, replace
 from pathlib import Path
@@ -10,7 +11,14 @@ from docx.shared import Pt
 
 from core.models import COLLECTION_CATEGORY, DEFAULT_FONT_FAMILY, DEFAULT_FONT_SIZE, Line, PoemDocument
 from core.storage.docx_files import (
-    STANZA_GAP, TITLE_STYLE, base_font, body_lines, free_parsed_documents, new_document, save_document, write_body,
+    STANZA_GAP,
+    TITLE_STYLE,
+    base_font,
+    body_lines,
+    free_parsed_documents,
+    new_document,
+    save_document,
+    write_body,
 )
 from core.storage.numbering import split_number
 from core.storage.poem_files import POEM_SUFFIX, read_poem
@@ -80,7 +88,12 @@ def _in_own_font(poem: PoemDocument) -> list[Line]:
     ]
 
 
-def _write_contents(document, poems: list[tuple[Path, PoemDocument]], options: CollectionOptions, follows_block: bool) -> None:
+def _write_contents(
+    document,
+    poems: list[tuple[Path, PoemDocument]],
+    options: CollectionOptions,
+    follows_block: bool
+) -> None:
     """The numbered list of the poems; at the end of the collection it always starts a new page."""
     heading = document.add_paragraph(style=CONTENTS_STYLE)
     heading.add_run(_CONTENTS_HEADING).bold = True

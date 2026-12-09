@@ -1,4 +1,5 @@
 """Choose the number of one poem: pick a free one or type any."""
+
 from pathlib import Path
 
 from PyQt6.QtGui import QIntValidator
@@ -37,7 +38,12 @@ class NumberDialog(QDialog):
 
         main_layout = QVBoxLayout(self)
         for widget in (
-            name_label, self._number_box, self._state_label, self._shift_button, self._exchange_button, buttons,
+            name_label,
+            self._number_box,
+            self._state_label,
+            self._shift_button,
+            self._exchange_button,
+            buttons,
         ):
             main_layout.addWidget(widget)
         self._number_box.editTextChanged.connect(self._refresh)

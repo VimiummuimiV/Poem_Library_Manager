@@ -1,4 +1,5 @@
 """Conversion between poem lines and the document of a text edit."""
+
 from PyQt6.QtCore import Qt
 from PyQt6.QtGui import QColor, QFont, QTextBlockFormat, QTextCharFormat, QTextCursor, QTextFormat
 from PyQt6.QtWidgets import QTextEdit
@@ -71,7 +72,9 @@ def load_lines(edit: QTextEdit, poem: PoemDocument) -> None:
             cursor.insertText(run.text, _char_format(run.style))
     edit.document().clearUndoRedoStacks()
     edit.moveCursor(QTextCursor.MoveOperation.Start)
-    edit.setCurrentCharFormat(_char_format(poem.lines[0].runs[0].style) if poem.lines and poem.lines[0].runs else QTextCharFormat())
+    edit.setCurrentCharFormat(
+        _char_format(poem.lines[0].runs[0].style) if poem.lines and poem.lines[0].runs else QTextCharFormat()
+    )
 
 
 def _alignment_name(block_format: QTextBlockFormat) -> str:

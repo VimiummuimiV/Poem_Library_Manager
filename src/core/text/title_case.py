@@ -13,6 +13,5 @@ def change_case(text: str, mode: str) -> str:
     lowered = text.lower()
     for index, character in enumerate(lowered):
         if character.isalpha():  # a number or a quote in front keeps its place
-            return lowered[:index] + character.upper() + lowered[index + 1:]
+            return lowered[:index] + character.upper() + lowered[index + 1 :]
     return lowered
-

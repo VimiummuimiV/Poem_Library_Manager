@@ -1,4 +1,5 @@
 """A virtual sheet with one poem file: title and text, saving, and the file name that follows the title."""
+
 import re
 import shutil
 from dataclasses import replace
@@ -13,6 +14,7 @@ from core.models import Line, PoemDocument
 from core.page_format import chosen_page_mm
 from core.storage.docx_files import MARGIN_SETTINGS
 from core.storage.library_files import NEW_POEM_NAME, rename_entry
+from core.storage.library_index import moved_path
 from core.storage.numbering import split_number, stem_keeping_number
 from core.storage.poem_files import is_text_file, read_poem, write_poem
 from core.text.poem_text import count_selected_lines, detect_language, display_title, file_stem
@@ -50,7 +52,9 @@ def _paper_margins() -> tuple[int, int, int, int]:
 
 
 class PoemSheet(SheetMarksMixin, QFrame):
-    """Edits one poem file on pages of the size of the settings; saves by itself and names a library file after the title."""
+    """Edits one poem file on pages of the size of the settings; saves by itself and names a library file after the
+    title.
+    """
 
     saved = pyqtSignal(object, object)
     renamed = pyqtSignal(object, object)
@@ -160,7 +164,10 @@ class PoemSheet(SheetMarksMixin, QFrame):
     def refresh_errors(self) -> None:
         """Count the misspelled words again and say so when the count or the script of the text changed."""
         self._set_language(detect_language(f"{self.title_edit.text()}\n{self.body_edit.toPlainText()}"))
-        count = len(self.misspellings())
+        self._set_error_count(len(self.misspellings()))
+        self.title_edit.update()  # a word added to the dictionary or skipped loses its mark
+
+    def _set_error_count(self, count: int) -> None:
         if count != self.error_count:
             self.error_count = count
             self.errors_changed.emit(count)
@@ -198,9 +205,7 @@ class PoemSheet(SheetMarksMixin, QFrame):
         self._set_editable(False)
         self._set_state("")
         self.fit_height()
-        if self.error_count:
-            self.error_count = 0
-            self.errors_changed.emit(0)
+        self._set_error_count(0)
         self._set_language("")
 
     def show_blank(self) -> None:
@@ -279,12 +284,10 @@ class PoemSheet(SheetMarksMixin, QFrame):
             self._sync_file_name(poem)
         return True
 
-    def relocate(self, old: Path, new: Path) -> None:
+    def relocate(self, moves: list[tuple[Path, Path]]) -> None:
         """Follow the open file when it (or a folder above it) was moved or renamed."""
-        if self.path == old:
-            self.path = new
-        elif self.path is not None and old in self.path.parents:
-            self.path = new / self.path.relative_to(old)
+        if self.path is not None:
+            self.path = moved_path(self.path, moves)
 
     def is_unwritten(self) -> bool:
         """True when the file was made for this sheet by typing and the title and the text are empty again."""
@@ -292,7 +295,7 @@ class PoemSheet(SheetMarksMixin, QFrame):
 
     def is_inside(self, path: Path) -> bool:
         """True when the open file is path or lies below it."""
-        return self.path is not None and (self.path == path or path in self.path.parents)
+        return self.path is not None and self.path.is_relative_to(path)
 
     def go_to_line(self, number: int) -> None:
         """Select a line of the text (0 is the title)."""

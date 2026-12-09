@@ -1,4 +1,5 @@
 """The spelling pane: goes through the misspelled words of a sheet one by one and marks each one in the text."""
+
 from PyQt6.QtCore import Qt, pyqtSignal
 from PyQt6.QtWidgets import QFrame, QHBoxLayout, QLabel, QLineEdit, QListWidget, QVBoxLayout
 
@@ -6,6 +7,7 @@ from components.icon_button import IconButton
 from components.suggestion_loader import SuggestionLoader
 from components.toggle_panel import TogglePanel
 from core.text.spelling import spell_checker
+from helpers.lifetime import is_alive
 from ui.library.sheet.poem_sheet import PoemSheet
 from ui.library.sheet.sheet_marks import Misspelling
 
@@ -84,12 +86,16 @@ class SpellingPanel(TogglePanel, QFrame):
     def close_panel(self) -> None:
         """Hide the pane and remove the mark from the text."""
         self._loader.cancel()
-        if self._sheet is not None:
+        if self._sheet is not None and is_alive(self._sheet.body_edit):  # a duplicate may be removed under the pane
             self._sheet.clear_error_highlight()
-            self._sheet = None
+        self._sheet = None
         self.hide()
 
     def refresh(self) -> None:
+        """Check the sheet again and show the word at the current position."""
+        if self._sheet is None or not is_alive(self._sheet.body_edit):
+            self.close_panel()
+            return
         self._errors = self._sheet.misspellings()
         self._sheet.refresh_errors()
         self._position = min(self._position, max(len(self._errors) - 1, 0))

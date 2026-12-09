@@ -1,4 +1,5 @@
 """The file manager tree of the library: browse, open, create, rename, move, delete and batch actions."""
+
 from functools import partial
 from pathlib import Path
 
@@ -8,9 +9,8 @@ from PyQt6.QtWidgets import QAbstractItemView, QApplication, QInputDialog, QMenu
 from components.auto_scroll import AutoScroller
 from core.storage.collection_files import is_collection
 from core.storage.library_files import create_folder, create_poem, list_folders, list_poems, move_entry, rename_entry
-from core.storage.numbering import (
-    next_number, numbered_stem, split_number, stem_keeping_number, taken_numbers,
-)
+from core.storage.library_index import moved_path
+from core.storage.numbering import next_number, numbered_stem, split_number, stem_keeping_number, taken_numbers
 from core.storage.poem_files import POEM_SUFFIX
 from core.text.rich_edit import apply_to_text
 from core.text.spelling import spell_checker
@@ -18,6 +18,7 @@ from helpers.files import move_to_trash, show_in_file_manager
 from settings.config import config
 from ui.library.tree.library_delegate import LibraryDelegate
 from ui.library.tree.library_model import LibraryModel
+from ui.dialogs.question import ask
 
 _ROOT_FOLDER_LABEL = "(корневая папка)"
 
@@ -47,6 +48,7 @@ class LibraryTree(QTreeView):
         self.library = LibraryModel(self)
         self._delegate = LibraryDelegate(self)
         self.setModel(self.library)
+        self.library.marks_changed.connect(self.viewport().update)
         self.setItemDelegate(self._delegate)
         self.setHeaderHidden(True)
         self.setUniformRowHeights(True)
@@ -77,10 +79,8 @@ class LibraryTree(QTreeView):
         """Read the disk again, keeping moved folders expanded; returns True when something changed."""
         expanded = [self.library.path_of(index) for index in self.library.folder_indexes() if self.isExpanded(index)]
         changed = self.library.refresh()
-        for old, new in moved:
-            expanded = [new / path.relative_to(old) if path.is_relative_to(old) else path for path in expanded]
         for path in expanded:
-            self.expand(self.library.index_of(path))
+            self.expand(self.library.index_of(moved_path(path, moved)))
         return changed
 
     def select_path(self, path: Path | None, *, edit: bool = False, silent: bool = False) -> None:
@@ -233,11 +233,7 @@ class LibraryTree(QTreeView):
         if not paths:
             return
         names = ", ".join(path.name for path in paths[:3]) + ("…" if len(paths) > 3 else "")
-        answer = QMessageBox.question(
-            self, "Удалить", f"Переместить в корзину: {names}?",
-            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No, QMessageBox.StandardButton.No,
-        )
-        if answer != QMessageBox.StandardButton.Yes:
+        if not ask(self, "Удалить", f"Переместить в корзину: {names}?"):
             return
         neighbor = self._neighbor_of_selection()
         for path in paths:
@@ -248,14 +244,14 @@ class LibraryTree(QTreeView):
         self.deletion_finished.emit(neighbor)
 
     def _neighbor_of_selection(self) -> Path | None:
-        """The row above the selection to continue from after a deletion or a move, the row below when the selection starts at the top."""
+        """The row above the selection to continue from after a deletion or a move, the row below when the selection
+        starts at the top.
+        """
         doomed = self.selected_paths()
         rows = sorted(self.selectionModel().selectedRows(), key=lambda index: self.visualRect(index).top())
         for index, step in ((rows[0], self.indexAbove), (rows[-1], self.indexBelow)):
             neighbor = step(index)
-            while neighbor.isValid() and any(
-                path == self.library.path_of(neighbor) or path in self.library.path_of(neighbor).parents for path in doomed
-            ):
+            while neighbor.isValid() and any(self.library.path_of(neighbor).is_relative_to(path) for path in doomed):
                 neighbor = step(neighbor)
             if neighbor.isValid():
                 return self.library.path_of(neighbor)
@@ -270,7 +266,7 @@ class LibraryTree(QTreeView):
         labels = {
             _ROOT_FOLDER_LABEL if folder == root else str(folder.relative_to(root)): folder
             for folder in list_folders(root)
-            if not any(folder == path or path in folder.parents for path in paths)
+            if not any(folder.is_relative_to(path) for path in paths)
         }
         label, accepted = QInputDialog.getItem(self, "Переместить в…", "Папка:", list(labels), 0, False)
         if accepted:
@@ -392,9 +388,7 @@ class LibraryTree(QTreeView):
         current = split_number(path.stem)[0]
         following = next_number(path.parent, path)
         if current is None or current != following - 1:
-            number_menu.addAction(
-                f"Дать следующий: {following}", partial(self.number_requested.emit, path, "next")
-            )
+            number_menu.addAction(f"Дать следующий: {following}", partial(self.number_requested.emit, path, "next"))
         number_menu.addAction("Выбрать номер…", partial(self.number_requested.emit, path, "choose"))
         if current is not None:
             number_menu.addAction("Поменять с верхним", partial(self.number_requested.emit, path, "up"))

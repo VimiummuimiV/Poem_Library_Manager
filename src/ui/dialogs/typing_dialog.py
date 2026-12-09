@@ -1,20 +1,48 @@
 """The capitalization and automatic text fixes used while writing poems."""
+
 from PyQt6.QtWidgets import QCheckBox, QComboBox, QDialog, QDialogButtonBox, QHBoxLayout, QLabel, QVBoxLayout
 
 from core.text.capitalization import CAPITALIZE_OFF, CAPITALIZE_PARAGRAPHS
 from core.text.punctuation import QUOTE_STYLES
 from core.text.title_case import SENTENCE
 from settings.config import config
-from ui.dialogs.text_options import CAPITALIZATION_OPTIONS, TITLE_CASE_OPTIONS
+from ui.dialogs.text_options import CAPITALIZATION_OPTIONS, CLEANUP_HINT, MIXED_LETTERS_HINT, TITLE_CASE_OPTIONS
 
 # (setting, text, hint); the settings live in settings/config.json
 OPTIONS = (
-    ("spell_check", "Проверка орфографии (латиница)", "Ошибки подчёркиваются; варианты исправления доступны в контекстном меню и панели F7"),
-    ("autocorrect", "Автоисправление румынских диакритических знаков", "Восстанавливает ș, ț, ă, â и î, если найден единственный подходящий вариант; Ctrl+Z отменяет исправление"),
-    ("live_dashes", "Замена дефиса между пробелами на тире (–)", "Если перед дефисом и после него есть пробелы, они сохраняются, а дефис заменяется на тире"),
-    ("auto_comma_space", "Автоматический пробел после запятой", "После ввода запятой добавляется пробел; он не удаляется при стирании запятой"),
-    ("live_quotes", "Типографские кавычки при наборе („…” и «…»)", "Прямая кавычка становится „…” в латинице и «…» в кириллице: открывающая в начале строки и после пробела, тире или скобки, иначе закрывающая"),
-    ("live_ellipsis", "Замена трёх точек на многоточие (…)", "Три последовательные точки автоматически заменяются типографским многоточием"),
+    (
+        "spell_check",
+        "Проверка орфографии (латиница)",
+        "Ошибки подчёркиваются; варианты исправления доступны в контекстном меню и панели F7",
+    ),
+    (
+        "autocorrect",
+        "Автоисправление румынских диакритических знаков",
+        "Восстанавливает ș, ț, ă, â и î, если найден единственный подходящий вариант; Ctrl+Z отменяет исправление",
+    ),
+    ("fix_mixed_letters", "Замена похожих букв другого алфавита", MIXED_LETTERS_HINT),
+    ("live_cleanup", "Чистка пробелов и посторонних символов", CLEANUP_HINT),
+    (
+        "live_dashes",
+        "Замена дефиса между пробелами на тире (–)",
+        "Если перед дефисом и после него есть пробелы, они сохраняются, а дефис заменяется на тире",
+    ),
+    (
+        "auto_comma_space",
+        "Автоматический пробел после запятой",
+        "После ввода запятой добавляется пробел; он не удаляется при стирании запятой",
+    ),
+    (
+        "live_quotes",
+        "Типографские кавычки при наборе („…” и «…»)",
+        "Прямая кавычка становится „…” в латинице и «…» в кириллице: открывающая в начале строки и после пробела, тире "
+        "или скобки, иначе закрывающая",
+    ),
+    (
+        "live_ellipsis",
+        "Замена трёх точек на многоточие (…)",
+        "Три последовательные точки автоматически заменяются типографским многоточием",
+    ),
 )
 
 
@@ -31,12 +59,10 @@ class TypingDialog(QDialog):
         self._capitalization = QComboBox()
         for mode, label in (*CAPITALIZATION_OPTIONS, (CAPITALIZE_OFF, "Без автозаглавных")):
             self._capitalization.addItem(label, mode)
-        self._capitalization.setCurrentIndex(max(
-            0, self._capitalization.findData(config.get("capitalization_mode", CAPITALIZE_PARAGRAPHS))
-        ))
-        self._capitalization.setToolTip(
-            "Выберите, когда первая буква автоматически становится заглавной."
+        self._capitalization.setCurrentIndex(
+            max(0, self._capitalization.findData(config.get("capitalization_mode", CAPITALIZE_PARAGRAPHS)))
         )
+        self._capitalization.setToolTip("Выберите, когда первая буква автоматически становится заглавной.")
         capitalization_layout.addWidget(self._capitalization, 1)
         main_layout.addLayout(capitalization_layout)
         title_case_layout = QHBoxLayout()
@@ -48,9 +74,7 @@ class TypingDialog(QDialog):
         self._title_case.setCurrentIndex(
             title_case_index if title_case_index >= 0 else self._title_case.findData(SENTENCE)
         )
-        self._title_case.setToolTip(
-            "Выберите, как автоматически оформлять название стиха."
-        )
+        self._title_case.setToolTip("Выберите, как автоматически оформлять название стиха.")
         title_case_layout.addWidget(self._title_case, 1)
         main_layout.addLayout(title_case_layout)
         for key, text, hint in OPTIONS:

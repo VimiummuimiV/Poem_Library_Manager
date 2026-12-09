@@ -1,4 +1,5 @@
 """Two scroll bars kept at the same value; the one the user moves leads."""
+
 from functools import partial
 
 from PyQt6.QtCore import QObject

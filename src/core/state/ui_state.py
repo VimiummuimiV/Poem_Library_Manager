@@ -1,4 +1,5 @@
 """Remembered UI state: folders, window geometry, last page, zoom."""
+
 from pathlib import Path
 
 from core.state.json_state import JsonState

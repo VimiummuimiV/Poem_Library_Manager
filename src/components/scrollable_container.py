@@ -1,4 +1,5 @@
 """A reusable scroll area with hidden scrollbars, wheel scrolling and middle-button panning."""
+
 from PyQt6.QtCore import QEvent, QSize, Qt
 from PyQt6.QtWidgets import QApplication, QFrame, QScrollArea, QSizePolicy, QVBoxLayout, QWidget
 

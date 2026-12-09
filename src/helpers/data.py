@@ -1,4 +1,5 @@
 """Locations of bundled resources and persistent user data."""
+
 import shutil
 from functools import lru_cache
 from pathlib import Path

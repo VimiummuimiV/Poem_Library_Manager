@@ -1,4 +1,5 @@
 """Grouping poems that are the same text."""
+
 from collections import defaultdict
 
 from core.models import PoemOccurrence

@@ -1,9 +1,10 @@
 """Editing the source TXT files."""
-import os
+
 import shutil
 
 from core.models import PoemOccurrence
 from core.text.poem_text import normalize_poem, read_txt, split_poems
+from helpers.files import replacing
 
 
 def remove_poem(occurrence: PoemOccurrence) -> None:
@@ -31,6 +32,5 @@ def remove_poem(occurrence: PoemOccurrence) -> None:
     backup = occurrence.path.with_name(occurrence.path.name + ".bak")
     if not backup.exists():
         shutil.copy2(occurrence.path, backup)
-    temp = occurrence.path.with_name(occurrence.path.name + ".tmp")
-    temp.write_bytes(data)
-    os.replace(temp, occurrence.path)
+    with replacing(occurrence.path) as temporary:
+        temporary.write_bytes(data)

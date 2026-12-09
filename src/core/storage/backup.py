@@ -1,5 +1,5 @@
 """SQLite backup of the whole analysis result: books in order, poems and every copy."""
-import os
+
 import sqlite3
 from collections import defaultdict
 from contextlib import closing
@@ -7,7 +7,7 @@ from pathlib import Path
 
 from core.models import PoemOccurrence
 from core.text.poem_text import normalize_poem
-from helpers.files import portable_path
+from helpers.files import portable_path, replacing
 
 _SCHEMA_VERSION = 2
 _SCHEMA = f"""
@@ -44,10 +44,8 @@ CREATE VIEW unique_poems AS
 
 def save_backup(path: Path, groups: list[list[PoemOccurrence]]) -> None:
     """Save the groups: books one after another, poems in book order (occurrences.id is the reading order)."""
-    temp = path.with_name(path.name + ".tmp")
-    temp.unlink(missing_ok=True)
-    try:
-        with closing(sqlite3.connect(temp)) as connection, connection:
+    with replacing(path) as temporary:
+        with closing(sqlite3.connect(temporary)) as connection, connection:
             connection.executescript(_SCHEMA)
             copies = []
             for group in groups:
@@ -67,13 +65,8 @@ def save_backup(path: Path, groups: list[list[PoemOccurrence]]) -> None:
                 connection.execute(
                     "INSERT INTO occurrences (book_id, block_number, poem_id, heading, text, "
                     "is_canonical) VALUES (?, ?, ?, ?, ?, ?)",
-                    (book_ids[item.path], item.block_number, poem_id,
-                     item.heading, item.text, is_canonical),
+                    (book_ids[item.path], item.block_number, poem_id, item.heading, item.text, is_canonical),
                 )
-        os.replace(temp, path)
-    except Exception:
-        temp.unlink(missing_ok=True)
-        raise
 
 
 def load_backup(path: Path) -> list[list[PoemOccurrence]]:

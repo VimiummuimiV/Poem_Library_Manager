@@ -1,12 +1,13 @@
 """Background scan of the TXT files of a folder."""
-import os
-from concurrent.futures import ProcessPoolExecutor, as_completed
-from multiprocessing import get_context
+
+from concurrent.futures import as_completed
 from pathlib import Path
 
 from PyQt6.QtCore import QThread, pyqtSignal
 
-from core.storage.source_scan import build_scan_groups, is_language_folder, scan_files
+from core.deduplication import build_groups
+from core.storage.source_scan import is_language_folder, scan_files
+from helpers.processes import in_chunks, spawn_pool
 
 _FILES_PER_TASK = 10
 
@@ -26,7 +27,8 @@ class ScanWorker(QThread):
         """Read every TXT file below the root without running CPU-bound parsing in the GUI process."""
         files = sorted(
             (
-                path for path in self._root.rglob("*")
+                path
+                for path in self._root.rglob("*")
                 if path.is_file()
                 and path.suffix.lower() == ".txt"
                 and not path.name.startswith("~$")
@@ -35,21 +37,19 @@ class ScanWorker(QThread):
             key=lambda path: str(path).casefold(),
         )
         total = len(files)
-        tasks = [files[start:start + _FILES_PER_TASK] for start in range(0, total, _FILES_PER_TASK)]
+        tasks = in_chunks(files, _FILES_PER_TASK)
         poems = []
         errors = []
         if self.isInterruptionRequested():
             return
         try:
             if tasks:
-                workers = max(1, min(os.cpu_count() or 1, len(tasks)))
-                with ProcessPoolExecutor(max_workers=workers, mp_context=get_context("spawn")) as pool:
+                with spawn_pool(len(tasks)) as pool:
                     futures = {pool.submit(scan_files, task): len(task) for task in tasks}
                     done = 0
                     for future in as_completed(futures):
                         if self.isInterruptionRequested():
-                            for pending in futures:
-                                pending.cancel()
+                            pool.shutdown(cancel_futures=True)
                             return
                         batch_poems, batch_errors = future.result()
                         poems.extend(batch_poems)
@@ -59,7 +59,7 @@ class ScanWorker(QThread):
                         self.status.emit(f"Обработано TXT-файлов: {done} из {total}")
                     if self.isInterruptionRequested():
                         return
-                    groups = pool.submit(build_scan_groups, poems).result()
+                    groups = pool.submit(build_groups, poems).result()
             else:
                 groups = []
         except Exception as error:

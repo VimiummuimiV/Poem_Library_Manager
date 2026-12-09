@@ -1,4 +1,5 @@
 """Romanian transliteration between Moldovan Cyrillic and Latin."""
+
 import re
 from itertools import combinations
 
@@ -10,10 +11,40 @@ _CYRILLIC_WORD = re.compile(r"[а-яёӂъ]+", re.IGNORECASE)
 _LATIN_WORD = re.compile(r"[a-zăâîșț]+", re.IGNORECASE)
 
 _CYRILLIC_SIMPLE = {
-    "а": "a", "б": "b", "в": "v", "г": "g", "д": "d", "е": "e", "ё": "io", "ж": "j", "з": "z",
-    "и": "i", "й": "i", "к": "c", "л": "l", "м": "m", "н": "n", "о": "o", "п": "p", "р": "r",
-    "с": "s", "т": "t", "у": "u", "ф": "f", "х": "h", "ц": "ț", "ч": "c", "ш": "ș", "щ": "șt",
-    "ъ": "", "ы": "î", "ь": "i", "э": "ă", "ю": "iu", "я": "ea", "ӂ": "g",
+    "а": "a",
+    "б": "b",
+    "в": "v",
+    "г": "g",
+    "д": "d",
+    "е": "e",
+    "ё": "io",
+    "ж": "j",
+    "з": "z",
+    "и": "i",
+    "й": "i",
+    "к": "c",
+    "л": "l",
+    "м": "m",
+    "н": "n",
+    "о": "o",
+    "п": "p",
+    "р": "r",
+    "с": "s",
+    "т": "t",
+    "у": "u",
+    "ф": "f",
+    "х": "h",
+    "ц": "ț",
+    "ч": "c",
+    "ш": "ș",
+    "щ": "șt",
+    "ъ": "",
+    "ы": "î",
+    "ь": "i",
+    "э": "ă",
+    "ю": "iu",
+    "я": "ea",
+    "ӂ": "g",
 }
 _CYRILLIC_VOWELS = ("а", "е", "и", "о", "у", "ы", "э", "ю", "я")
 _SOFT_CYRILLIC_VOWELS = ("е", "и")
@@ -23,10 +54,37 @@ _BACK_CONSONANTS = ("к", "г")
 _MAXIMUM_UNSURE_LETTERS = 6
 
 _LATIN_SIMPLE = {
-    "a": "а", "b": "б", "c": "к", "d": "д", "e": "е", "f": "ф", "g": "г", "h": "х", "i": "и",
-    "j": "ж", "k": "к", "l": "л", "m": "м", "n": "н", "o": "о", "p": "п", "q": "к", "r": "р",
-    "s": "с", "t": "т", "u": "у", "v": "в", "w": "в", "x": "кс", "y": "и", "z": "з",
-    "ă": "э", "â": "ы", "î": "ы", "ș": "ш", "ț": "ц",
+    "a": "а",
+    "b": "б",
+    "c": "к",
+    "d": "д",
+    "e": "е",
+    "f": "ф",
+    "g": "г",
+    "h": "х",
+    "i": "и",
+    "j": "ж",
+    "k": "к",
+    "l": "л",
+    "m": "м",
+    "n": "н",
+    "o": "о",
+    "p": "п",
+    "q": "к",
+    "r": "р",
+    "s": "с",
+    "t": "т",
+    "u": "у",
+    "v": "в",
+    "w": "в",
+    "x": "кс",
+    "y": "и",
+    "z": "з",
+    "ă": "э",
+    "â": "ы",
+    "î": "ы",
+    "ș": "ш",
+    "ț": "ц",
 }
 _LATIN_VOWELS = "aeiouăâî"
 _SOFT_LATIN_VOWELS = ("e", "i")
@@ -51,14 +109,18 @@ def _match_word_case(converted: str, word: str) -> str:
 def _is_unsure(lower: str, index: int) -> bool:
     """True for a letter the Cyrillic spelling leaves open.
 
-    ж is j or a soft g, ы is î or â, е after a vowel is e or ie, я after к or г is ea or ia, ч and ӂ before а are cea or cia and gea or gia, кс is cs or x.
+    ж is j or a soft g, ы is î or â, е after a vowel is e or ie, я after к or г is ea or ia,
+    ч and ӂ before а are cea or cia and gea or gia, кс is cs or x.
     """
     letter = lower[index]
     before = lower[index - 1] if index else ""
     after = lower[index + 1] if index + 1 < len(lower) else ""
     return (
-        letter in ("ж", "ы") or (letter == "е" and before in _HIATUS_BEFORE_E) or (letter == "я" and before in _BACK_CONSONANTS)
-        or (letter in ("ч", "ӂ") and after == "а") or (letter == "к" and after == "с")
+        letter in ("ж", "ы")
+        or (letter == "е" and before in _HIATUS_BEFORE_E)
+        or (letter == "я" and before in _BACK_CONSONANTS)
+        or (letter in ("ч", "ӂ") and after == "а")
+        or (letter == "к" and after == "с")
     )
 
 
@@ -108,7 +170,9 @@ def _convert_letters(word: str, other_readings: tuple[int, ...] = ()) -> str:
 
 
 def _convert_cyrillic_word(word: str) -> str:
-    """Convert a word; where its spelling is open, the reading that makes a dictionary word wins, the first one otherwise."""
+    """Convert a word; where its spelling is open, the reading that makes a dictionary word wins, the first one
+    otherwise.
+    """
     lower = word.lower()
     if lower in _CYRILLIC_EXCEPTIONS:
         return _match_word_case(_CYRILLIC_EXCEPTIONS[lower], word)

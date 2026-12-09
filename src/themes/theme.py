@@ -1,4 +1,5 @@
 """The current theme: applies the qdarktheme base plus the app stylesheet."""
+
 import qdarktheme
 from PyQt6.QtCore import QObject, pyqtSignal
 

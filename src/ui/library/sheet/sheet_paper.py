@@ -1,4 +1,5 @@
 """The paper of a poem sheet: pages one under another with a gap between them, the title on the first."""
+
 from PyQt6.QtCore import QRect
 from PyQt6.QtGui import QColor, QPainter
 from PyQt6.QtWidgets import QFrame, QLineEdit

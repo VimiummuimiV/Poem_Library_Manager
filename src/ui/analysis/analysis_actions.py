@@ -1,4 +1,5 @@
 """Actions of the analysis screen: choose the folder, back up, restore, export, edit source files."""
+
 from datetime import datetime
 from pathlib import Path
 
@@ -15,6 +16,7 @@ from core.text.poem_text import file_stem
 from core.workers.export_worker import ExportWorker
 from core.workers.restore_worker import RestoreWorker
 from ui.dialogs.export_dialog import ExportDialog
+from ui.dialogs.question import ask
 
 _SQLITE_FILTER = "База данных SQLite (*.db *.sqlite3 *.sqlite);;Все файлы (*.*)"
 _SAVE_FILTER = "Word (*.docx);;Текстовые файлы (*.txt)"
@@ -148,16 +150,13 @@ class AnalysisActionsMixin:
             return
         group = next(group for group in self.groups if any(copy is occurrence for copy in group))
 
-        answer = QMessageBox.question(
-            self, "Удалить из файла",
+        question = (
             f"Удалить стихотворение из исходного файла?\n\n"
             f"Файл: {occurrence.path}\nБлок {occurrence.block_number}: {occurrence.heading}\n\n"
             f"Других копий останется: {len(group) - 1}.\n"
-            "Перед первой правкой файла рядом создаётся его копия *.bak.",
-            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
-            QMessageBox.StandardButton.No,
+            "Перед первой правкой файла рядом создаётся его копия *.bak."
         )
-        if answer != QMessageBox.StandardButton.Yes:
+        if not ask(self, "Удалить из файла", question):
             return
         try:
             remove_poem(occurrence)

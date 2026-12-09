@@ -1,8 +1,9 @@
 """Script- and diacritics-insensitive folding, used to find the same poem written differently."""
+
 import re
-import unicodedata
 
 from core.text.transliteration import cyrillic_to_latin
+from helpers.files import without_diacritics
 
 _MINIMUM_KEY_LENGTH = 20
 _OLD_BE_FORMS = re.compile(r"\bsint(?=(em|eti)?\b)")
@@ -15,12 +16,8 @@ def _lower_latin(text: str) -> str:
     return cyrillic_to_latin(text).casefold()
 
 
-def _without_diacritics(latin: str) -> str:
-    return "".join(character for character in unicodedata.normalize("NFKD", latin) if not unicodedata.combining(character))
-
-
 def _old_and_new_spelling(latin: str) -> str:
-    return _without_diacritics(latin.replace("â", "a").replace("î", "a"))
+    return without_diacritics(latin.replace("â", "a").replace("î", "a"))
 
 
 def fold_text(text: str) -> str:
@@ -31,7 +28,7 @@ def fold_text(text: str) -> str:
 def search_forms(word: str) -> tuple[str, str]:
     """Return the folded word, and the word as typed without diacritics, where î is i."""
     latin = _lower_latin(word)
-    return _old_and_new_spelling(latin), _without_diacritics(latin)
+    return _old_and_new_spelling(latin), without_diacritics(latin)
 
 
 def similarity_key(text: str) -> str:

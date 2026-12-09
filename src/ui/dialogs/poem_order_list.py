@@ -1,4 +1,5 @@
 """A list of poems with check boxes whose order is changed by dragging or with the arrow buttons."""
+
 from pathlib import Path
 
 from PyQt6.QtCore import Qt

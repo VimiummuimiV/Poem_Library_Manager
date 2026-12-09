@@ -1,4 +1,5 @@
 """Remembers which poems every collection was compiled from, so it can be rebuilt."""
+
 from dataclasses import asdict
 from pathlib import Path
 

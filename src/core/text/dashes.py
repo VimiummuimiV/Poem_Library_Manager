@@ -1,4 +1,5 @@
 """Hyphens and dashes: a hyphen joins words, an en dash separates them and opens direct speech."""
+
 import re
 
 from core.text.rich_edit import Edit

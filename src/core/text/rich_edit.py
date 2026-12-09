@@ -1,4 +1,5 @@
 """Replacing parts of a text while keeping the formatting around them."""
+
 from collections.abc import Callable
 from dataclasses import replace
 

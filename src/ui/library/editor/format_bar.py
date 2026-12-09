@@ -1,11 +1,10 @@
 """The toolbar over the sheets: font, size, style, colors, alignment and text fixes."""
+
 from functools import partial
 
 from PyQt6.QtCore import Qt, pyqtSignal
 from PyQt6.QtGui import QColor, QFont, QTextBlockFormat, QTextCharFormat, QTextCursor
-from PyQt6.QtWidgets import (
-    QColorDialog, QComboBox, QDialog, QMenu, QSizePolicy, QToolBar, QToolButton,
-)
+from PyQt6.QtWidgets import QColorDialog, QComboBox, QDialog, QMenu, QSizePolicy, QToolBar
 
 from components.font_picker.font_picker_box import FontPickerBox
 from components.icon_button import IconButton, load_icon
@@ -64,14 +63,20 @@ class FormatBar(ScrollableContainer):
         self._underline_button = self._add_button("line/underline-line.svg", "Подчёркнутый (Ctrl+U)", checkable=True)
         self._strike_button = self._add_button("line/strikethrough-line.svg", "Зачёркнутый", checkable=True)
         color_button = self._add_color_button(
-            "line/font-color-line.svg", "Цвет текста", QTextCharFormat.setForeground,
+            "line/font-color-line.svg",
+            "Цвет текста",
+            QTextCharFormat.setForeground,
             QTextCharFormat.Property.ForegroundBrush,
         )
         highlight_button = self._add_color_button(
-            "line/mark-pen-line.svg", "Цвет выделения", QTextCharFormat.setBackground,
+            "line/mark-pen-line.svg",
+            "Цвет выделения",
+            QTextCharFormat.setBackground,
             QTextCharFormat.Property.BackgroundBrush,
         )
-        clear_button = self._add_button("line/format-clear-line.svg", "Очистить форматирование (выделение или весь стих)")
+        clear_button = self._add_button(
+            "line/format-clear-line.svg", "Очистить форматирование (выделение или весь стих)"
+        )
         self.toolbar.addSeparator()
         alignment_buttons = []
         for icon_name, tooltip, alignment in _ALIGNMENT_BUTTONS:
@@ -90,12 +95,19 @@ class FormatBar(ScrollableContainer):
         self._batch_action = typing_menu.addAction("Пакетная обработка этого стиха…", self._request_batch)
         typing_menu.addAction("Автоисправление при наборе…", self._open_typing_settings)
         typing_menu.aboutToShow.connect(self._update_batch_action)
-        typing_button.setMenu(typing_menu)
-        typing_button.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
+        typing_button.set_instant_menu(typing_menu)
 
         self._formatting_widgets = (
-            self._font_box, self._size_box, self._bold_button, self._italic_button, self._underline_button,
-            self._strike_button, color_button, highlight_button, clear_button, *alignment_buttons,
+            self._font_box,
+            self._size_box,
+            self._bold_button,
+            self._italic_button,
+            self._underline_button,
+            self._strike_button,
+            color_button,
+            highlight_button,
+            clear_button,
+            *alignment_buttons,
         )
         self._text_widgets = (script_button,)
         self._font_box.font_chosen.connect(self._set_font)
@@ -157,8 +169,7 @@ class FormatBar(ScrollableContainer):
         menu = QMenu(button)
         menu.addAction(load_icon(icon_name), "Выбрать цвет…", partial(self._choose_color, apply_brush))
         menu.addAction("Убрать цвет", partial(self._reset_color, brush_property))
-        button.setMenu(menu)
-        button.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
+        button.set_instant_menu(menu)
         return button
 
     def _merge_format(self, text_format: QTextCharFormat) -> None:

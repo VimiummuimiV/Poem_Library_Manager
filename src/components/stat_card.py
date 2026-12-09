@@ -1,4 +1,5 @@
 """A small card with a number and its caption."""
+
 from PyQt6.QtWidgets import QFrame, QLabel, QVBoxLayout
 
 

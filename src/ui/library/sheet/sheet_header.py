@@ -1,4 +1,5 @@
 """The strip above a sheet: the file, its script, how alike it is, and actions on it."""
+
 from pathlib import Path
 
 from PyQt6.QtCore import Qt
@@ -20,7 +21,9 @@ class SheetHeader(QFrame):
         self._script_label.setObjectName("mutedLabel")
         self._match_label = QLabel()
         self._match_label.setObjectName("matchBadge")
-        self.error_badge = BadgeButton("line/error-warning-line.svg", "Ошибок: {count}. Проверить орфографию", "errorBadge", "spelling_error")
+        self.error_badge = BadgeButton(
+            "line/error-warning-line.svg", "Ошибок: {count}. Проверить орфографию", "errorBadge", "spelling_error"
+        )
 
         text_layout = QVBoxLayout()
         text_layout.setSpacing(2)

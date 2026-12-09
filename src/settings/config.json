@@ -4,6 +4,8 @@
   "smart_search": true,
   "spell_check": true,
   "autocorrect": true,
+  "fix_mixed_letters": true,
+  "live_cleanup": true,
   "capitalization_mode": "paragraphs",
   "title_case_mode": "sentence",
   "live_dashes": true,

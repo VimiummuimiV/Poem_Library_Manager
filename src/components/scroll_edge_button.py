@@ -1,4 +1,5 @@
 """A button that scrolls a view to its far end: down while the view is in its upper half, up otherwise."""
+
 from PyQt6.QtWidgets import QScrollBar
 
 from components.icon_button import IconButton

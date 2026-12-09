@@ -1,4 +1,5 @@
 """Background change of the page margins of many DOCX files."""
+
 from pathlib import Path
 
 from PyQt6.QtCore import QThread, pyqtSignal

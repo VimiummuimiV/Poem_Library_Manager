@@ -1,4 +1,5 @@
 """The application stylesheet templates filled with the palette tokens."""
+
 from functools import lru_cache
 from pathlib import Path
 from string import Template

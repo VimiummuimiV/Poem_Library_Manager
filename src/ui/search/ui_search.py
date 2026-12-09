@@ -1,4 +1,5 @@
 """The search panel: a box at the top center that searches every poem of the library."""
+
 from collections.abc import Callable
 from html import escape
 from pathlib import Path
@@ -6,8 +7,15 @@ from pathlib import Path
 from PyQt6.QtCore import QEvent, Qt, QTimer, pyqtSignal
 from PyQt6.QtGui import QColor
 from PyQt6.QtWidgets import (
-    QAbstractItemView, QFrame, QGraphicsDropShadowEffect, QHBoxLayout, QLabel, QLineEdit, QTreeWidget,
-    QTreeWidgetItem, QVBoxLayout,
+    QAbstractItemView,
+    QFrame,
+    QGraphicsDropShadowEffect,
+    QHBoxLayout,
+    QLabel,
+    QLineEdit,
+    QTreeWidget,
+    QTreeWidgetItem,
+    QVBoxLayout,
 )
 
 from components.icon_button import IconButton
@@ -35,7 +43,7 @@ def _snippet_html(line: LineHit, accent: str, soft: str) -> str:
     offset = 0
     if len(text) > _SNIPPET_LENGTH:
         offset = max(0, spans[0][0] - _SNIPPET_LEAD)
-        text = text[offset: offset + _SNIPPET_LENGTH]
+        text = text[offset : offset + _SNIPPET_LENGTH]
     pieces, position = [], 0
     for start, end in spans:
         start, end = max(start - offset, position), min(end - offset, len(text))
@@ -149,7 +157,11 @@ class SearchPanel(TogglePanel, QFrame):
                 self._results.setFocus()
                 self._results.setCurrentItem(self._results.topLevelItem(0))
                 return True
-            if watched is self._results and event.key() == Qt.Key.Key_Up and self._results.currentItem() is self._results.topLevelItem(0):
+            if (
+                watched is self._results
+                and event.key() == Qt.Key.Key_Up
+                and self._results.currentItem() is self._results.topLevelItem(0)
+            ):
                 self._input.setFocus()
                 return True
         return super().eventFilter(watched, event)
@@ -167,7 +179,10 @@ class SearchPanel(TogglePanel, QFrame):
         for row in range(model.rowCount()):
             parent_index = model.index(row, 0)
             total += self._results.sizeHintForIndex(parent_index).height()
-            total += sum(self._results.sizeHintForIndex(model.index(child, 0, parent_index)).height() for child in range(model.rowCount(parent_index)))
+            total += sum(
+                self._results.sizeHintForIndex(model.index(child, 0, parent_index)).height()
+                for child in range(model.rowCount(parent_index))
+            )
         return total
 
     def _run_search(self) -> None:
@@ -201,20 +216,31 @@ class SearchPanel(TogglePanel, QFrame):
         tokens = theme_manager.tokens
         muted, accent, soft = tokens["text_muted"], tokens["accent"], tokens["accent_soft"]
         badge = (
-            f'&nbsp;&nbsp;<b style="color:{tokens["duplicate"]}">дубликатов: {hit.copy_count}</b>' if hit.copy_count else ""
+            f'&nbsp;&nbsp;<b style="color:{tokens["duplicate"]}">дубликатов: {hit.copy_count}</b>'
+            if hit.copy_count
+            else ""
         )
         matching_lines = len(hit.lines) + hit.hidden_lines
         parent = QTreeWidgetItem()
-        parent.setData(0, HTML_ROLE, (
-            f"<b>{escape(hit.title)}</b>&nbsp;&nbsp;"
-            f'<span style="color:{muted}">{escape(_folder_label(hit.path, root))} · совпадений: {matching_lines}</span>{badge}'
-        ))
+        parent.setData(
+            0,
+            HTML_ROLE,
+            (
+                f"<b>{escape(hit.title)}</b>&nbsp;&nbsp;"
+                f'<span style="color:{muted}">{escape(_folder_label(hit.path, root))} · совпадений: '
+                f'{matching_lines}</span>{badge}'
+            ),
+        )
         parent.setData(0, _PATH_ROLE, hit.path)
         parent.setData(0, _LINE_ROLE, hit.lines[0].number)
         for line in hit.lines:
             label = "заголовок" if line.number == 0 else f"стр.&nbsp;{line.number}"
             child = QTreeWidgetItem(parent)
-            child.setData(0, HTML_ROLE, f'<span style="color:{muted}">{label}</span>&nbsp;&nbsp;{_snippet_html(line, accent, soft)}')
+            child.setData(
+                0,
+                HTML_ROLE,
+                f'<span style="color:{muted}">{label}</span>&nbsp;&nbsp;{_snippet_html(line, accent, soft)}',
+            )
             child.setData(0, _PATH_ROLE, hit.path)
             child.setData(0, _LINE_ROLE, line.number)
         return parent

@@ -1,6 +1,10 @@
 """File name helpers shared by the export and the library."""
+
+import os
 import re
 import unicodedata
+from collections.abc import Iterator
+from contextlib import contextmanager
 from pathlib import Path, PureWindowsPath
 
 from PyQt6.QtCore import QFile, QUrl
@@ -8,6 +12,18 @@ from PyQt6.QtGui import QDesktopServices
 
 _FORBIDDEN_NAME_CHARACTERS = r'[<>:"/\\|?*\x00-\x1f]'
 _MAXIMUM_NAME_LENGTH = 100
+
+
+@contextmanager
+def replacing(path: Path) -> Iterator[Path]:
+    """Yield a temporary file to write; it replaces path only when the writing succeeded."""
+    temporary = path.with_name(path.name + ".tmp")
+    temporary.unlink(missing_ok=True)
+    try:
+        yield temporary
+        os.replace(temporary, path)
+    finally:
+        temporary.unlink(missing_ok=True)
 
 
 def show_in_file_manager(folder: Path) -> None:
@@ -38,11 +54,15 @@ def unique_path(folder: Path, stem: str, suffix: str = "", ignored: Path | None 
     return candidate
 
 
+def without_diacritics(text: str) -> str:
+    """Return the text with the marks above and below its letters removed."""
+    decomposed = unicodedata.normalize("NFKD", text)
+    return "".join(character for character in decomposed if not unicodedata.combining(character))
+
+
 def natural_key(name: str) -> tuple:
     """Sort key where 2 comes before 10, and case and diacritics do not matter."""
-    folded = unicodedata.normalize("NFKD", name.casefold())
-    folded = "".join(character for character in folded if not unicodedata.combining(character))
-    parts = re.split(r"(\d+)", folded)
+    parts = re.split(r"(\d+)", without_diacritics(name.casefold()))
     return tuple(int(part) if number % 2 else part for number, part in enumerate(parts)), name
 
 

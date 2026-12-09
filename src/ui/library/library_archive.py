@@ -1,11 +1,19 @@
 """Exporting the library to a ZIP and importing it on another computer."""
+
 from pathlib import Path
 
 from PyQt6.QtCore import Qt
 from PyQt6.QtWidgets import QApplication, QFileDialog, QMessageBox
 
 from core.storage.library_archive import (
-    KEEP_BOTH, REPLACE, SKIP, ArchiveError, default_archive_name, export_library, find_conflicts, import_library,
+    KEEP_BOTH,
+    REPLACE,
+    SKIP,
+    ArchiveError,
+    default_archive_name,
+    export_library,
+    find_conflicts,
+    import_library,
 )
 
 _ZIP_FILTER = "Архив библиотеки (*.zip)"
@@ -17,12 +25,14 @@ class LibraryArchiveMixin:
 
     def export_archive(self) -> None:
         """Save every poem and collection of the library into one ZIP."""
-        if not self.index.keys():
+        if not self.index.has_poems():
             return
         if not self.editor.commit():
             return
         root = self.tree.library.root
-        filename, _ = QFileDialog.getSaveFileName(self, "Экспорт библиотеки", str(root.parent / default_archive_name()), _ZIP_FILTER)
+        filename, _ = QFileDialog.getSaveFileName(
+            self, "Экспорт библиотеки", str(root.parent / default_archive_name()), _ZIP_FILTER
+        )
         if not filename:
             return
         QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
@@ -37,7 +47,9 @@ class LibraryArchiveMixin:
 
     def import_archive(self) -> None:
         """Unpack a library ZIP into the library folder or another one."""
-        filename, _ = QFileDialog.getOpenFileName(self, "Импорт библиотеки", str(self.tree.library.root.parent), _ZIP_FILTER)
+        filename, _ = QFileDialog.getOpenFileName(
+            self, "Импорт библиотеки", str(self.tree.library.root.parent), _ZIP_FILTER
+        )
         if not filename:
             return
         target = QFileDialog.getExistingDirectory(self, "Куда распаковать", str(self.tree.library.root))

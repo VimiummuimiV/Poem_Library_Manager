@@ -1,4 +1,5 @@
 """Batch changes applied to many poems at once."""
+
 from dataclasses import asdict
 from functools import partial
 from pathlib import Path
@@ -13,18 +14,19 @@ from core.storage.library_files import list_poems
 from core.text.batch_plan import BatchPlan
 from core.text.find_replace import replace_finder
 from core.text.rich_edit import apply_to_poem, apply_to_text
-from core.text.title_case import SENTENCE, UPPER
 from core.workers.batch_worker import BatchWorker
 from core.workers.margins_worker import MarginsWorker
 from ui.dialogs.batch_dialog import BatchDialog
-from ui.dialogs.text_options import CAPITALIZATION_OPTIONS
+from ui.dialogs.question import ask
 
 _BATCH_STATE = JsonState("batch_options.json")
 _DEFAULT_BATCH_PLAN = BatchPlan(
+    mixed_letters=True,
     romanian_letters=True,
     dashes=True,
     commas=True,
     ellipsis=True,
+    cleanup=True,
     title_font=DEFAULT_FONT_FAMILY,
     body_font=DEFAULT_FONT_FAMILY,
 )
@@ -37,27 +39,10 @@ _LISTED_ERRORS = 10
 def _last_batch_plan() -> BatchPlan:
     """Return the last accepted plan, or the useful first-run defaults."""
     values = _BATCH_STATE.get("last_plan")
-    if not isinstance(values, dict):
-        return _DEFAULT_BATCH_PLAN
     try:
-        plan = BatchPlan(**values)
+        return BatchPlan(**values) if values else _DEFAULT_BATCH_PLAN
     except TypeError:
         return _DEFAULT_BATCH_PLAN
-    if plan.script not in ("", "Latin", "Cyrillic"):
-        return _DEFAULT_BATCH_PLAN
-    if plan.title_case not in ("", UPPER, SENTENCE):
-        return _DEFAULT_BATCH_PLAN
-    if plan.capitalization_mode and plan.capitalization_mode not in {
-        mode for mode, _label in CAPITALIZATION_OPTIONS
-    }:
-        return _DEFAULT_BATCH_PLAN
-    if not all(isinstance(value, bool) for value in (
-        plan.romanian_letters, plan.dashes, plan.commas, plan.ellipsis, plan.rename_files,
-    )):
-        return _DEFAULT_BATCH_PLAN
-    if any(value is not None and not isinstance(value, str) for value in (plan.title_font, plan.body_font)):
-        return _DEFAULT_BATCH_PLAN
-    return plan
 
 
 class LibraryBatchMixin:
@@ -101,19 +86,20 @@ class LibraryBatchMixin:
         if not counts:
             QMessageBox.information(self, "Замена во всех файлах", f"«{query}» нет ни в одном стихе библиотеки.")
             return
-        question = (
-            f"Заменить «{query}» на «{replacement}»?\n"
-            f"Найдено: {sum(counts.values())}, файлов: {len(counts)}."
-        )
-        if self._confirm("Замена во всех файлах", question):
+        question = f"Заменить «{query}» на «{replacement}»?\nНайдено: {sum(counts.values())}, файлов: {len(counts)}."
+        question += "\n\nИсходные версии изменяемых файлов сохраняются в папке backups."
+        if ask(self, "Замена во всех файлах", question):
             finder = replace_finder(query, replacement, match_case, whole_word)
             self._change_files(
-                "Замена во всех файлах", list(counts), partial(apply_to_poem, find_edits=finder),
+                "Замена во всех файлах",
+                list(counts),
+                partial(apply_to_poem, find_edits=finder),
                 partial(apply_to_text, find_edits=finder),
             )
 
     def apply_page_setup(self) -> None:
-        """Show the page size and margins of the settings on the sheets and write them into every DOCX of the library."""
+        """Show the page size and margins of the settings on the sheets and write them into every DOCX of the library.
+        """
         self.editor.refresh_page_setup()
         self.collection_view.refresh_page_setup()
         if not self.editor.commit():
@@ -123,23 +109,12 @@ class LibraryBatchMixin:
             return
         progress = TimedProgressDialog(_MARGINS_TITLE, len(files), self)
         worker = MarginsWorker(files, self.tree.library.root)
-        worker.progress.connect(progress.setValue)
-        worker.finished.connect(progress.accept)
-        worker.start()
-        progress.exec()
-        worker.wait()
+        progress.run(worker)
         self.status_message.emit(
             f"{_MARGINS_TITLE}: изменено файлов {worker.changed} из {len(files)} за {progress.elapsed_text()}"
         )
         if worker.errors:
             QMessageBox.warning(self, _MARGINS_TITLE, "Ошибки:\n" + "\n".join(worker.errors[:_LISTED_ERRORS]))
-
-    def _confirm(self, title: str, question: str) -> bool:
-        answer = QMessageBox.question(
-            self, title, f"{question}\n\nИсходные версии изменяемых файлов сохраняются в папке backups.",
-            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No, QMessageBox.StandardButton.No,
-        )
-        return answer == QMessageBox.StandardButton.Yes
 
     def _change_files(self, title: str, files: list[Path], change, rename) -> None:
         if not self.editor.commit():
@@ -148,12 +123,7 @@ class LibraryBatchMixin:
         files = [path for path in files if path.exists()]
         progress = TimedProgressDialog(title, len(files), self)
         worker = BatchWorker(files, change, rename, self.tree.library.root)
-        worker.progress.connect(progress.setValue)
-        worker.finished.connect(progress.accept)
-        worker.start()
-        progress.exec()
-        worker.wait()
-
+        progress.run(worker)
         for change in worker.changed:
             self.index.set_poem(change.old_path, change.poem)  # the index still knows the old paths
         moves = [(change.old_path, change.new_path) for change in worker.changed if change.renamed]
@@ -164,10 +134,17 @@ class LibraryBatchMixin:
         self.editor.reload()
         errors = worker.errors[:_LISTED_ERRORS]
         if worker.changed:
-            self.batch_finished.emit(BatchReview(
-                title, worker.changed, len(files), progress.elapsed_text(), errors, worker.backup_folder,
-                self.tree.library.root,
-            ))
+            self.batch_finished.emit(
+                BatchReview(
+                    title,
+                    worker.changed,
+                    len(files),
+                    progress.elapsed_text(),
+                    errors,
+                    worker.backup_folder,
+                    self.tree.library.root,
+                )
+            )
             return
         report = f"Изменено файлов: 0 из {len(files)} за {progress.elapsed_text()}."
         if errors:

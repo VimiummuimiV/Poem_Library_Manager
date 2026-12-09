@@ -1,6 +1,6 @@
 """Reading and writing one poem as a DOCX file, keeping the text formatting."""
+
 import gc
-import os
 from pathlib import Path
 
 from docx import Document
@@ -10,12 +10,11 @@ from docx.oxml.ns import qn
 from docx.shared import Pt, RGBColor
 from docx.text.hyperlink import Hyperlink
 
-from core.models import (
-    COLLECTION_CATEGORY, DEFAULT_FONT_FAMILY, DEFAULT_FONT_SIZE, Line, PoemDocument, Run, TextStyle,
-)
+from core.models import COLLECTION_CATEGORY, DEFAULT_FONT_FAMILY, DEFAULT_FONT_SIZE, Line, PoemDocument, Run, TextStyle
 from core.page_format import chosen_page_mm
 from core.text.poem_text import PROOFING, detect_language
 from settings.config import config
+from helpers.files import replacing
 
 _BLACK = "#000000"
 TITLE_STYLE = "Heading 1"
@@ -153,7 +152,11 @@ def read_docx(path: Path) -> PoemDocument:
         title = paragraphs[0].text.strip()
         paragraphs = paragraphs[1:]
     poem = PoemDocument(
-        title, body_lines(paragraphs, font_family, font_size), font_family, font_size, title_font_family,
+        title,
+        body_lines(paragraphs, font_family, font_size),
+        font_family,
+        font_size,
+        title_font_family,
         has_unsupported_content=bool(document.tables or document.inline_shapes),
         is_collection=document.core_properties.category == COLLECTION_CATEGORY,
     )
@@ -217,7 +220,9 @@ def write_body(document, lines: list[Line]) -> None:
 
 
 def new_document(font_family: str, font_size: float, title_font_family: str | None = None):
-    """Return an empty document with the base font, the look of poem titles (bold, in the base font by default) and the page size and margins of the settings."""
+    """Return an empty document with the base font, the look of poem titles (bold, in the base font by default) and the
+    page size and margins of the settings.
+    """
     document = Document()
     _name_style_font(document.styles["Normal"], font_family)
     document.styles["Normal"].font.size = Pt(font_size)
@@ -230,7 +235,9 @@ def new_document(font_family: str, font_size: float, title_font_family: str | No
 
 
 def set_page_setup(document_element) -> bool:
-    """Write the page size and the page margins of the settings into every section of a document tree; True when a value differed."""
+    """Write the page size and the page margins of the settings into every section of a document tree; True when a
+    value differed.
+    """
     changed = False
     width, height = chosen_page_mm()  # the template of python-docx is Letter
     page_twips = {"w": round(width * _TWIPS_PER_MM), "h": round(height * _TWIPS_PER_MM)}
@@ -249,7 +256,9 @@ def set_page_setup(document_element) -> bool:
 
 
 def mark_proofing_language(document) -> None:
-    """Tell Word the language: Romanian for Latin text (the template says en-US), no proofing for Cyrillic, which Word cannot check."""
+    """Tell Word the language: Romanian for Latin text (the template says en-US), no proofing for Cyrillic, which Word
+    cannot check.
+    """
     defaults = document.styles.element.xpath("w:docDefaults/w:rPrDefault/w:rPr")[0]
     if detect_language("\n".join(paragraph.text for paragraph in document.paragraphs)) == "Latin":
         defaults.xpath("w:lang")[0].set(qn("w:val"), PROOFING["Latin"][0])
@@ -260,13 +269,8 @@ def mark_proofing_language(document) -> None:
 def save_document(document, path: Path) -> None:
     """Mark the proofing language and save through a temporary file, so a failure never damages an existing file."""
     mark_proofing_language(document)
-    temp = path.with_name(path.name + ".tmp")
-    try:
-        document.save(str(temp))
-        os.replace(temp, path)
-    except Exception:
-        temp.unlink(missing_ok=True)
-        raise
+    with replacing(path) as temporary:
+        document.save(str(temporary))
 
 
 def write_docx(path: Path, poem: PoemDocument) -> None:

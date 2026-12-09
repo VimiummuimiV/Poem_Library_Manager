@@ -1,4 +1,5 @@
 """Plain data shared by the analysis, the library and the export."""
+
 from dataclasses import dataclass, field
 from pathlib import Path
 

@@ -1,10 +1,11 @@
 """Reading and writing a poem file of any supported type: DOCX or TXT."""
-import os
+
 from pathlib import Path
 
 from core.models import PoemDocument
 from core.storage.docx_files import read_docx, write_docx
 from core.text.poem_text import read_txt
+from helpers.files import replacing
 
 POEM_SUFFIX = ".docx"
 TEXT_SUFFIX = ".txt"
@@ -36,6 +37,5 @@ def write_poem(path: Path, poem: PoemDocument) -> None:
         data = text.encode(poem.encoding)
     except UnicodeEncodeError:
         data = text.encode("utf-8")
-    temp = path.with_name(path.name + ".tmp")
-    temp.write_bytes(data)
-    os.replace(temp, path)
+    with replacing(path) as temporary:
+        temporary.write_bytes(data)

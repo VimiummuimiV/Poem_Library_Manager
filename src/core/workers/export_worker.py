@@ -1,4 +1,5 @@
 """Background DOCX export using separate processes for document creation."""
+
 from pathlib import Path
 
 from PyQt6.QtCore import QThread, pyqtSignal

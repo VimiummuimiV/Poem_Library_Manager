@@ -1,4 +1,5 @@
 """The tree model of the library: folders and poems in natural order, duplicates and the open file."""
+
 import os
 from pathlib import Path
 
@@ -45,6 +46,7 @@ class LibraryModel(QStandardItemModel):
 
     rename_requested = pyqtSignal(object, str)
     poem_count_changed = pyqtSignal(int)
+    marks_changed = pyqtSignal()  # only the drawing changes: a layoutChanged would lay the whole tree out again
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -92,7 +94,11 @@ class LibraryModel(QStandardItemModel):
             current /= part
             wanted = os.path.normcase(current)  # Windows paths compare ignoring case
             item = next(
-                (item.child(row) for row in range(item.rowCount()) if os.path.normcase(item.child(row).data(_PATH_ROLE)) == wanted),
+                (
+                    item.child(row)
+                    for row in range(item.rowCount())
+                    if os.path.normcase(item.child(row).data(_PATH_ROLE)) == wanted
+                ),
                 None,
             )
             if item is None:
@@ -122,7 +128,7 @@ class LibraryModel(QStandardItemModel):
     def set_duplicates(self, copies: dict[Path, list[Path]]) -> None:
         """Remember the duplicates of every file that has them."""
         self._copies = copies
-        self.layoutChanged.emit()
+        self.marks_changed.emit()
 
     def copies_of(self, path: Path) -> list[Path]:
         """Return the other files with the same poem."""
@@ -131,7 +137,7 @@ class LibraryModel(QStandardItemModel):
     def set_errors(self, counts: dict[Path, int]) -> None:
         """Remember how many misspelled words every file has."""
         self._errors = {path: count for path, count in counts.items() if count}
-        self.layoutChanged.emit()
+        self.marks_changed.emit()
 
     def errors_of(self, path: Path) -> int:
         """Return the number of misspelled words of a file."""
@@ -140,7 +146,7 @@ class LibraryModel(QStandardItemModel):
     def set_open_path(self, path: Path | None) -> None:
         """Mark the file shown in the editor."""
         self.open_path = path
-        self.layoutChanged.emit()
+        self.marks_changed.emit()
 
     def data(self, index, role=Qt.ItemDataRole.DisplayRole):
         """List the duplicates in the tooltip."""
@@ -167,7 +173,12 @@ class LibraryModel(QStandardItemModel):
         item = QStandardItem(load_icon(_icon_name(path, is_folder)), path.name if is_folder else path.stem)
         item.setData(str(path), _PATH_ROLE)
         item.setData(is_folder, _FOLDER_ROLE)
-        flags = Qt.ItemFlag.ItemIsEnabled | Qt.ItemFlag.ItemIsSelectable | Qt.ItemFlag.ItemIsEditable | Qt.ItemFlag.ItemIsDragEnabled
+        flags = (
+            Qt.ItemFlag.ItemIsEnabled
+            | Qt.ItemFlag.ItemIsSelectable
+            | Qt.ItemFlag.ItemIsEditable
+            | Qt.ItemFlag.ItemIsDragEnabled
+        )
         item.setFlags(flags | Qt.ItemFlag.ItemIsDropEnabled if is_folder else flags)
         return item
 

@@ -1,11 +1,20 @@
 """The library screen: a file manager tree of poems next to the poem editor."""
+
 from functools import partial
 from pathlib import Path
 
 from PyQt6.QtCore import QTimer, Qt, pyqtSignal
 from PyQt6.QtWidgets import (
-    QApplication, QFileDialog, QHBoxLayout, QLabel, QMenu, QMessageBox, QSplitter, QStackedWidget, QToolButton,
-    QVBoxLayout, QWidget,
+    QApplication,
+    QFileDialog,
+    QHBoxLayout,
+    QLabel,
+    QMenu,
+    QMessageBox,
+    QSplitter,
+    QStackedWidget,
+    QVBoxLayout,
+    QWidget,
 )
 
 from components.elided_label import ElidedLabel
@@ -69,7 +78,9 @@ class LibraryPage(LibraryCompareMixin, LibraryBatchMixin, LibraryOrderMixin, Lib
         self._count_label.setToolTip("Всего стихов в библиотеке, без сборников")
         new_folder_button = IconButton("line/folder-add-line.svg", "Новая папка")
         new_poem_button = IconButton("line/file-add-line.svg", "Новое стихотворение")
-        self._script_button = IconButton("line/translate-line.svg", "Кириллица и латиница: выделить или транслитерировать")
+        self._script_button = IconButton(
+            "line/translate-line.svg", "Кириллица и латиница: выделить или транслитерировать"
+        )
         self._fold_button = IconButton(*_EXPAND_ALL)
         self._duplicates_button = IconButton("line/file-copy-line.svg", "Дубликаты: найти или искать автоматически")
         archive_button = IconButton("line/archive-line.svg", "Перенос библиотеки: экспорт и импорт ZIP")
@@ -83,22 +94,26 @@ class LibraryPage(LibraryCompareMixin, LibraryBatchMixin, LibraryOrderMixin, Lib
         self._views.addWidget(self.editor)
         self._views.addWidget(self.collection_view)
         script_menu = QMenu(self._script_button)
-        self._script_actions.extend((
-            script_menu.addAction("Выделить все на кириллице", partial(self.select_language, "Cyrillic")),
-            script_menu.addAction("Выделить все на латинице", partial(self.select_language, "Latin")),
-        ))
+        self._script_actions.extend(
+            (
+                script_menu.addAction("Выделить все на кириллице", partial(self.select_language, "Cyrillic")),
+                script_menu.addAction("Выделить все на латинице", partial(self.select_language, "Latin")),
+            )
+        )
         script_menu.addSeparator()
-        self._script_actions.extend((
-            script_menu.addAction("Всё с кириллицы → в латиницу", partial(self.convert_language, "Cyrillic")),
-            script_menu.addAction("Всё с латиницы → в кириллицу", partial(self.convert_language, "Latin")),
-        ))
-        self._script_button.setMenu(script_menu)
-        self._script_button.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
+        self._script_actions.extend(
+            (
+                script_menu.addAction("Всё с кириллицы → в латиницу", partial(self.convert_language, "Cyrillic")),
+                script_menu.addAction("Всё с латиницы → в кириллицу", partial(self.convert_language, "Latin")),
+            )
+        )
+        self._script_button.set_instant_menu(script_menu)
         archive_menu = QMenu(archive_button)
-        self._export_action = archive_menu.addAction(load_icon("line/upload-line.svg"), "Экспорт библиотеки в ZIP…", self.export_archive)
+        self._export_action = archive_menu.addAction(
+            load_icon("line/upload-line.svg"), "Экспорт библиотеки в ZIP…", self.export_archive
+        )
         archive_menu.addAction(load_icon("line/download-line.svg"), "Импорт библиотеки из ZIP…", self.import_archive)
-        archive_button.setMenu(archive_menu)
-        archive_button.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
+        archive_button.set_instant_menu(archive_menu)
         duplicates_menu = QMenu(self._duplicates_button)
         self._find_duplicates_action = duplicates_menu.addAction("Найти дубликаты", self.search_duplicates)
         auto_action = duplicates_menu.addAction("Искать автоматически при запуске и после изменений")
@@ -106,11 +121,17 @@ class LibraryPage(LibraryCompareMixin, LibraryBatchMixin, LibraryOrderMixin, Lib
         auto_action.setCheckable(True)
         auto_action.setChecked(config.get("auto_duplicates"))
         auto_action.toggled.connect(self._set_auto_duplicates)
-        self._duplicates_button.setMenu(duplicates_menu)
-        self._duplicates_button.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
+        self._duplicates_button.set_instant_menu(duplicates_menu)
 
         header_layout = QHBoxLayout()
-        for button in (new_folder_button, new_poem_button, self._script_button, self._duplicates_button, archive_button, self._fold_button):
+        for button in (
+            new_folder_button,
+            new_poem_button,
+            self._script_button,
+            self._duplicates_button,
+            archive_button,
+            self._fold_button,
+        ):
             header_layout.addWidget(button)
         header_layout.addStretch()
         header_layout.addWidget(self._count_label)
@@ -141,7 +162,12 @@ class LibraryPage(LibraryCompareMixin, LibraryBatchMixin, LibraryOrderMixin, Lib
         new_folder_button.clicked.connect(self.tree.create_folder_here)
         new_poem_button.clicked.connect(self.tree.create_poem_here)
         self._fold_button.clicked.connect(self._toggle_folds)
-        for signal in (self.tree.expanded, self.tree.collapsed, self.tree.library.modelReset, self.tree.library.rowsRemoved):
+        for signal in (
+            self.tree.expanded,
+            self.tree.collapsed,
+            self.tree.library.modelReset,
+            self.tree.library.rowsRemoved,
+        ):
             signal.connect(self._update_fold_button)
         self._set_poem_actions_enabled(False)
         self.tree.file_selected.connect(self._open_file)
@@ -209,7 +235,9 @@ class LibraryPage(LibraryCompareMixin, LibraryBatchMixin, LibraryOrderMixin, Lib
         """Open a poem and show its place in the tree: its folders expand and its row scrolls to the middle."""
         self.tree.select_path(path, silent=True)  # first: the folders open even when the poem does not
         self.open_result(path, 1)
-        run_after_delay(self, 0, partial(self.tree.select_path, path, silent=True))  # again, once the page has its final size
+        run_after_delay(
+            self, 0, partial(self.tree.select_path, path, silent=True)
+        )  # again, once the page has its final size
 
     def reload_after_edits_elsewhere(self) -> None:
         """Read the tree, the open files and the duplicates again after files were edited in the review."""
@@ -243,7 +271,9 @@ class LibraryPage(LibraryCompareMixin, LibraryBatchMixin, LibraryOrderMixin, Lib
         return self._root
 
     def reading_list(self) -> tuple[list[Path], Path | None]:
-        """The poems in the order of the tree and the one open in the editor; the open poem is saved first, None when it cannot be."""
+        """The poems in the order of the tree and the one open in the editor; the open poem is saved first, None when
+        it cannot be.
+        """
         if not self.commit():
             return [], None
         opened = self.editor.current_path if self._views.currentWidget() is self.editor else None
@@ -268,17 +298,11 @@ class LibraryPage(LibraryCompareMixin, LibraryBatchMixin, LibraryOrderMixin, Lib
         if not moves:
             return
         selected = self.tree.selected_paths()
-        placeholders = [old.with_name(f"~moving{number}") for number, (old, _) in enumerate(moves)]
-        steps = [(old, placeholder) for (old, _), placeholder in zip(moves, placeholders)]
-        steps += [(placeholder, new) for (_, new), placeholder in zip(moves, placeholders)]
-        for old, new in steps:
-            self.editor.relocate(old, new)
+        self.editor.relocate(moves)
         self.index.move(moves)
         collection_sources.relocate(moves)
-        shown = self.collection_view.path
-        for old, new in moves:
-            if shown is not None and (shown == old or old in shown.parents):
-                self.collection_view.path = new / shown.relative_to(old)
+        if self.collection_view.path is not None:
+            self.collection_view.path = moved_path(self.collection_view.path, moves)
         self.tree.refresh(moves)
         if selected:
             self.tree.select_files([moved_path(path, moves) for path in selected], focus=False)
@@ -304,7 +328,7 @@ class LibraryPage(LibraryCompareMixin, LibraryBatchMixin, LibraryOrderMixin, Lib
 
     def apply_index(self) -> None:
         """Show the current duplicates and misspelled words everywhere."""
-        has_poems = bool(self.index.keys())
+        has_poems = self.index.has_poems()
         self._set_poem_actions_enabled(has_poems)
         duplicates = self.index.duplicates()
         self.tree.library.set_duplicates(duplicates)
@@ -400,7 +424,9 @@ class LibraryPage(LibraryCompareMixin, LibraryBatchMixin, LibraryOrderMixin, Lib
             self.editor.attach_new_file(path)
 
     def _discard_unwritten_poem(self) -> None:
-        """The poem made by typing is empty again: delete its file, without a trace when it never held text, else to the trash."""
+        """The poem made by typing is empty again: delete its file, without a trace when it never held text, else to
+        the trash.
+        """
         sheet = self.editor.sheet
         path = sheet.path
         if path is None or not sheet.is_unwritten():
@@ -457,7 +483,7 @@ class LibraryPage(LibraryCompareMixin, LibraryBatchMixin, LibraryOrderMixin, Lib
             return
         self.index.replace(entries)
         self.apply_index()
-        if self.index.keys() and (config.get("auto_duplicates") or self._duplicates_requested):
+        if self.index.has_poems() and (config.get("auto_duplicates") or self._duplicates_requested):
             self._start_duplicate_search()
 
     def _set_auto_duplicates(self, enabled: bool) -> None:
@@ -476,7 +502,9 @@ class LibraryPage(LibraryCompareMixin, LibraryBatchMixin, LibraryOrderMixin, Lib
         self._duplicate_worker.start()
 
     def _stop_duplicate_worker(self) -> None:
-        """Ask the comparison to stop without waiting: it may be inside one long comparison, and the window must not freeze."""
+        """Ask the comparison to stop without waiting: it may be inside one long comparison, and the window must not
+        freeze.
+        """
         worker = self._duplicate_worker
         if worker is None or not worker.isRunning():
             return
@@ -516,7 +544,11 @@ class LibraryPage(LibraryCompareMixin, LibraryBatchMixin, LibraryOrderMixin, Lib
         """Write the title of the new name into each renamed poem; returns the new titles."""
         if not config.get("sync_file_name"):
             return {}
-        renamed = [new for old, new in moves if name_part(old.stem) != name_part(new.stem) and new.suffix.lower() == POEM_SUFFIX]
+        renamed = [
+            new
+            for old, new in moves
+            if name_part(old.stem) != name_part(new.stem) and new.suffix.lower() == POEM_SUFFIX
+        ]
         titles: dict[Path, str] = {}
         QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
         try:
@@ -533,13 +565,14 @@ class LibraryPage(LibraryCompareMixin, LibraryBatchMixin, LibraryOrderMixin, Lib
         self.index.remove(path)
         self.editor.close_path(path)
         shown = self.collection_view.path
-        if shown is not None and (shown == path or path in shown.parents):
+        if shown is not None and shown.is_relative_to(path):
             self.show_editor()
         self.tree.refresh()
         self.apply_index()
 
     def _on_deletion_finished(self, neighbor: Path | None) -> None:
-        """Continue from the row above the deleted ones: it opens when the open poem went away, else it is only marked."""
+        """Continue from the row above the deleted ones: it opens when the open poem went away, else it is only marked.
+        """
         if neighbor is None:
             return
         if self.editor.current_path is None and neighbor.is_file():

@@ -1,4 +1,5 @@
 """Find, or find and replace, in the open poem; replace in every poem of the library."""
+
 from PyQt6.QtCore import QSignalBlocker, Qt, pyqtSignal
 from PyQt6.QtWidgets import QCheckBox, QFrame, QGridLayout, QLabel, QLineEdit, QPushButton
 

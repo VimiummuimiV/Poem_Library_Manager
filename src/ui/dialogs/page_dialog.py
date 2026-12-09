@@ -1,4 +1,5 @@
 """The page size and margins of every DOCX the program writes and of the sheets on the desk: poems, collections and exports."""
+
 from PyQt6.QtWidgets import QComboBox, QDialog, QDialogButtonBox, QDoubleSpinBox, QFormLayout, QVBoxLayout
 
 from core.page_format import PAGE_SIZES_MM, chosen_page_size
@@ -84,7 +85,6 @@ class PageDialog(QDialog):
     def _select_matching_preset(self) -> None:
         current = tuple(round(box.value(), 2) for box in self._boxes.values())
         matching = [
-            index for index in range(1, self._preset_box.count())
-            if tuple(self._preset_box.itemData(index)) == current
+            index for index in range(1, self._preset_box.count()) if tuple(self._preset_box.itemData(index)) == current
         ]
         self._preset_box.setCurrentIndex(matching[0] if matching else 0)

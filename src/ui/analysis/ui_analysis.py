@@ -1,10 +1,17 @@
 """The analysis screen: scan TXT files, find duplicate poems, preview them."""
+
 from pathlib import Path
 
 from PyQt6.QtCore import QSize, Qt, pyqtSignal
 from PyQt6.QtGui import QBrush, QColor, QFont
 from PyQt6.QtWidgets import (
-    QHBoxLayout, QMessageBox, QPlainTextEdit, QSplitter, QTreeWidget, QTreeWidgetItem, QVBoxLayout,
+    QHBoxLayout,
+    QMessageBox,
+    QPlainTextEdit,
+    QSplitter,
+    QTreeWidget,
+    QTreeWidgetItem,
+    QVBoxLayout,
     QWidget,
 )
 
@@ -189,7 +196,9 @@ class AnalysisPage(AnalysisActionsMixin, QWidget):
         """Rebuild the tree of duplicate groups."""
         self.results_tree.clear()
         duplicate_groups = [group for group in self.groups if len(group) > 1]
-        duplicate_groups.sort(key=lambda group: (-len(group), display_title(group[0].heading, group[0].text).casefold()))
+        duplicate_groups.sort(
+            key=lambda group: (-len(group), display_title(group[0].heading, group[0].text).casefold())
+        )
         highlight = self.highlight_button.isChecked()
         export_icon = load_icon("line/check-line.svg", _EXPORT_COLOR)
         duplicate_icon = load_icon("line/file-copy-line.svg", _DUPLICATE_COLOR)
@@ -208,10 +217,15 @@ class AnalysisPage(AnalysisActionsMixin, QWidget):
                     parent.setBackground(column, QBrush(_GROUP_TINT))
             for index, occurrence in enumerate(group):
                 exported = index == 0
-                child = QTreeWidgetItem([
-                    occurrence.heading, occurrence.path.stem, str(occurrence.block_number),
-                    self.display_folder(occurrence.path), "В экспорт" if exported else "Дубликат",
-                ])
+                child = QTreeWidgetItem(
+                    [
+                        occurrence.heading,
+                        occurrence.path.stem,
+                        str(occurrence.block_number),
+                        self.display_folder(occurrence.path),
+                        "В экспорт" if exported else "Дубликат",
+                    ]
+                )
                 child.setIcon(4, export_icon if exported else duplicate_icon)
                 child.setToolTip(1, str(occurrence.path))
                 child.setData(0, Qt.ItemDataRole.UserRole, occurrence)

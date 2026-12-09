@@ -1,4 +1,5 @@
 """Background change of many poem files."""
+
 from collections.abc import Callable
 from pathlib import Path
 
@@ -16,7 +17,10 @@ class BatchWorker(QThread):
     progress = pyqtSignal(int)
 
     def __init__(
-        self, paths: list[Path], change: Callable[[PoemDocument], PoemDocument], rename: Callable[[str], str] | None,
+        self,
+        paths: list[Path],
+        change: Callable[[PoemDocument], PoemDocument],
+        rename: Callable[[str], str] | None,
         root: Path,
     ):
         super().__init__()

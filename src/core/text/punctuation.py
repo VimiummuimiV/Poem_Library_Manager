@@ -1,4 +1,5 @@
 """Punctuation fixes: the dash rules, the space after a comma and the ellipsis character."""
+
 import re
 
 from core.text.dashes import dash_edits
@@ -23,7 +24,8 @@ def comma_edits(text: str) -> list[Edit]:
 
 
 def typographic_quote(before: str, style: str, cyrillic: bool) -> str:
-    """Return the quote of a style for a typed straight one: opening at the start of a line and after a space, a dash or a bracket, else closing.
+    """Return the quote of a style for a typed straight one: opening at the start of a line and after a space, a dash
+    or a bracket, else closing.
 
     The automatic style takes „…” for Latin text and «…» for Cyrillic text; an unknown style is the automatic one.
     """
@@ -39,16 +41,18 @@ def ellipsis_edits(text: str) -> list[Edit]:
 
 def punctuation_finder(dashes: bool = True, commas: bool = True, ellipsis: bool = True) -> EditFinder:
     """Return a finder of the chosen fixes; an earlier fix wins where two of them touch the same text."""
-    steps = [step for step, wanted in ((dash_edits, dashes), (comma_edits, commas), (ellipsis_edits, ellipsis)) if wanted]
+    steps = [
+        step for step, wanted in ((dash_edits, dashes), (comma_edits, commas), (ellipsis_edits, ellipsis)) if wanted
+    ]
 
     def find_edits(text: str) -> list[Edit]:
         edits: list[Edit] = []
         for step in steps:
             edits.extend(
-                edit for edit in step(text)
+                edit
+                for edit in step(text)
                 if not any(edit[0] < other_end and other_start < edit[1] for other_start, other_end, _ in edits)
             )
         return sorted(edits)
 
     return find_edits
-

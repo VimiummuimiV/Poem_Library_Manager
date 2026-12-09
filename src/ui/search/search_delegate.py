@@ -1,4 +1,5 @@
 """Draws the rich-text rows of the search results."""
+
 from PyQt6.QtCore import QSize, Qt
 from PyQt6.QtGui import QAbstractTextDocumentLayout, QFont, QPalette, QTextDocument, QTextOption
 from PyQt6.QtWidgets import QStyle, QStyledItemDelegate, QStyleOptionViewItem
@@ -32,7 +33,9 @@ class HtmlDelegate(QStyledItemDelegate):
         context.palette.setColor(QPalette.ColorRole.Text, options.palette.color(color_role))
         painter.save()
         painter.setClipRect(options.rect)
-        painter.translate(options.rect.left(), options.rect.top() + (options.rect.height() - document.size().height()) / 2)
+        painter.translate(
+            options.rect.left(), options.rect.top() + (options.rect.height() - document.size().height()) / 2
+        )
         document.documentLayout().draw(painter, context)
         painter.restore()
 

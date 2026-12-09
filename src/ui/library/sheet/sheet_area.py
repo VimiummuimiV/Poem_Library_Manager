@@ -1,9 +1,18 @@
 """A desk with poem sheets on it: scrolling and zoom of the view, the text keeps its font size."""
+
 from PyQt6.QtCore import QPoint, QPointF, QRectF, Qt, pyqtSignal
 from PyQt6.QtGui import QPainter, QTransform
 from PyQt6.QtWidgets import (
-    QAbstractScrollArea, QGraphicsScene, QGraphicsView, QHBoxLayout, QLabel, QScrollBar, QSlider, QToolButton,
-    QVBoxLayout, QWidget,
+    QAbstractScrollArea,
+    QGraphicsScene,
+    QGraphicsView,
+    QHBoxLayout,
+    QLabel,
+    QScrollBar,
+    QSlider,
+    QToolButton,
+    QVBoxLayout,
+    QWidget,
 )
 
 from components.auto_repeat import repeat_while_held
@@ -112,7 +121,8 @@ class SheetArea(QWidget):
         self._view.setAlignment(Qt.AlignmentFlag.AlignHCenter | Qt.AlignmentFlag.AlignTop)
         self._view.setTransformationAnchor(QGraphicsView.ViewportAnchor.NoAnchor)
         self._view.setRenderHints(
-            QPainter.RenderHint.Antialiasing | QPainter.RenderHint.TextAntialiasing
+            QPainter.RenderHint.Antialiasing
+            | QPainter.RenderHint.TextAntialiasing
             | QPainter.RenderHint.SmoothPixmapTransform
         )
         self.state_label = QLabel()
@@ -122,7 +132,9 @@ class SheetArea(QWidget):
         self.selection_label.setObjectName("mutedLabel")
         self.language_label = QLabel()
         self.language_label.setObjectName("mutedLabel")
-        self.error_badge = BadgeButton("line/error-warning-line.svg", "Ошибок: {count}. Проверить орфографию (F7)", "errorBadge", "spelling_error")
+        self.error_badge = BadgeButton(
+            "line/error-warning-line.svg", "Ошибок: {count}. Проверить орфографию (F7)", "errorBadge", "spelling_error"
+        )
         fit_button = IconButton("line/expand-width-line.svg", "Масштаб по ширине")
         smaller_button = IconButton("line/subtract-line.svg", "Уменьшить (Ctrl −, Ctrl + колесо)")
         larger_button = IconButton("line/add-line.svg", "Увеличить (Ctrl +, Ctrl + колесо)")

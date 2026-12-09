@@ -1,4 +1,5 @@
 """Background comparison of the library poems with each other."""
+
 from pathlib import Path
 
 from PyQt6.QtCore import QThread, pyqtSignal

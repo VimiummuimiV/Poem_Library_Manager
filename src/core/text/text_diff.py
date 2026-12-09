@@ -1,4 +1,5 @@
 """Which parts of a text a change replaced: found by line, then by word inside the lines that differ."""
+
 import re
 from difflib import SequenceMatcher
 from typing import NamedTuple
@@ -26,7 +27,9 @@ def _line_starts(lines: list[str]) -> list[int]:
 def _changes_in_line(old: str, old_base: int, new: str, new_base: int) -> list[Change]:
     old_spans = [match.span() for match in _TOKEN.finditer(old)]
     new_spans = [match.span() for match in _TOKEN.finditer(new)]
-    matcher = SequenceMatcher(None, [old[start:end] for start, end in old_spans], [new[start:end] for start, end in new_spans], autojunk=False)
+    matcher = SequenceMatcher(
+        None, [old[start:end] for start, end in old_spans], [new[start:end] for start, end in new_spans], autojunk=False
+    )
     found = []
     for tag, old_first, old_last, new_first, new_last in matcher.get_opcodes():
         if tag != "equal":
@@ -43,16 +46,34 @@ def changes_between(old: str, new: str) -> list[Change]:
     old_lines, new_lines = old.split("\n"), new.split("\n")
     old_starts, new_starts = _line_starts(old_lines), _line_starts(new_lines)
     found = []
-    for tag, old_first, old_last, new_first, new_last in SequenceMatcher(None, old_lines, new_lines, autojunk=False).get_opcodes():
+    for tag, old_first, old_last, new_first, new_last in SequenceMatcher(
+        None, old_lines, new_lines, autojunk=False
+    ).get_opcodes():
         if tag == "equal":
             continue
         paired = min(old_last - old_first, new_last - new_first)
         for offset in range(paired):
             old_line, new_line = old_first + offset, new_first + offset
-            found += _changes_in_line(old_lines[old_line], old_starts[old_line], new_lines[new_line], new_starts[new_line])
+            found += _changes_in_line(
+                old_lines[old_line], old_starts[old_line], new_lines[new_line], new_starts[new_line]
+            )
         # a line the other text has no partner for is a change as a whole
         for line in range(old_first + paired, old_last):
-            found.append(Change(old_starts[line], old_starts[line] + len(old_lines[line]), new_starts[new_first + paired], new_starts[new_first + paired]))
+            found.append(
+                Change(
+                    old_starts[line],
+                    old_starts[line] + len(old_lines[line]),
+                    new_starts[new_first + paired],
+                    new_starts[new_first + paired],
+                )
+            )
         for line in range(new_first + paired, new_last):
-            found.append(Change(old_starts[old_first + paired], old_starts[old_first + paired], new_starts[line], new_starts[line] + len(new_lines[line])))
+            found.append(
+                Change(
+                    old_starts[old_first + paired],
+                    old_starts[old_first + paired],
+                    new_starts[line],
+                    new_starts[line] + len(new_lines[line]),
+                )
+            )
     return found

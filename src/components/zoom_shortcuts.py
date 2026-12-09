@@ -1,4 +1,5 @@
 """The zoom keys of a window or screen: Ctrl +, Ctrl - and Ctrl 0."""
+
 from collections.abc import Callable
 from functools import partial
 

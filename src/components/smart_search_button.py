@@ -1,4 +1,5 @@
 """The switch of the smart search, one setting for the library search and the search in a poem."""
+
 from PyQt6.QtCore import QObject, pyqtSignal
 
 from components.icon_button import IconButton

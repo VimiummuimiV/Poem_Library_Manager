@@ -1,10 +1,19 @@
 """The main window: a module bar on the left (analysis, library, batch review) and the module screens."""
+
 from pathlib import Path
 
 from PyQt6.QtCore import QByteArray, Qt
 from PyQt6.QtGui import QKeySequence, QShortcut
 from PyQt6.QtWidgets import (
-    QApplication, QButtonGroup, QDialog, QFrame, QHBoxLayout, QMainWindow, QStackedWidget, QVBoxLayout, QWidget,
+    QApplication,
+    QButtonGroup,
+    QDialog,
+    QFrame,
+    QHBoxLayout,
+    QMainWindow,
+    QStackedWidget,
+    QVBoxLayout,
+    QWidget,
 )
 
 from components.icon_button import IconButton
@@ -32,8 +41,21 @@ _REVIEW_PAGE = 2
 _LAST_RESTORED_PAGE = _LIBRARY_PAGE
 
 
+def _sidebar_button(icon_name: str, tooltip: str, *, checkable: bool = False) -> IconButton:
+    return IconButton(
+        icon_name,
+        tooltip,
+        checkable=checkable,
+        size=_SIDEBAR_BUTTON_SIZE,
+        icon_size=_SIDEBAR_ICON_SIZE,
+        object_name="sidebarButton",
+    )
+
+
 class MainWindow(QMainWindow):
-    """Hosts the analysis, library and review modules; it shows itself at once, and the loading screen covers it while the pages are built."""
+    """Hosts the analysis, library and review modules; it shows itself at once, and the loading screen covers it while
+    the pages are built.
+    """
 
     def __init__(self, loading: LoadingScreen):
         super().__init__()
@@ -63,10 +85,7 @@ class MainWindow(QMainWindow):
         sidebar.setObjectName("sidebar")
         sidebar.setFixedWidth(_SIDEBAR_WIDTH)
         sidebar_layout = QVBoxLayout(sidebar)
-        search_button = IconButton(
-            "line/search-line.svg", "Поиск по всем стихам (Ctrl+Shift+F)", size=_SIDEBAR_BUTTON_SIZE,
-            icon_size=_SIDEBAR_ICON_SIZE, object_name="sidebarButton",
-        )
+        search_button = _sidebar_button("line/search-line.svg", "Поиск по всем стихам (Ctrl+Shift+F)")
         sidebar_layout.addWidget(search_button)
         sidebar_layout.addSpacing(8)
         group = QButtonGroup(self)
@@ -76,37 +95,19 @@ class MainWindow(QMainWindow):
             ("line/check-double-line.svg", "Проверка пакетной обработки: файлы до и после, с правкой"),
         )
         for page_index, (icon_name, tooltip) in enumerate(modules):
-            button = IconButton(
-                icon_name, tooltip, checkable=True, size=_SIDEBAR_BUTTON_SIZE,
-                icon_size=_SIDEBAR_ICON_SIZE, object_name="sidebarButton",
-            )
+            button = _sidebar_button(icon_name, tooltip, checkable=True)
             group.addButton(button, page_index)
             sidebar_layout.addWidget(button)
         sidebar_layout.addStretch()
-        guide_button = IconButton(
-            "line/information-line.svg", "Справка (F1)", size=_SIDEBAR_BUTTON_SIZE,
-            icon_size=_SIDEBAR_ICON_SIZE, object_name="sidebarButton",
-        )
+        guide_button = _sidebar_button("line/information-line.svg", "Справка (F1)")
         sidebar_layout.addWidget(guide_button)
-        self._update_button = IconButton(
-            "line/refresh-line.svg", "Проверить обновления", size=_SIDEBAR_BUTTON_SIZE,
-            icon_size=_SIDEBAR_ICON_SIZE, object_name="sidebarButton",
-        )
+        self._update_button = _sidebar_button("line/refresh-line.svg", "Проверить обновления")
         sidebar_layout.addWidget(self._update_button)
-        read_button = IconButton(
-            "line/book-open-line.svg", "Режим чтения (F11)", size=_SIDEBAR_BUTTON_SIZE,
-            icon_size=_SIDEBAR_ICON_SIZE, object_name="sidebarButton",
-        )
+        read_button = _sidebar_button("line/book-open-line.svg", "Режим чтения (F11)")
         sidebar_layout.addWidget(read_button)
-        page_button = IconButton(
-            "line/page-margin-line.svg", "Формат и поля страницы: для листов и всех DOCX", size=_SIDEBAR_BUTTON_SIZE,
-            icon_size=_SIDEBAR_ICON_SIZE, object_name="sidebarButton",
-        )
+        page_button = _sidebar_button("line/page-margin-line.svg", "Формат и поля страницы: для листов и всех DOCX")
         sidebar_layout.addWidget(page_button)
-        theme_button = IconButton(
-            "line/contrast-2-line.svg", "Тема: светлая / тёмная", size=_SIDEBAR_BUTTON_SIZE,
-            icon_size=_SIDEBAR_ICON_SIZE, object_name="sidebarButton",
-        )
+        theme_button = _sidebar_button("line/contrast-2-line.svg", "Тема: светлая / тёмная")
         sidebar_layout.addWidget(theme_button)
 
         workspace = QWidget()
@@ -189,7 +190,7 @@ class MainWindow(QMainWindow):
         self._search_panel.toggle_panel(selected)
 
     def _open_search_result(self, path, line: int) -> None:
-        self._modules.button(1).click()
+        self._modules.button(_LIBRARY_PAGE).click()
         self._library_page.open_result(path, line)
 
     def _toggle_reading(self) -> None:
@@ -233,7 +234,7 @@ class MainWindow(QMainWindow):
             self._library_page.reload()
             return
         self._library_page.show_folder(folder)
-        self._modules.button(1).click()
+        self._modules.button(_LIBRARY_PAGE).click()
 
     def _on_dictionary_failed(self, error: str) -> None:
         self._show_status(f"Словарь орфографии не загрузился: {error}")

@@ -1,4 +1,5 @@
 """A label that shortens its text in the middle instead of forcing the window wide."""
+
 from PyQt6.QtCore import Qt
 from PyQt6.QtWidgets import QLabel, QSizePolicy
 

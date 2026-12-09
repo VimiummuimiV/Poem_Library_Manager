@@ -1,4 +1,5 @@
 """Reading a collection: the list of its poems on the left, one poem sheet on the right."""
+
 from pathlib import Path
 
 from PyQt6.QtCore import Qt, QUrl, pyqtSignal
@@ -40,7 +41,9 @@ class CollectionView(QWidget):
         self._titles_box.setChecked(ui_state.get("collection_titles", True))
         self._source_button = IconButton("line/file-edit-line.svg", "Править этот стих в редакторе")
         self._edit_button = IconButton("line/file-list-3-line.svg", "Изменить состав сборника…")
-        self._rebuild_button = IconButton("line/refresh-line.svg", "Пересобрать из тех же файлов, с их нынешним текстом")
+        self._rebuild_button = IconButton(
+            "line/refresh-line.svg", "Пересобрать из тех же файлов, с их нынешним текстом"
+        )
         export_button = IconButton("line/download-line.svg", "Экспортировать сборник: PDF, IDML, EPUB, FB2, HTML, TXT…")
         word_button = IconButton("line/external-link-line.svg", "Открыть файл в Word")
         close_button = IconButton("line/close-line.svg", "Вернуться к редактору")
@@ -51,8 +54,17 @@ class CollectionView(QWidget):
 
         header_layout = QHBoxLayout()
         header_layout.addWidget(self._name_label, 1)
-        for widget in (previous_button, next_button, self._titles_box, self._source_button,
-                       self._edit_button, self._rebuild_button, export_button, word_button, close_button):
+        for widget in (
+            previous_button,
+            next_button,
+            self._titles_box,
+            self._source_button,
+            self._edit_button,
+            self._rebuild_button,
+            export_button,
+            word_button,
+            close_button,
+        ):
             header_layout.addWidget(widget)
         splitter = QSplitter(Qt.Orientation.Horizontal)
         splitter.addWidget(self._list)

@@ -1,4 +1,5 @@
 """A small counter badge with an icon, for the duplicates and the errors of a poem."""
+
 from PyQt6.QtCore import QSize, Qt
 from PyQt6.QtGui import QColor
 from PyQt6.QtWidgets import QToolButton

@@ -1,11 +1,12 @@
 """Update dialog: the release notes (commit messages) of the available update and the choice to install it."""
+
 from html import escape
 
 from PyQt6.QtCore import QUrl
 from PyQt6.QtGui import QDesktopServices
 from PyQt6.QtWidgets import QHBoxLayout, QLabel, QPushButton, QVBoxLayout
 
-from components.scaled_dialog import ScaledTextDialog, ZoomableTextBrowser
+from components.scaled_dialog import ScaledTextDialog
 from core.web.updater import UpdateInfo, changes_url, installed_commit, short_commit
 
 
@@ -23,8 +24,7 @@ def _notes_html(info: UpdateInfo) -> str:
     if info.outside_paths:
         files = ", ".join(info.outside_paths)
         paragraphs.append(
-            f"<p>Изменились и файлы вне папки приложения ({escape(files)}): "
-            f"запустите скрипт установки заново.</p>"
+            f"<p>Изменились и файлы вне папки приложения ({escape(files)}): запустите скрипт установки заново.</p>"
         )
     return "".join(paragraphs)
 
@@ -32,16 +32,9 @@ def _notes_html(info: UpdateInfo) -> str:
 class UpdateDialog(ScaledTextDialog):
     """Shows what an update changes; accepted when the user chooses to install it."""
 
-    _SIZE = (560, 420)
-    _MINIMUM_HEIGHT = 280
-    _ZOOM_KEY = "update_zoom"
-
     def __init__(self, info: UpdateInfo, parent=None):
-        super().__init__(parent)
+        super().__init__("update_zoom", (560, 420), 280, parent)
         self.setWindowTitle("Доступно обновление")
-        self._notes = ZoomableTextBrowser()
-        self._notes.setHtml(_notes_html(info))
-        zoom_label = QLabel()
         github_button = QPushButton("GitHub")
         github_button.setAutoDefault(False)
         github_button.clicked.connect(lambda: QDesktopServices.openUrl(QUrl(changes_url(info))))
@@ -60,10 +53,7 @@ class UpdateDialog(ScaledTextDialog):
         main_layout.addWidget(
             QLabel(f"Изменения: {short_commit(installed_commit() or '')} → {short_commit(info.latest_commit)}")
         )
-        main_layout.addWidget(self._notes, 1)
-        main_layout.addWidget(zoom_label)
+        main_layout.addWidget(self.add_browser(_notes_html(info)), 1)
+        main_layout.addWidget(self.zoom_label)
         main_layout.addLayout(button_layout)
-        self._setup_zoom(zoom_label)
-
-    def _zoom_browsers(self) -> list[ZoomableTextBrowser]:
-        return [self._notes]
+        self.setup_zoom()

@@ -52,7 +52,7 @@ def capitalization_edits(text: str, previous_paragraph: str | None, mode: str) -
             sentence_ended = False
         elif character in _ENDINGS:
             sentence_ended = True
-        elif not sentence_ended or character not in _CLOSING_MARKS and not character.isspace():
+        elif character not in _CLOSING_MARKS and not character.isspace():
             sentence_ended = False
     return edits
 

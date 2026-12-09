@@ -1,10 +1,9 @@
 """A collection as one plain text file."""
+
 from pathlib import Path
 
 from core.models import PoemDocument
-from core.storage.book_export.export_options import (
-    CONTENTS_HEADING, ExportOptions, poem_title, split_stanzas,
-)
+from core.storage.book_export.export_options import CONTENTS_HEADING, ExportOptions, poem_title, split_stanzas
 
 _NEWLINE = "\r\n"
 _POEM_GAP = 3  # empty lines between poems

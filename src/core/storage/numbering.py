@@ -1,4 +1,5 @@
 """The order of the poems in a folder, kept as a number in front of the file name: "3. Title"."""
+
 import re
 from dataclasses import replace
 from pathlib import Path
@@ -70,7 +71,7 @@ def next_number(folder: Path, ignored: Path | None = None) -> int:
 def free_numbers(folder: Path, ignored: Path | None = None) -> list[int]:
     """Return the unused numbers: the next one first, then the gaps."""
     taken = taken_numbers(folder, ignored)
-    last = next_number(folder, ignored)
+    last = max(taken, default=0) + 1
     return [last, *(number for number in range(1, last) if number not in taken)]
 
 

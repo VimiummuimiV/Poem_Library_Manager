@@ -1,8 +1,18 @@
 """Export a collection to other formats: which formats, where, and how the pages look."""
+
 from pathlib import Path
 
 from PyQt6.QtWidgets import (
-    QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFileDialog, QFormLayout, QHBoxLayout, QLineEdit, QVBoxLayout, QWidget,
+    QCheckBox,
+    QComboBox,
+    QDialog,
+    QDialogButtonBox,
+    QFileDialog,
+    QFormLayout,
+    QHBoxLayout,
+    QLineEdit,
+    QVBoxLayout,
+    QWidget,
 )
 
 from components.icon_button import IconButton
@@ -10,7 +20,11 @@ from core.page_format import chosen_page_size
 from core.state import collection_sources
 from core.state.ui_state import ui_state
 from core.storage.book_export.export_options import (
-    FORMATS, PLACEMENT_CONTINUOUS, PLACEMENT_NEW_PAGE, PLACEMENTS, ExportOptions,
+    FORMATS,
+    PLACEMENT_CONTINUOUS,
+    PLACEMENT_NEW_PAGE,
+    PLACEMENTS,
+    ExportOptions,
 )
 from core.storage.collection_files import CollectionOptions
 from core.storage.docx_files import MARGIN_SETTINGS
@@ -55,9 +69,11 @@ class BookExportDialog(QDialog):
         self._contents_box = QComboBox()
         for key, label in _CONTENTS_CHOICES:
             self._contents_box.addItem(label, key)
-        self._contents_box.setCurrentIndex(self._contents_box.findData(
-            _CONTENTS_NONE if not look.contents else _CONTENTS_END if look.contents_at_end else _CONTENTS_START,
-        ))
+        self._contents_box.setCurrentIndex(
+            self._contents_box.findData(
+                _CONTENTS_NONE if not look.contents else _CONTENTS_END if look.contents_at_end else _CONTENTS_START
+            )
+        )
         self._gap_box = QCheckBox("Пустая строка после названия")
         self._gap_box.setChecked(look.blank_after_title)
         for widget in (self._placement_box, self._numbers_box):
@@ -109,14 +125,21 @@ class BookExportDialog(QDialog):
         """The look of the book; the page size and the margins are the ones of the page settings."""
         margins = tuple(config.get(MARGIN_SETTINGS[side]) for side in ("top", "bottom", "left", "right"))
         return ExportOptions(
-            margins_cm=margins, author=self._author_edit.text().strip(), page_size=chosen_page_size(),
-            page_numbers=self._numbers_box.isChecked(), placement=self._placement_box.currentData(),
-            titles=self._titles_box.isChecked(), contents=self._contents_box.currentData() != _CONTENTS_NONE,
-            contents_at_end=self._contents_box.currentData() == _CONTENTS_END, blank_after_title=self._gap_box.isChecked(),
+            margins_cm=margins,
+            author=self._author_edit.text().strip(),
+            page_size=chosen_page_size(),
+            page_numbers=self._numbers_box.isChecked(),
+            placement=self._placement_box.currentData(),
+            titles=self._titles_box.isChecked(),
+            contents=self._contents_box.currentData() != _CONTENTS_NONE,
+            contents_at_end=self._contents_box.currentData() == _CONTENTS_END,
+            blank_after_title=self._gap_box.isChecked(),
         )
 
     def _update_state(self) -> None:
-        paged = any(export_format.paged and self._format_boxes[export_format.key].isChecked() for export_format in FORMATS)
+        paged = any(
+            export_format.paged and self._format_boxes[export_format.key].isChecked() for export_format in FORMATS
+        )
         for widget in (self._placement_box, self._numbers_box):
             widget.setEnabled(paged)
         self._buttons.button(QDialogButtonBox.StandardButton.Ok).setEnabled(bool(self.keys()))
@@ -129,8 +152,12 @@ class BookExportDialog(QDialog):
     def _accept(self) -> None:
         if not self._folder_edit.text().strip():
             return
-        ui_state.set(_STATE_KEY, {
-            "formats": self.keys(), "author": self._author_edit.text().strip(),
-            "page_numbers": self._numbers_box.isChecked(),
-        })
+        ui_state.set(
+            _STATE_KEY,
+            {
+                "formats": self.keys(),
+                "author": self._author_edit.text().strip(),
+                "page_numbers": self._numbers_box.isChecked(),
+            },
+        )
         self.accept()

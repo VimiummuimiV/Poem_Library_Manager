@@ -1,4 +1,7 @@
-"""Moving a library to another computer: one ZIP with the poem files, the folders, the recipes of the collections and the added words."""
+"""Moving a library to another computer: one ZIP with the poem files, the folders, the recipes of the collections and
+the added words.
+"""
+
 import json
 import zipfile
 from dataclasses import asdict
@@ -29,7 +32,9 @@ def default_archive_name() -> str:
 
 
 def export_library(root: Path, target: Path) -> int:
-    """Write every poem and collection below root, with the empty folders and collection recipes; returns the file count."""
+    """Write every poem and collection below root, with the empty folders and collection recipes;
+    returns the file count.
+    """
     files = list_poems([root])
     if not any(not is_collection(path) for path in files):
         raise ArchiveError("В библиотеке нет стихотворений для экспорта.")
@@ -75,7 +80,11 @@ def find_conflicts(source: Path, target: Path) -> list[Path]:
     """Return the files of the archive that already exist in the target folder."""
     with zipfile.ZipFile(source) as archive:
         _manifest(archive)
-        return [target / name[len(_FILES_FOLDER):] for name in _members(archive) if (target / name[len(_FILES_FOLDER):]).exists()]
+        return [
+            target / name[len(_FILES_FOLDER) :]
+            for name in _members(archive)
+            if (target / name[len(_FILES_FOLDER) :]).exists()
+        ]
 
 
 def import_library(source: Path, target: Path, on_conflict: str) -> tuple[int, int]:
@@ -91,7 +100,7 @@ def import_library(source: Path, target: Path, on_conflict: str) -> tuple[int, i
         for folder in manifest["folders"]:
             _safe_path(root, portable_path(folder)).mkdir(parents=True, exist_ok=True)
         for name in _members(archive):
-            relative = name[len(_FILES_FOLDER):]
+            relative = name[len(_FILES_FOLDER) :]
             destination = _safe_path(root, relative)
             if destination.exists():
                 if on_conflict == SKIP:

@@ -1,4 +1,5 @@
 """Dialog text zoom and window size that follows it, capped to a share of the screen."""
+
 from PyQt6.QtCore import Qt, pyqtSignal
 from PyQt6.QtGui import QFont
 from PyQt6.QtWidgets import QDialog, QLabel, QTextBrowser, QWidget
@@ -27,61 +28,38 @@ class ZoomableTextBrowser(QTextBrowser):
             super().wheelEvent(event)
 
 
-def fit_scaled_dialog(
-    dialog: QWidget,
-    base_width: int,
-    base_height: int,
-    zoom_percent: int,
-    *,
-    minimum_width: int = 0,
-    minimum_height: int = 0,
-    screen_share: float = _SCREEN_SHARE,
-) -> None:
-    """Size the dialog from the base size and zoom; keep it on the screen and under screen_share of the available area."""
-    area = dialog.screen().availableGeometry()
-    scale = zoom_percent / 100
-    width = min(max(int(base_width * scale), minimum_width), int(area.width() * screen_share))
-    height = min(max(int(base_height * scale), minimum_height), int(area.height() * screen_share))
-    frame = dialog.frameGeometry()
-    center = frame.center()
-    dialog.resize(width, height)
-    if dialog.isVisible():
-        # grow and shrink around the middle, and stay on the screen
-        frame = dialog.frameGeometry()
-        frame.moveCenter(center)
-        left = max(area.left(), min(frame.left(), area.right() + 1 - frame.width()))
-        top = max(area.top(), min(frame.top(), area.bottom() + 1 - frame.height()))
-        dialog.move(left, top)
-
-
 class ScaledTextDialog(QDialog):
-    """QDialog with remembered text zoom, shortcuts, and a window size that follows the zoom.
+    """A dialog of text pages with a remembered text size; the window grows and shrinks with it.
 
-    Subclasses set _SIZE, _MINIMUM_HEIGHT, _ZOOM_KEY; implement _zoom_browsers() and may
-    override _zoom_minimum_width(). Call _setup_zoom(label) after the layout is built.
+    A subclass makes its pages with add_browser, puts them and zoom_label in a layout, then calls setup_zoom.
     """
 
-    _SIZE = (560, 420)
-    _MINIMUM_HEIGHT = 280
-    _ZOOM_KEY = "dialog_zoom"
+    def __init__(self, zoom_key: str, size: tuple[int, int], minimum_height: int, parent: QWidget | None = None):
+        super().__init__(parent)
+        self._zoom_key = zoom_key
+        self._base_size = size
+        self._base_minimum_height = minimum_height
+        self._zoom = ui_state.get(zoom_key, _DEFAULT_ZOOM)
+        self._browsers: list[ZoomableTextBrowser] = []
+        self.zoom_label = QLabel()
+        self.zoom_label.setObjectName("mutedLabel")
 
-    def _setup_zoom(self, label: QLabel) -> None:
-        """Wire shortcuts, load the stored zoom and apply it. Call once the content is ready."""
-        self._zoom_label = label
-        self._zoom_label.setObjectName("mutedLabel")
-        self._zoom = ui_state.get(self._ZOOM_KEY, _DEFAULT_ZOOM)
-        for browser in self._zoom_browsers():
-            browser.zoom_requested.connect(self._step_zoom)
+    def add_browser(self, html: str) -> ZoomableTextBrowser:
+        """Make a text page that follows the zoom."""
+        browser = ZoomableTextBrowser()
+        browser.setHtml(html)
+        browser.zoom_requested.connect(self._step_zoom)
+        self._browsers.append(browser)
+        return browser
+
+    def setup_zoom(self) -> None:
+        """Wire the shortcuts and size the text and the window; call once the content is laid out."""
         add_zoom_shortcuts(self, self._step_zoom, self._reset_zoom)
         self._apply_zoom()
         self._fit_window()
 
-    def _zoom_browsers(self) -> list[ZoomableTextBrowser]:
-        """The text browsers whose default font follows the zoom."""
-        raise NotImplementedError
-
-    def _zoom_minimum_width(self) -> int:
-        """Extra lower bound for the window width (for example the tab bar)."""
+    def minimum_content_width(self) -> int:
+        """The width the window must not go below, for example that of a tab bar."""
         return 0
 
     def showEvent(self, event):
@@ -97,21 +75,28 @@ class ScaledTextDialog(QDialog):
 
     def _set_zoom(self, percent: int) -> None:
         self._zoom = max(_ZOOM_LIMITS[0], min(_ZOOM_LIMITS[1], percent))
-        ui_state.set(self._ZOOM_KEY, self._zoom)
+        ui_state.set(self._zoom_key, self._zoom)
         self._apply_zoom()
         self._fit_window()
 
     def _fit_window(self) -> None:
-        """Size the window with the text; the screen limits the growth."""
-        fit_scaled_dialog(
-            self, self._SIZE[0], self._SIZE[1], self._zoom,
-            minimum_width=self._zoom_minimum_width(),
-            minimum_height=self._MINIMUM_HEIGHT,
-        )
+        """Size the window with the text, around its middle, within a share of the screen."""
+        area = self.screen().availableGeometry()
+        scale = self._zoom / 100
+        width = max(int(self._base_size[0] * scale), self.minimum_content_width())
+        height = max(int(self._base_size[1] * scale), self._base_minimum_height)
+        center = self.frameGeometry().center()
+        self.resize(min(width, int(area.width() * _SCREEN_SHARE)), min(height, int(area.height() * _SCREEN_SHARE)))
+        if self.isVisible():
+            frame = self.frameGeometry()
+            frame.moveCenter(center)
+            left = max(area.left(), min(frame.left(), area.right() + 1 - frame.width()))
+            top = max(area.top(), min(frame.top(), area.bottom() + 1 - frame.height()))
+            self.move(left, top)
 
     def _apply_zoom(self) -> None:
         font = QFont(self.font())
         font.setPointSizeF(self.font().pointSizeF() * self._zoom / 100)
-        for browser in self._zoom_browsers():
+        for browser in self._browsers:
             browser.document().setDefaultFont(font)
-        self._zoom_label.setText(f"Размер текста: {self._zoom}%  ({_ZOOM_HINT})")
+        self.zoom_label.setText(f"Размер текста: {self._zoom}%  ({_ZOOM_HINT})")

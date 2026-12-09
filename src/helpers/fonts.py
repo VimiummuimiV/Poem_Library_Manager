@@ -1,4 +1,5 @@
 """Fonts bundled with the application."""
+
 from PyQt6.QtGui import QFontDatabase
 
 from helpers.data import get_resource_dir

@@ -1,4 +1,5 @@
 """Searching all poems or one text, ignoring case, diacritics and script."""
+
 import re
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -107,7 +108,7 @@ def find_smart_matches(text: str, query: str, whole_word: bool) -> list[tuple[in
         words = _build_line(0, line).words
         index = 0
         while index <= len(words) - len(wanted):
-            group = words[index: index + len(wanted)]
+            group = words[index : index + len(wanted)]
             if _phrase_fits(group, wanted, whole_word):
                 spans.append((offset + group[0].start, offset + group[-1].end))
                 index += len(wanted)
@@ -146,7 +147,9 @@ class SearchableDocument:
         if found != set(words):
             return None
         best = sorted(line_hits, key=lambda hit: (-hit.matched, hit.number))[:_MAXIMUM_LINES_PER_POEM]
-        return SearchHit(path, self.display_title, sorted(best, key=lambda hit: hit.number), len(line_hits) - len(best), score)
+        return SearchHit(
+            path, self.display_title, sorted(best, key=lambda hit: hit.number), len(line_hits) - len(best), score
+        )
 
 
 def search_documents(documents: dict[Path, SearchableDocument], query: str, smart: bool) -> tuple[list[SearchHit], int]:

@@ -1,5 +1,6 @@
 """A modal progress dialog that cannot be stretched and shows how long the task has been running."""
-from PyQt6.QtCore import Qt
+
+from PyQt6.QtCore import QThread, Qt
 from PyQt6.QtWidgets import QProgressDialog, QWidget
 
 from helpers.elapsed import ElapsedClock
@@ -24,6 +25,14 @@ class TimedProgressDialog(QProgressDialog):
     def elapsed_text(self) -> str:
         """Return the time since the dialog was made as a readable duration."""
         return self._clock.text()
+
+    def run(self, worker: QThread) -> None:
+        """Start the worker and show its progress (its `progress` signal) until it finishes."""
+        worker.progress.connect(self.setValue)
+        worker.finished.connect(self.accept)
+        worker.start()
+        self.exec()
+        worker.wait()
 
     def exec(self) -> int:
         """Run until the task accepts the dialog; the hidden dialog stays a child, so its clock stops here."""

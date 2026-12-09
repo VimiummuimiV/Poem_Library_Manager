@@ -1,4 +1,5 @@
 """Finds poems that are the same, almost the same, share a large part, or are one inside the other, by comparing letter keys."""
+
 from collections.abc import Callable
 from pathlib import Path
 from typing import NamedTuple
@@ -40,7 +41,7 @@ def _run_hashes(key: str) -> numpy.ndarray:
     codes = numpy.frombuffer(key.encode("utf-32-le"), dtype=numpy.uint32).astype(numpy.uint64)
     hashes = numpy.zeros(max(len(codes) - _RUN_LENGTH + 1, 0), dtype=numpy.uint64)
     for offset in range(_RUN_LENGTH):
-        hashes = hashes * _RUN_MULTIPLIER + codes[offset:offset + len(hashes)]
+        hashes = hashes * _RUN_MULTIPLIER + codes[offset : offset + len(hashes)]
     return numpy.unique(hashes)
 
 
@@ -70,7 +71,9 @@ class DuplicateFinder:
             self._link_similar([number], [other for other, other_key in self._keys.items() if other_key])
             self._link_related(number)
 
-    def add_all(self, keys: dict[Path, str], report: Callable[[int, int], None], is_stopped: Callable[[], bool]) -> bool:
+    def add_all(
+        self, keys: dict[Path, str], report: Callable[[int, int], None], is_stopped: Callable[[], bool]
+    ) -> bool:
         """Add many files and compare each with the others on every processor core; False when stopped."""
         if not keys:
             return True
@@ -82,7 +85,7 @@ class DuplicateFinder:
             if is_stopped():
                 return False
             # the later files only: every pair is compared once
-            self._link_similar(active[start:start + _ROWS_PER_BLOCK], active[start:])
+            self._link_similar(active[start : start + _ROWS_PER_BLOCK], active[start:])
             report(min(start + _ROWS_PER_BLOCK, len(active)), total)
         for index, number in enumerate(active, 1):
             if is_stopped():
@@ -114,7 +117,9 @@ class DuplicateFinder:
         if number is None:
             return {}
         found = [(self._paths[other], match) for other, match in self._matches[number].items()]
-        return dict(sorted(found, key=lambda item: (bool(item[1].relation), -item[1].similarity, str(item[0]).casefold())))
+        return dict(
+            sorted(found, key=lambda item: (bool(item[1].relation), -item[1].similarity, str(item[0]).casefold()))
+        )
 
     def all_matches(self) -> dict[Path, list[Path]]:
         """Return every file that has duplicates, with them."""
@@ -148,8 +153,12 @@ class DuplicateFinder:
     def _link_similar(self, rows: list[int], columns: list[int]) -> None:
         """Link every poem of the rows with the poems of the columns that have almost the same letters."""
         scores = process.cdist(
-            [self._keys[number] for number in rows], [self._keys[number] for number in columns],
-            scorer=fuzz.ratio, dtype=numpy.float64, score_cutoff=MINIMUM_SIMILARITY * 100, workers=-1,
+            [self._keys[number] for number in rows],
+            [self._keys[number] for number in columns],
+            scorer=fuzz.ratio,
+            dtype=numpy.float64,
+            score_cutoff=MINIMUM_SIMILARITY * 100,
+            workers=-1,
         )
         for row, column in numpy.argwhere(scores):
             if rows[row] != columns[column]:

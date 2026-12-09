@@ -1,4 +1,5 @@
 """Reading and splitting TXT files, normalizing and classifying poem text."""
+
 import codecs
 import re
 import unicodedata
@@ -10,15 +11,24 @@ from helpers.files import safe_filename
 LANGUAGES = ("Latin", "Cyrillic", "Mixed", "Other")
 # script: (the language code shown in the status bar, what the program and Word do with it)
 PROOFING = {
-    "Latin": ("ro-RO", "Орфография проверяется по румынскому словарю. В DOCX записывается ro-RO, поэтому Word не подчёркивает слова."),
+    "Latin": (
+        "ro-RO",
+        "Орфография проверяется по румынскому словарю. В DOCX записывается ro-RO, поэтому Word не подчёркивает слова.",
+    ),
     "Cyrillic": (
         "ro-Cyrl-MD",
-        "Молдавская кириллица (это не ru-RU: русский язык здесь не используется). Орфографию не проверяет ни программа, "
+        "Молдавская кириллица (это не ru-RU: русский язык здесь не используется). Орфографию не проверяет ни "
+        "программа, "
         "ни Word, поэтому в DOCX проверка отключена.",
     ),
-    "Mixed": ("ro-RO + ro-Cyrl-MD", "Смешанный текст: программа проверяет только латинские слова; в DOCX проверка отключена."),
+    "Mixed": (
+        "ro-RO + ro-Cyrl-MD",
+        "Смешанный текст: программа проверяет только латинские слова; в DOCX проверка отключена.",
+    ),
 }
 _LINE_BREAKS = re.compile("[\n\u2028\u2029]")
+_CYRILLIC_LETTERS = re.compile(r"[\u0400-\u0481\u048a-\u052f]")
+_LATIN_LETTERS = re.compile(r"[A-Za-z\xc0-\xd6\xd8-\xf6\xf8-\u024f\u1e00-\u1eff]")
 
 
 def normalize_poem(text: str) -> str:
@@ -38,15 +48,7 @@ def normalize_poem(text: str) -> str:
 
 def detect_language(text: str) -> str:
     """Classify by the dominant alphabetic script: Latin, Cyrillic, Mixed or Other."""
-    cyrillic = latin = 0
-    for character in text:
-        if not character.isalpha():
-            continue
-        name = unicodedata.name(character, "")
-        if "CYRILLIC" in name:
-            cyrillic += 1
-        elif "LATIN" in name:
-            latin += 1
+    cyrillic, latin = len(_CYRILLIC_LETTERS.findall(text)), len(_LATIN_LETTERS.findall(text))
 
     if cyrillic == 0 and latin == 0:
         return "Other"

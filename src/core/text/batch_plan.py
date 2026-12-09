@@ -1,12 +1,15 @@
 """A batch change as a plan of steps; any combination of steps can be asked for at once."""
+
 from dataclasses import dataclass, replace
 
 from core.models import PoemDocument
 from core.storage.numbering import numbered_stem, split_number
 from core.text.capitalization import capitalization_edits
+from core.text.cleanup import CLEANUP_FINDERS
+from core.text.homoglyphs import homoglyph_edits
 from core.text.punctuation import punctuation_finder
 from core.text.rich_edit import EditFinder, apply_to_line, apply_to_poem, apply_to_text, with_fonts
-from core.text.spelling import restore_edits
+from core.text.spelling import spell_checker
 from core.text.title_case import change_case
 from core.text.transliteration import cyrillic_edits, latin_edits
 
@@ -19,10 +22,12 @@ class BatchPlan:
     """What a batch change does to every poem; the file names follow the steps that change letters."""
 
     script: str = ""
+    mixed_letters: bool = False
     romanian_letters: bool = False
     dashes: bool = False
     commas: bool = False
     ellipsis: bool = False
+    cleanup: bool = False
     title_case: str = ""
     capitalization_mode: str = ""
     title_font: str | None = None
@@ -32,8 +37,13 @@ class BatchPlan:
     def is_empty(self) -> bool:
         """True when the plan changes nothing."""
         return not (
-            self._letter_finders() or self._punctuation_finder() or self.title_case or self.capitalization_mode
-            or self.title_font or self.body_font
+            self._letter_finders()
+            or self._punctuation_finder()
+            or self.cleanup
+            or self.title_case
+            or self.capitalization_mode
+            or self.title_font
+            or self.body_font
         )
 
     def renames(self) -> bool:
@@ -45,6 +55,8 @@ class BatchPlan:
         finders = self._letter_finders()
         if punctuation := self._punctuation_finder():
             finders.append(punctuation)
+        if self.cleanup:
+            finders.extend(CLEANUP_FINDERS)
         for find_edits in finders:
             poem = apply_to_poem(poem, find_edits)
         if self.capitalization_mode:
@@ -70,9 +82,11 @@ class BatchPlan:
         return numbered_stem(number, change_case(name, self.title_case)) if self.title_case else stem
 
     def _letter_finders(self) -> list[EditFinder]:
-        finders = [SCRIPT_FINDERS[self.script]] if self.script else []
+        finders = [homoglyph_edits] if self.mixed_letters else []  # first: the other steps need whole words
+        if self.script:
+            finders.append(SCRIPT_FINDERS[self.script])
         if self.romanian_letters:
-            finders.append(restore_edits)
+            finders.append(spell_checker.restore_edits)
         return finders
 
     def _punctuation_finder(self) -> EditFinder | None:

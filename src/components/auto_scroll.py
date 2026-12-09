@@ -1,4 +1,5 @@
 """Middle-button auto scrolling of a scroll area: the farther the pointer from the start, the faster it goes."""
+
 import math
 
 from PyQt6.QtCore import QEvent, QObject, QPoint, Qt, QTimer
@@ -80,8 +81,7 @@ class AutoScroller(QObject):
         """Start on a plain middle press, keep the pointer events while scrolling, stop on a click or Esc."""
         kind = event.type()
         if self._toggled and (
-            kind == QEvent.Type.MouseButtonPress
-            or (kind == QEvent.Type.KeyPress and event.key() == Qt.Key.Key_Escape)
+            kind == QEvent.Type.MouseButtonPress or (kind == QEvent.Type.KeyPress and event.key() == Qt.Key.Key_Escape)
         ):
             self._stop()
             return True

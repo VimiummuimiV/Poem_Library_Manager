@@ -1,4 +1,5 @@
 """The context menu of the poem inputs: letter and word replacements, then the editing actions."""
+
 from collections.abc import Callable
 from functools import partial
 
@@ -12,8 +13,13 @@ from settings.config import config
 
 
 def add_spelling_actions(
-    menu: QMenu, loader: SuggestionLoader, line: str, first: int, last: int,
-    replace: Callable[[int, int, str], None], on_accepted: Callable[[], None],
+    menu: QMenu,
+    loader: SuggestionLoader,
+    line: str,
+    first: int,
+    last: int,
+    replace: Callable[[int, int, str], None],
+    on_accepted: Callable[[], None],
 ) -> None:
     """Offer the forms of a selected letter, else the corrections of the misspelled word the selection or cursor is in.
 
@@ -26,7 +32,9 @@ def add_spelling_actions(
         return
     if not config.get("spell_check"):
         return
-    match = next((found for found in WORD_PATTERN.finditer(line) if found.start() <= first and last <= found.end()), None)
+    match = next(
+        (found for found in WORD_PATTERN.finditer(line) if found.start() <= first and last <= found.end()), None
+    )
     if match is None or spell_checker.is_correct(match.group()):
         return
     word = match.group()
@@ -55,7 +63,9 @@ def add_spelling_actions(
     loader.load(word, show_found)
 
 
-def add_edit_actions(menu: QMenu, edit, can_undo: bool, can_redo: bool, has_selection: bool, can_paste: bool = True) -> None:
+def add_edit_actions(
+    menu: QMenu, edit, can_undo: bool, can_redo: bool, has_selection: bool, can_paste: bool = True
+) -> None:
     """Add undo, redo, cut, copy, paste and select all of a text input."""
     for label, action, enabled in (
         ("Отменить", edit.undo, can_undo),
