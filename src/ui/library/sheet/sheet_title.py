@@ -1,7 +1,7 @@
 """The title input of a poem sheet."""
 
-from PyQt6.QtCore import QEvent, QPointF, QRectF, Qt, pyqtSignal
-from PyQt6.QtGui import QColor, QPainter, QPen, QPolygonF
+from PyQt6.QtCore import QEvent, QRectF, Qt, pyqtSignal
+from PyQt6.QtGui import QColor, QPainter
 from PyQt6.QtWidgets import QLineEdit, QMenu
 
 from components.suggestion_loader import SuggestionLoader
@@ -12,12 +12,9 @@ from core.text.title_case import change_case
 from settings.config import config
 from themes.theme import theme_manager
 from ui.library.sheet.diacritic_inputs import DiacriticCycle, apply_line_diacritic, is_diacritic_key, may_correct
+from ui.library.sheet.rounded_marks import paint_rounded
 from ui.library.sheet.spell_highlighter import marked_spans
 from ui.library.sheet.spelling_menu import add_edit_actions, add_spelling_actions
-
-_WAVE_STEP = 3  # half of a wave length, in pixels
-_WAVE_HEIGHT = 3
-_WAVE_WIDTH = 1.5
 
 
 class SheetTitleEdit(QLineEdit):
@@ -85,42 +82,28 @@ class SheetTitleEdit(QLineEdit):
         self._suggestions.cancel()
 
     def paintEvent(self, event):
-        """Mark the misspelled words as in the text: a tint and a wavy line (QLineEdit has no highlighter)."""
-        words = self._marked_words()
+        """Paint the misspelled words and the selection rounded under the text (QLineEdit has no highlighter)."""
         tokens = theme_manager.tokens
-        if words:  # the tint goes under the text: the title has no background of its own
-            painter = QPainter(self)
-            for word in words:
-                painter.fillRect(word, QColor(tokens["spelling_tint"]))
-            painter.end()
+        painter = QPainter(self)  # the title has no background of its own, so the marks go under the text
+        errors = marked_spans(self.text(), self.cursorPosition() if self.hasFocus() else -1)
+        paint_rounded(painter, self._span_rects(errors), QColor(tokens["spelling_tint"]))
+        if self.hasSelectedText():
+            selection = [(self.selectionStart(), self.selectionEnd())]
+            paint_rounded(painter, self._span_rects(selection), QColor(tokens["selection_bg"]))
+        painter.end()
         super().paintEvent(event)
-        if not words:
-            return
-        painter = QPainter(self)
-        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-        painter.setPen(QPen(QColor(tokens["spelling_line"]), _WAVE_WIDTH))
-        for word in words:
-            painter.drawPolyline(
-                QPolygonF(
-                    [
-                        QPointF(x, word.bottom() - (_WAVE_HEIGHT if number % 2 else 0))
-                        for number, x in enumerate(range(int(word.left()), int(word.right()) + 1, _WAVE_STEP))
-                    ]
-                )
-            )
 
-    def _marked_words(self) -> list[QRectF]:
-        """Where the visible parts of the misspelled words are."""
-        text = self.text()
-        spans = marked_spans(text, self.cursorPosition() if self.hasFocus() else -1)
+    def _span_rects(self, spans: list[tuple[int, int]]) -> list[QRectF]:
+        """Where the visible parts of the character ranges are."""
         if not spans:
             return []
+        text = self.text()
         metrics = self.fontMetrics()
         cursor = self.cursorRect()  # the only clue Qt gives to where the (scrolled, aligned) text begins
         origin = cursor.center().x() - metrics.horizontalAdvance(text[: self.cursorPosition()])
         height = min(metrics.height(), self.height() - 1 - cursor.top())
         visible = QRectF(self.contentsRect())
-        words = [
+        rects = [
             QRectF(
                 origin + metrics.horizontalAdvance(text[:start]),
                 cursor.top(),
@@ -130,7 +113,7 @@ class SheetTitleEdit(QLineEdit):
             & visible
             for start, end in spans
         ]
-        return [word for word in words if not word.isEmpty()]
+        return [rect for rect in rects if not rect.isEmpty()]
 
     def _keep_case(self) -> None:
         """Keep the chosen title case through typing, pasting and deleting; an undo is left as it is."""

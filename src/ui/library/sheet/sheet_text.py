@@ -22,6 +22,7 @@ from settings.config import config
 from themes.theme import theme_manager
 from ui.library.sheet.diacritic_inputs import DiacriticCycle, apply_diacritic, is_diacritic_key, may_correct
 from ui.library.rich_text import replace_range
+from ui.library.sheet.rounded_marks import paint_rounded, text_span_rects
 from ui.library.sheet.spell_highlighter import SpellHighlighter
 from ui.library.sheet.spelling_menu import add_edit_actions, add_spelling_actions
 
@@ -46,6 +47,7 @@ class SheetTextEdit(QTextEdit):
         self._frame_margins = (0, 0, 0, 0)  # left, top, right, bottom of the text frame
         self._pages = 1
         self._hint = ""
+        self._mark_cursors: list[tuple[QTextCursor, QColor]] = []  # the places and colors Qt is told not to paint
         self._diacritic_cycle = DiacriticCycle()
         self.corrections_allowed = False  # a read-only text that still replaces letters, set by the sheet
         self._suggestions = SuggestionLoader(self)
@@ -71,8 +73,24 @@ class SheetTextEdit(QTextEdit):
         self._hint = text
         self.viewport().update()
 
+    def setExtraSelections(self, selections):
+        """Paint the backgrounds of the marks rounded; Qt gets them transparent, which still hides a highlight under them."""
+        self._mark_cursors = []
+        shown = []
+        for mark in selections:
+            shown_mark = QTextEdit.ExtraSelection()  # the caller keeps its own marks, so a copy is changed
+            shown_mark.cursor = QTextCursor(mark.cursor)
+            shown_mark.format = QTextCharFormat(mark.format)
+            if mark.format.hasProperty(QTextCharFormat.Property.BackgroundBrush):
+                self._mark_cursors.append((shown_mark.cursor, mark.format.background().color()))
+                shown_mark.format.setBackground(QColor(Qt.GlobalColor.transparent))
+            shown.append(shown_mark)
+        super().setExtraSelections(shown)
+        self.viewport().update()
+
     def paintEvent(self, event):
-        """Draw the hint of an empty text where the first line will be."""
+        """Paint the rounded backgrounds under the text, then the text; draw the hint of an empty text."""
+        self._paint_backgrounds()
         super().paintEvent(event)
         if not self._hint or not self.document().isEmpty():
             return
@@ -81,6 +99,24 @@ class SheetTextEdit(QTextEdit):
         painter.setPen(QColor(theme_manager.tokens["paper_muted"]))
         area = QRect(left, top, self.viewport().width() - left - right, self.viewport().height() - top)
         painter.drawText(area, Qt.TextFlag.TextWordWrap, self._hint)
+
+    def _paint_backgrounds(self) -> None:
+        """Misspelled words, marks (found, changed) and the selection, in that order: the last is on top."""
+        tokens = theme_manager.tokens
+        painter = QPainter(self.viewport())
+        error_color = QColor(tokens["spelling_tint"])
+        block = self.document().begin()
+        while block.isValid():
+            for start, end in self.highlighter.error_spans(block):
+                rects = text_span_rects(self, block.position() + start, block.position() + end)
+                paint_rounded(painter, rects, error_color)
+            block = block.next()
+        for cursor, color in self._mark_cursors:
+            paint_rounded(painter, text_span_rects(self, cursor.selectionStart(), cursor.selectionEnd()), color)
+        cursor = self.textCursor()
+        if cursor.hasSelection():
+            rects = text_span_rects(self, cursor.selectionStart(), cursor.selectionEnd())
+            paint_rounded(painter, rects, QColor(tokens["selection_bg"]))
 
     def clear(self) -> None:
         """Clear the text; Qt gives the document its default margins back, so the page layout is set again."""

@@ -14,7 +14,6 @@ PALETTES = {
         "duplicate": "#e3a93c",
         "duplicate_soft": "#463a1e",
         "spelling_error": "#e5484d",
-        "spelling_line": "#ff6b6b",
         "spelling_tint": "#59ff4d55",
         "found_bg": "#6b5718",
         "found_text": "#ffffff",
@@ -44,7 +43,6 @@ PALETTES = {
         "duplicate": "#b7791f",
         "duplicate_soft": "#ffefc7",
         "spelling_error": "#d92d20",
-        "spelling_line": "#e0001b",
         "spelling_tint": "#33ff2a2a",
         "found_bg": "#ffe27a",
         "found_text": "#101114",
@@ -72,7 +70,6 @@ _WHITE_PAPER_KEYS = (
     "selection_text",
     "found_bg",
     "found_text",
-    "spelling_line",
     "spelling_tint",
 )
 

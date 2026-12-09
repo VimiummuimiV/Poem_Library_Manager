@@ -64,7 +64,7 @@ src/                 source root
     tree/            library_tree, library_model, library_delegate
     editor/          poem_editor, format_bar, find_bar, spelling_panel, compare_panel
     sheet/           poem_sheet, sheet_area, sheet_header, sheet_marks (mixin of poem_sheet), sheet_paper, sheet_text, sheet_title, spelling_menu,
-                     spell_highlighter, diacritic_inputs
+                     spell_highlighter, rounded_marks, diacritic_inputs
   ui/read/           reading mode (ui_read: ReadView covers the whole window on a SheetArea, F11 or the sidebar book button, read-only, arrows turn poems)
   ui/search/         global search panel
   ui/dialogs/        one file per dialog (batch_dialog, update_dialog, ...) and shared dialog widgets; guide/ (guide_dialog, guide_content)
@@ -130,6 +130,7 @@ A component made of more than one file (a main class with files only it uses) li
 - No per-widget stylesheets or hardcoded theme colors: give an `objectName`, style it in `themes/styles/<component>.qss` with `$tokens` from `palette.py`; both themes have the same keys.
 - Icon buttons are `IconButton`; icons are loaded with `load_icon`. Remove icons nothing uses.
 - Custom painting reads `theme_manager.tokens`.
+- Backgrounds of the text on a sheet (selection, found and changed words, misspelled words) are painted with rounded corners by `rounded_marks.py` (`paint_rounded`, `text_span_rects`, `MARK_RADIUS`), under the text, never by Qt: the QSS `selection-background-color` is `transparent` and `selection_bg` is read from the tokens by the painter; `SheetTextEdit.setExtraSelections` keeps the marks' colors and gives Qt transparent ones (a transparent background still hides a user highlight under the mark); the highlighter only finds misspelled words and keeps them in the block (`SpellHighlighter.error_spans`); `SheetTitleEdit.paintEvent` does the same for the title. A new kind of mark is an `ExtraSelection` with a background, never a second painter. Misspelled words are shown by the tint alone, no wavy underline (no `spelling_line` token).
 - Blocks that join (a header on a sheet) set all four border radii in QSS explicitly and share one border line.
 
 ## Speed

@@ -17,7 +17,7 @@ QFrame#sheetPaper QLineEdit#sheetTitle {
     font-size: 20pt;
     font-weight: bold;
     padding: 4px 0;
-    selection-background-color: $selection_bg;
+    selection-background-color: transparent;
     selection-color: $selection_text;
 }
 
@@ -25,12 +25,13 @@ QFrame#sheetPaper QLineEdit#sheetTitle:focus {
     border-bottom: 1px solid $accent;
 }
 
+/* the selection color is painted by the sheet with rounded corners, so Qt gets a transparent one */
 QFrame#sheetPaper QTextEdit#sheetText {
     background: transparent;
     border: none;
     color: $paper_text;
     padding: 0;
-    selection-background-color: $selection_bg;
+    selection-background-color: transparent;
     selection-color: $selection_text;
 }
 

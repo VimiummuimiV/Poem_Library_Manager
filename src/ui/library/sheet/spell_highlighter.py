@@ -1,6 +1,6 @@
-"""Display-only formats of a sheet: tinted, wavy-underlined unknown words, readable colored text."""
+"""Display-only parts of a sheet: the places of unknown words (painted by the text) and readable colored text."""
 
-from PyQt6.QtGui import QColor, QSyntaxHighlighter, QTextCharFormat, QTextCursor, QTextFormat
+from PyQt6.QtGui import QColor, QSyntaxHighlighter, QTextBlock, QTextBlockUserData, QTextCharFormat, QTextFormat
 from PyQt6.QtWidgets import QTextEdit
 
 from core.text.spelling import spell_checker
@@ -20,8 +20,16 @@ def marked_spans(text: str, typing_end: int) -> list[tuple[int, int]]:
     return [span for span in spell_checker.misspelled_spans(text) if span[1] != typing_end]
 
 
+class _ErrorSpans(QTextBlockUserData):
+    """The misspelled words of one line, kept with it."""
+
+    def __init__(self, spans: list[tuple[int, int]]):
+        super().__init__()
+        self.spans = spans
+
+
 class SpellHighlighter(QSyntaxHighlighter):
-    """Marks misspelled words (not the one being typed) and never changes the document itself."""
+    """Finds misspelled words (not the one being typed) for the text to paint; never changes the document itself."""
 
     def __init__(self, edit: QTextEdit):
         super().__init__(edit.document())
@@ -35,20 +43,16 @@ class SpellHighlighter(QSyntaxHighlighter):
         self._keep_text_readable()
         cursor = self._edit.textCursor()
         typing_end = cursor.positionInBlock() if cursor.block() == self.currentBlock() and self._edit.hasFocus() else -1
-        tokens = theme_manager.tokens
-        for start, end in marked_spans(text, typing_end):
-            error_format = QTextCharFormat(self.format(start))
-            error_format.setUnderlineStyle(QTextCharFormat.UnderlineStyle.WaveUnderline)
-            error_format.setUnderlineColor(QColor(tokens["spelling_line"]))
-            if not self._has_highlight(start):
-                error_format.setBackground(QColor(tokens["spelling_tint"]))
-            self.setFormat(start, end - start, error_format)
+        spans = marked_spans(text, typing_end)
+        if spans != self.error_spans(self.currentBlock()):
+            self._edit.viewport().update()  # the text paints the marks, so Qt does not see a format change
+        self.setCurrentBlockUserData(_ErrorSpans(spans))
 
-    def _has_highlight(self, position: int) -> bool:
-        """True when the text at the position of the line carries a highlight of its own."""
-        cursor = QTextCursor(self.currentBlock())
-        cursor.setPosition(self.currentBlock().position() + position + 1)
-        return cursor.charFormat().hasProperty(QTextFormat.Property.BackgroundBrush)
+    @staticmethod
+    def error_spans(block: QTextBlock) -> list[tuple[int, int]]:
+        """The misspelled words found in a line."""
+        data = block.userData()
+        return data.spans if isinstance(data, _ErrorSpans) else []
 
     def _keep_text_readable(self) -> None:
         """Recolor on screen the text whose own colors would vanish on the paper or on its highlight."""
