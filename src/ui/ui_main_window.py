@@ -17,6 +17,7 @@ from PyQt6.QtWidgets import (
 )
 
 from components.icon_button import IconButton
+from components.hotkeys import CONTROL_SHIFT, add_hotkey
 from components.loading_screen import LoadingScreen
 from core.state.ui_state import ui_state
 from core.workers.dictionary_worker import DictionaryWorker
@@ -125,7 +126,7 @@ class MainWindow(QMainWindow):
         self._modules = group
 
         search_button.clicked.connect(self._toggle_search)
-        QShortcut(QKeySequence("Ctrl+Shift+F"), self, self._toggle_search)
+        add_hotkey(self, CONTROL_SHIFT, Qt.Key.Key_F, self._toggle_search)
         self._search_panel.result_chosen.connect(self._open_search_result)
         group.idClicked.connect(self._show_page)
         theme_button.clicked.connect(theme_manager.toggle)

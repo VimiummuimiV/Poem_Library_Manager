@@ -9,6 +9,7 @@ from PyQt6.QtWidgets import QFileDialog, QHBoxLayout, QSplitter, QVBoxLayout, QW
 
 from components.badge_button import BadgeButton
 from components.icon_button import IconButton
+from components.hotkeys import CONTROL, add_hotkey
 from components.zoom_shortcuts import add_zoom_shortcuts
 from core.storage.collection_files import is_collection
 from core.text.spelling import spell_checker
@@ -109,9 +110,9 @@ class PoemEditor(QWidget):
         QShortcut(QKeySequence.StandardKey.Open, self, self._choose_file)
         QShortcut(QKeySequence.StandardKey.New, self, self.close_document)
         QShortcut(QKeySequence.StandardKey.Find, self, self.toggle_find)
-        QShortcut(QKeySequence("Ctrl+H"), self, self.toggle_replace)
         QShortcut(QKeySequence(Qt.Key.Key_F7), self, self.toggle_spelling)
         QShortcut(QKeySequence(Qt.Key.Key_Escape), self, self._escape)
+        add_hotkey(self, CONTROL, Qt.Key.Key_H, self.toggle_replace)
 
     @property
     def current_path(self) -> Path | None:

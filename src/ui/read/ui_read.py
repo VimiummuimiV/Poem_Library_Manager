@@ -9,6 +9,7 @@ from PyQt6.QtGui import QKeySequence, QShortcut
 from PyQt6.QtWidgets import QFrame, QHBoxLayout, QLabel, QVBoxLayout
 
 from components.icon_button import IconButton
+from components.hotkeys import event_matches_key
 from components.scroll_edge_button import ScrollEdgeButton
 from components.zoom_shortcuts import add_zoom_shortcuts
 from core.models import Line, PoemDocument, Run
@@ -58,17 +59,29 @@ class ReadView(QFrame):
         self._close_button.clicked.connect(self.leave)
         self._previous_button.clicked.connect(lambda: self._turn(-1))
         self._next_button.clicked.connect(lambda: self._turn(1))
-        for keys in (Qt.Key.Key_Escape, "Q", "Й"):
-            QShortcut(QKeySequence(keys), self, self.leave)
-        for keys in (Qt.Key.Key_Left, "H", "Р"):
-            QShortcut(QKeySequence(keys), self, lambda: self._turn(-1))
-        for keys in (Qt.Key.Key_Right, "L", "Д"):
-            QShortcut(QKeySequence(keys), self, lambda: self._turn(1))
-        for keys in ("J", "О"):
-            QShortcut(QKeySequence(keys), self, lambda: self._scroll(1))
-        for keys in ("K", "Л"):
-            QShortcut(QKeySequence(keys), self, lambda: self._scroll(-1))
         add_zoom_shortcuts(self, self._area.step_zoom, self._area.reset_zoom)
+
+    def keyPressEvent(self, event) -> None:
+        """Handle reading keys by physical letter, never by a layout-produced character."""
+        if event.isAutoRepeat():
+            return
+        if event.modifiers() != Qt.KeyboardModifier.NoModifier:
+            super().keyPressEvent(event)
+            return
+        if event_matches_key(event, Qt.Key.Key_Escape):
+            self.leave()
+        elif event_matches_key(event, Qt.Key.Key_Q):
+            self.leave()
+        elif event_matches_key(event, Qt.Key.Key_Left) or event_matches_key(event, Qt.Key.Key_H):
+            self._turn(-1)
+        elif event_matches_key(event, Qt.Key.Key_Right) or event_matches_key(event, Qt.Key.Key_L):
+            self._turn(1)
+        elif event_matches_key(event, Qt.Key.Key_J):
+            self._scroll(1)
+        elif event_matches_key(event, Qt.Key.Key_K):
+            self._scroll(-1)
+        else:
+            super().keyPressEvent(event)
 
     def start(self, paths: list[Path], current: Path | None, root: Path) -> None:
         """Begin reading the poems of the library folder `root`; the one at `current` comes first, else the first."""

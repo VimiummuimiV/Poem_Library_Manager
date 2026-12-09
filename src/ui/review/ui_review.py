@@ -5,7 +5,7 @@ from html import escape
 from pathlib import Path
 
 from PyQt6.QtCore import QSignalBlocker, Qt, QTimer, pyqtSignal
-from PyQt6.QtGui import QColor, QKeySequence, QShortcut, QTextCursor
+from PyQt6.QtGui import QColor, QTextCursor
 from PyQt6.QtWidgets import (
     QComboBox,
     QHBoxLayout,
@@ -19,6 +19,7 @@ from PyQt6.QtWidgets import (
 )
 
 from components.icon_button import IconButton
+from components.hotkeys import event_matches_modifier_key, event_matches_key
 from components.scroll_link import ScrollLink
 from core.storage.batch_edit import BatchReview, FileChange
 from core.storage.poem_files import read_poem
@@ -31,9 +32,7 @@ from ui.library.sheet.sheet_area import SheetArea
 
 _LIST_WIDTH = 290
 _REFRESH_DELAY_MS = 300
-# as in vim, and Ctrl+J / Ctrl+K while the cursor is in a text, where a bare letter types
-_NEXT_KEYS = ("J", "Ctrl+J")
-_PREVIOUS_KEYS = ("K", "Ctrl+K")
+# As in vim; Ctrl+J / Ctrl+K work while the cursor is in text, where a bare letter types.
 _NEXT_CHANGE_KEY = "Ctrl+N"
 _PREVIOUS_CHANGE_KEY = "Ctrl+P"
 _FILTERS = (
@@ -161,8 +160,7 @@ class ReviewPage(QWidget):
         self._after.body_edit.textChanged.connect(self._refresh_timer.start)
         self._after.title_edit.textChanged.connect(self._refresh_timer.start)
         self._after.body_edit.cursorPositionChanged.connect(self._show_marks)
-        previous_button.clicked.connect(partial(self._step_change, -1))
-        next_button.clicked.connect(partial(self._step_change, 1))
+
         self._after.saved.connect(self._mark_touched)
         self._after.renamed.connect(self._on_renamed)
         self._after.status_message.connect(self.status_message)
@@ -173,12 +171,35 @@ class ReviewPage(QWidget):
         self._errors_button.clicked.connect(self._show_errors)
         revert_button.clicked.connect(self.revert_change)
         library_button.clicked.connect(self._open_in_library)
-        for keys, direction in ((_NEXT_KEYS, 1), (_PREVIOUS_KEYS, -1)):
-            for key in keys:
-                self._add_shortcut(key, partial(self._step, direction))
-        self._add_shortcut(_NEXT_CHANGE_KEY, partial(self._step_change, 1))
-        self._add_shortcut(_PREVIOUS_CHANGE_KEY, partial(self._step_change, -1))
-        self._add_shortcut("Ctrl+R", self.revert_change)
+        next_button.clicked.connect(partial(self._step_change, 1))
+        previous_button.clicked.connect(partial(self._step_change, -1))
+
+    def keyPressEvent(self, event) -> None:
+        """Handle review navigation and edit actions by layout-independent keys."""
+        control = Qt.KeyboardModifier.ControlModifier
+        if event_matches_modifier_key(event, Qt.Key.Key_J, control):
+            self._step(1)
+            return
+        if event_matches_modifier_key(event, Qt.Key.Key_K, control):
+            self._step(-1)
+            return
+        if event_matches_modifier_key(event, Qt.Key.Key_N, control):
+            self._step_change(1)
+            return
+        if event_matches_modifier_key(event, Qt.Key.Key_P, control):
+            self._step_change(-1)
+            return
+        if event_matches_modifier_key(event, Qt.Key.Key_R, control):
+            self.revert_change()
+            return
+        if event.modifiers() == Qt.KeyboardModifier.NoModifier:
+            if event_matches_key(event, Qt.Key.Key_J):
+                self._step(1)
+                return
+            if event_matches_key(event, Qt.Key.Key_K):
+                self._step(-1)
+                return
+        super().keyPressEvent(event)
 
     def show_review(self, review: BatchReview) -> None:
         """Show the result of a batch change, starting with its first file."""
@@ -251,10 +272,6 @@ class ReviewPage(QWidget):
         first.link_zoom(second)
         for first_bar, second_bar in zip(first.scroll_bars(), second.scroll_bars()):
             ScrollLink(first_bar, second_bar)
-
-    def _add_shortcut(self, key: str, action) -> None:
-        shortcut = QShortcut(QKeySequence(key), self, activated=action)
-        shortcut.setContext(Qt.ShortcutContext.WidgetWithChildrenShortcut)
 
     def _fill_files(self) -> None:
         if self._review is None or not self.commit():
