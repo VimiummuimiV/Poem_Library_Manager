@@ -145,6 +145,8 @@ class PoemEditor(QWidget):
         if not self.commit():
             return False
         self.close_compare()
+        if self.spelling.isVisible():
+            self.spelling.close_panel()  # it belongs to the previous poem; a click on a badge opens it again
         self.sheet.load(path)
         self.area.show_sheet(self.sheet)
         self._activate(self.sheet)
