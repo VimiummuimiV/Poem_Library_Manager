@@ -4,8 +4,8 @@ from PyQt6.QtWidgets import QScrollBar
 
 from components.icon_button import IconButton
 
-_TO_TOP = ("line/arrow-up-line.svg", "К началу списка")
-_TO_BOTTOM = ("line/arrow-down-line.svg", "К концу списка")
+_TO_TOP = ("fill/arrow-up-fill.svg", "К началу списка")
+_TO_BOTTOM = ("fill/arrow-down-fill.svg", "К концу списка")
 
 
 class ScrollEdgeButton(IconButton):

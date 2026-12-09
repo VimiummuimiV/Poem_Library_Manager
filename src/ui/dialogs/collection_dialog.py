@@ -49,7 +49,7 @@ class CollectionDialog(QDialog):
         self._name_edit.setReadOnly(existing is not None)
         self._order_list = PoemOrderList(root)
         self._order_list.add_paths(sources)
-        add_button = IconButton("line/file-add-line.svg", "Добавить стихи из любых папок")
+        add_button = IconButton("fill/file-add-fill.svg", "Добавить стихи из любых папок")
         self._order_list.buttons_layout.insertWidget(0, add_button)
         self._titles_box = QCheckBox("Показывать названия стихов")
         self._title_gap_box = QCheckBox("Пустая строка после названия")
@@ -69,7 +69,7 @@ class CollectionDialog(QDialog):
         for key, label in _SCRIPTS:
             self._script_box.addItem(label, key)
         self._script_box.setCurrentIndex(self._script_box.findData(options.script))
-        folder_button = IconButton("line/folder-open-line.svg", "Другая папка для сборника")
+        folder_button = IconButton("fill/folder-open-fill.svg", "Другая папка для сборника")
         folder_button.setEnabled(existing is None)
         self._path_label = ElidedLabel()
         self._count_label = QLabel()

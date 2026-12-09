@@ -49,7 +49,7 @@ class _SvgIconEngine(QIconEngine):
 
 
 def load_icon(name: str, color: QColor | None = None) -> QIcon:
-    """Load an SVG from icons/ (e.g. "line/search-line.svg") recolored for the current theme."""
+    """Load an SVG from icons/ (e.g. "fill/search-fill.svg") recolored for the current theme."""
     tokens = theme_manager.tokens
     normal = color or QColor(tokens["icon"])
     return QIcon(

@@ -19,9 +19,9 @@ class PoemOrderList(QWidget):
         self.list.setSelectionMode(QAbstractItemView.SelectionMode.ExtendedSelection)
         self.list.setDragDropMode(QAbstractItemView.DragDropMode.InternalMove)
         self.list.setDefaultDropAction(Qt.DropAction.MoveAction)
-        up_button = IconButton("line/arrow-up-s-line.svg", "Выше")
-        down_button = IconButton("line/arrow-down-s-line.svg", "Ниже")
-        all_button = IconButton("line/check-double-line.svg", "Отметить все / снять все")
+        up_button = IconButton("fill/arrow-up-s-fill.svg", "Выше")
+        down_button = IconButton("fill/arrow-down-s-fill.svg", "Ниже")
+        all_button = IconButton("fill/check-double-fill.svg", "Отметить все / снять все")
         self.buttons_layout = QVBoxLayout()
         for button in (up_button, down_button, all_button):
             self.buttons_layout.addWidget(button)

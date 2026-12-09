@@ -97,16 +97,16 @@ class ReviewPage(QWidget):
         self._files.setRootIsDecorated(False)
         self._files.setUniformRowHeights(True)
         self._files.setColumnWidth(0, 210)
-        folder_button = IconButton("line/folder-open-line.svg", "Папка с копиями оригиналов")
+        folder_button = IconButton("fill/folder-open-fill.svg", "Папка с копиями оригиналов")
         self._errors_button = IconButton("line/error-warning-line.svg", "Ошибки обработки")
         self._errors_button.hide()
         revert_button = IconButton(
-            "line/history-line.svg",
+            "fill/history-fill.svg",
             "Вернуть исходный вариант изменения под курсором (Ctrl+R); любой текст справа можно править",
         )
-        library_button = IconButton("line/book-2-line.svg", "Открыть этот стих в библиотеке")
-        previous_button = IconButton("line/arrow-up-s-line.svg", f"Предыдущее изменение ({_PREVIOUS_CHANGE_KEY})")
-        next_button = IconButton("line/arrow-down-s-line.svg", f"Следующее изменение ({_NEXT_CHANGE_KEY})")
+        library_button = IconButton("fill/book-2-fill.svg", "Открыть этот стих в библиотеке")
+        previous_button = IconButton("fill/arrow-up-s-fill.svg", f"Предыдущее изменение ({_PREVIOUS_CHANGE_KEY})")
+        next_button = IconButton("fill/arrow-down-s-fill.svg", f"Следующее изменение ({_NEXT_CHANGE_KEY})")
         self._position_label = QLabel()
         self._position_label.setObjectName("mutedLabel")
         self._header_label = QLabel()

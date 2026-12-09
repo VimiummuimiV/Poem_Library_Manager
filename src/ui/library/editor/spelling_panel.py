@@ -30,7 +30,7 @@ class SpellingPanel(TogglePanel, QFrame):
 
         self._counter_label = QLabel()
         self._counter_label.setObjectName("mutedLabel")
-        close_button = IconButton("line/close-line.svg", "Закрыть (Esc)")
+        close_button = IconButton("fill/close-fill.svg", "Закрыть (Esc)")
         self._word_label = QLabel()
         self._word_label.setObjectName("spellingWord")
         self._word_label.setWordWrap(True)
@@ -40,11 +40,11 @@ class SpellingPanel(TogglePanel, QFrame):
         self._done_label = QLabel("Ошибок нет")
         self._done_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self._actions = (
-            ("line/check-line.svg", "Заменить (Enter)", self._replace),
-            ("line/check-double-line.svg", "Заменить везде в стихе", self._replace_all),
+            ("fill/check-fill.svg", "Заменить (Enter)", self._replace),
+            ("fill/check-double-fill.svg", "Заменить везде в стихе", self._replace_all),
             ("line/skip-forward-line.svg", "Пропустить", self._skip),
             ("line/eye-off-line.svg", "Пропускать это слово всегда", self._ignore),
-            ("line/book-2-line.svg", "Добавить в словарь", self._add_to_dictionary),
+            ("fill/book-2-fill.svg", "Добавить в словарь", self._add_to_dictionary),
         )
         self._action_buttons = [IconButton(icon, tooltip) for icon, tooltip, _ in self._actions]
 

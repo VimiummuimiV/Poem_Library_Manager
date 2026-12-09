@@ -38,7 +38,7 @@ class ComparePanel(QWidget):
         self._connect_sheet = add_sheet
         self._count_label = QLabel()
         bulk_button = IconButton(
-            "line/delete-bin-line.svg", "Удалить копии в корзину сразу несколько; хотя бы одна всегда остаётся"
+            "fill/delete-bin-fill.svg", "Удалить копии в корзину сразу несколько; хотя бы одна всегда остаётся"
         )
         bulk_menu = QMenu(bulk_button)
         for kind, label in _BULK_ACTIONS:
@@ -47,7 +47,7 @@ class ComparePanel(QWidget):
             else:
                 bulk_menu.addAction(label, partial(self.bulk_delete_requested.emit, kind))
         bulk_button.set_instant_menu(bulk_menu)
-        close_button = IconButton("line/close-line.svg", "Закрыть сравнение (Esc)")
+        close_button = IconButton("fill/close-fill.svg", "Закрыть сравнение (Esc)")
         self.area = SheetArea("compare_zoom")
 
         header_layout = QHBoxLayout()
@@ -74,10 +74,10 @@ class ComparePanel(QWidget):
             sheet.root = root
             if not sheet.load(path):
                 continue
-            promote_button = IconButton("line/arrow-left-line.svg", "Показать слева: поменять местами с левым файлом")
-            folder_button = IconButton("line/folder-open-line.svg", "Показать в папке")
+            promote_button = IconButton("fill/arrow-left-fill.svg", "Показать слева: поменять местами с левым файлом")
+            folder_button = IconButton("fill/folder-open-fill.svg", "Показать в папке")
             delete_button = IconButton(
-                "line/delete-bin-line.svg",
+                "fill/delete-bin-fill.svg",
                 "Удалить этот дубликат в корзину (правая кнопка: без подтверждения)",
                 object_name="dangerButton",
             )

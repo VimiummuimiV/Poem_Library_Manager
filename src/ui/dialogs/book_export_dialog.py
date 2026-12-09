@@ -54,7 +54,7 @@ class BookExportDialog(QDialog):
             box.toggled.connect(self._update_state)
         self._folder_edit = QLineEdit(str(collection.parent / _EXPORT_FOLDER))
         self._folder_edit.setMinimumWidth(_FIELD_WIDTH)
-        folder_button = IconButton("line/folder-open-line.svg", "Выбрать папку")
+        folder_button = IconButton("fill/folder-open-fill.svg", "Выбрать папку")
         self._author_edit = QLineEdit(saved.get("author", ""))
         self._author_edit.setPlaceholderText("Для PDF, EPUB, FB2 и IDML")
         self._placement_box = QComboBox()

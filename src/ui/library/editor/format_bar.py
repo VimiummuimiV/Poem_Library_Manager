@@ -23,10 +23,10 @@ _FONT_BOX_WIDTH = 180
 _SIZE_BOX_WIDTH = 64
 _SIZE_LIMITS = (4.0, 200.0)
 _ALIGNMENT_BUTTONS = (
-    ("line/align-left-line.svg", "По левому краю", Qt.AlignmentFlag.AlignLeft),
-    ("line/align-center-line.svg", "По центру", Qt.AlignmentFlag.AlignHCenter),
-    ("line/align-right-line.svg", "По правому краю", Qt.AlignmentFlag.AlignRight),
-    ("line/align-justify-line.svg", "По ширине", Qt.AlignmentFlag.AlignJustify),
+    ("fill/align-left-fill.svg", "По левому краю", Qt.AlignmentFlag.AlignLeft),
+    ("fill/align-center-fill.svg", "По центру", Qt.AlignmentFlag.AlignHCenter),
+    ("fill/align-right-fill.svg", "По правому краю", Qt.AlignmentFlag.AlignRight),
+    ("fill/align-justify-fill.svg", "По ширине", Qt.AlignmentFlag.AlignJustify),
 )
 
 
@@ -58,24 +58,24 @@ class FormatBar(ScrollableContainer):
         self.toolbar.addWidget(self._font_box)
         self.toolbar.addWidget(self._size_box)
 
-        self._bold_button = self._add_button("line/bold-line.svg", "Жирный (Ctrl+B)", checkable=True)
-        self._italic_button = self._add_button("line/italic-line.svg", "Курсив (Ctrl+I)", checkable=True)
-        self._underline_button = self._add_button("line/underline-line.svg", "Подчёркнутый (Ctrl+U)", checkable=True)
-        self._strike_button = self._add_button("line/strikethrough-line.svg", "Зачёркнутый", checkable=True)
+        self._bold_button = self._add_button("fill/bold-fill.svg", "Жирный (Ctrl+B)", checkable=True)
+        self._italic_button = self._add_button("fill/italic-fill.svg", "Курсив (Ctrl+I)", checkable=True)
+        self._underline_button = self._add_button("fill/underline-fill.svg", "Подчёркнутый (Ctrl+U)", checkable=True)
+        self._strike_button = self._add_button("fill/strikethrough-fill.svg", "Зачёркнутый", checkable=True)
         color_button = self._add_color_button(
-            "line/font-color-line.svg",
+            "fill/font-color-fill.svg",
             "Цвет текста",
             QTextCharFormat.setForeground,
             QTextCharFormat.Property.ForegroundBrush,
         )
         highlight_button = self._add_color_button(
-            "line/mark-pen-line.svg",
+            "fill/mark-pen-fill.svg",
             "Цвет выделения",
             QTextCharFormat.setBackground,
             QTextCharFormat.Property.BackgroundBrush,
         )
         clear_button = self._add_button(
-            "line/format-clear-line.svg", "Очистить форматирование (выделение или весь стих)"
+            "fill/format-clear-fill.svg", "Очистить форматирование (выделение или весь стих)"
         )
         self.toolbar.addSeparator()
         alignment_buttons = []
@@ -85,11 +85,11 @@ class FormatBar(ScrollableContainer):
             alignment_buttons.append(button)
         self.toolbar.addSeparator()
         script_button = self._add_button(
-            "line/translate-2-line.svg", "Сменить письмо: кириллица ⇄ латиница (выделенное или весь стих)"
+            "fill/translate-2-fill.svg", "Сменить письмо: кириллица ⇄ латиница (выделенное или весь стих)"
         )
         self.toolbar.addSeparator()
         typing_button = self._add_button(
-            "line/magic-line.svg", "Автоисправление: пакетная обработка этого стиха и настройки при наборе"
+            "fill/magic-fill.svg", "Автоисправление: пакетная обработка этого стиха и настройки при наборе"
         )
         typing_menu = QMenu(typing_button)
         self._batch_action = typing_menu.addAction("Пакетная обработка этого стиха…", self._request_batch)

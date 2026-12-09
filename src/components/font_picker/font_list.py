@@ -28,10 +28,10 @@ _ROW_RADIUS = 6
 _ROW_INSET = 2
 _SAMPLE_PIXELS = 17
 _TAG_POINT_SIZE = 8
-_STAR = "line/star-line.svg"
-_STAR_FILLED = "line/star-fill-line.svg"
-_ARROW_COLLAPSED = "line/arrow-right-s-line.svg"
-_ARROW_EXPANDED = "line/arrow-down-s-line.svg"
+_STAR = "fill/star-outline-fill.svg"
+_STAR_FILLED = "fill/star-filled-fill.svg"
+_ARROW_COLLAPSED = "fill/arrow-right-s-fill.svg"
+_ARROW_EXPANDED = "fill/arrow-down-s-fill.svg"
 
 
 @dataclass(frozen=True)

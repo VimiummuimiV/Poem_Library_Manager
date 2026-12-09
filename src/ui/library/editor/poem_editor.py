@@ -46,14 +46,14 @@ class PoemEditor(QWidget):
         self._active = self.sheet
         self._zoom_before_compare = 0
 
-        new_button = IconButton("line/file-add-line.svg", "Закрыть файл и открыть пустой лист (Ctrl+N)")
-        open_button = IconButton("line/file-open-fill.svg", "Открыть файл DOCX или TXT (Ctrl+O)")
-        find_button = IconButton("line/search-line.svg", "Найти в стихе (Ctrl+F)")
-        replace_button = IconButton("line/find-replace-line.svg", "Найти и заменить (Ctrl+H)")
-        self._sync_button = IconButton("line/link-m-line.svg", "", checkable=True)
-        self._paper_button = IconButton("line/contrast-2-line.svg", "Тёмный лист (в тёмной теме)", checkable=True)
+        new_button = IconButton("fill/file-add-fill.svg", "Закрыть файл и открыть пустой лист (Ctrl+N)")
+        open_button = IconButton("fill/file-open-fill.svg", "Открыть файл DOCX или TXT (Ctrl+O)")
+        find_button = IconButton("fill/search-fill.svg", "Найти в стихе (Ctrl+F)")
+        replace_button = IconButton("fill/find-replace-fill.svg", "Найти и заменить (Ctrl+H)")
+        self._sync_button = IconButton("fill/link-m-fill.svg", "", checkable=True)
+        self._paper_button = IconButton("fill/contrast-2-fill.svg", "Тёмный лист (в тёмной теме)", checkable=True)
         self._copies_button = BadgeButton(
-            "line/file-copy-line.svg", "Дубликатов: {count}. Сравнить", "duplicateBadge", "duplicate"
+            "fill/file-copy-fill.svg", "Дубликатов: {count}. Сравнить", "duplicateBadge", "duplicate"
         )
         self.format_bar = FormatBar(self.refresh_spelling)
         self.find_bar = FindBar(self.active_sheet)

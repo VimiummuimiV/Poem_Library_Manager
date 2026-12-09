@@ -135,9 +135,9 @@ class SheetArea(QWidget):
         self.error_badge = BadgeButton(
             "line/error-warning-line.svg", "Ошибок: {count}. Проверить орфографию (F7)", "errorBadge", "spelling_error"
         )
-        fit_button = IconButton("line/expand-width-line.svg", "Масштаб по ширине")
-        smaller_button = IconButton("line/subtract-line.svg", "Уменьшить (Ctrl −, Ctrl + колесо)")
-        larger_button = IconButton("line/add-line.svg", "Увеличить (Ctrl +, Ctrl + колесо)")
+        fit_button = IconButton("fill/expand-width-fill.svg", "Масштаб по ширине")
+        smaller_button = IconButton("fill/subtract-fill.svg", "Уменьшить (Ctrl −, Ctrl + колесо)")
+        larger_button = IconButton("fill/add-fill.svg", "Увеличить (Ctrl +, Ctrl + колесо)")
         repeat_while_held(smaller_button, larger_button)
         self._slider = QSlider(Qt.Orientation.Horizontal)
         self._slider.setRange(_MINIMUM_ZOOM, _MAXIMUM_ZOOM)

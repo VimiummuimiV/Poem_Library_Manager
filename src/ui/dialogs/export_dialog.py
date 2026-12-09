@@ -44,7 +44,7 @@ class ExportDialog(QDialog):
             "custom": QRadioButton("В другой папке"),
         }
         group = QButtonGroup(self)
-        choose_button = IconButton("line/folder-open-line.svg", "Выбрать папку")
+        choose_button = IconButton("fill/folder-open-fill.svg", "Выбрать папку")
         self._path_label = ElidedLabel()
         self._open_box = QCheckBox("После экспорта открыть эту папку в библиотеке")
         self._open_box.setChecked(stored.get("open", True))

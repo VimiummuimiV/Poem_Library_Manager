@@ -85,29 +85,29 @@ class MainWindow(QMainWindow):
         sidebar.setObjectName("sidebar")
         sidebar.setFixedWidth(_SIDEBAR_WIDTH)
         sidebar_layout = QVBoxLayout(sidebar)
-        search_button = _sidebar_button("line/search-line.svg", "Поиск по всем стихам (Ctrl+Shift+F)")
+        search_button = _sidebar_button("fill/search-fill.svg", "Поиск по всем стихам (Ctrl+Shift+F)")
         sidebar_layout.addWidget(search_button)
         sidebar_layout.addSpacing(8)
         group = QButtonGroup(self)
         modules = (
-            ("line/file-search-line.svg", "Анализ TXT: дубликаты, резервная копия, экспорт"),
-            ("line/book-2-line.svg", "Библиотека: просмотр и редактирование DOCX"),
-            ("line/check-double-line.svg", "Проверка пакетной обработки: файлы до и после, с правкой"),
+            ("fill/file-search-fill.svg", "Анализ TXT: дубликаты, резервная копия, экспорт"),
+            ("fill/book-2-fill.svg", "Библиотека: просмотр и редактирование DOCX"),
+            ("fill/check-double-fill.svg", "Проверка пакетной обработки: файлы до и после, с правкой"),
         )
         for page_index, (icon_name, tooltip) in enumerate(modules):
             button = _sidebar_button(icon_name, tooltip, checkable=True)
             group.addButton(button, page_index)
             sidebar_layout.addWidget(button)
         sidebar_layout.addStretch()
-        guide_button = _sidebar_button("line/information-line.svg", "Справка (F1)")
+        guide_button = _sidebar_button("fill/information-fill.svg", "Справка (F1)")
         sidebar_layout.addWidget(guide_button)
         self._update_button = _sidebar_button("line/refresh-line.svg", "Проверить обновления")
         sidebar_layout.addWidget(self._update_button)
-        read_button = _sidebar_button("line/book-open-line.svg", "Режим чтения (F11)")
+        read_button = _sidebar_button("fill/book-open-fill.svg", "Режим чтения (F11)")
         sidebar_layout.addWidget(read_button)
-        page_button = _sidebar_button("line/page-margin-line.svg", "Формат и поля страницы: для листов и всех DOCX")
+        page_button = _sidebar_button("fill/page-margin-fill.svg", "Формат и поля страницы: для листов и всех DOCX")
         sidebar_layout.addWidget(page_button)
-        theme_button = _sidebar_button("line/contrast-2-line.svg", "Тема: светлая / тёмная")
+        theme_button = _sidebar_button("fill/contrast-2-fill.svg", "Тема: светлая / тёмная")
         sidebar_layout.addWidget(theme_button)
 
         workspace = QWidget()

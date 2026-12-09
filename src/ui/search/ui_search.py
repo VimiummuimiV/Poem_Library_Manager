@@ -85,7 +85,7 @@ class SearchPanel(TogglePanel, QFrame):
         self._input.setPlaceholderText("Поиск по всем стихам: слово, строка, заголовок")
         self._input.setClearButtonEnabled(True)
         self._smart_button = SmartSearchButton()
-        close_button = IconButton("line/close-line.svg", "Закрыть (Esc)")
+        close_button = IconButton("fill/close-fill.svg", "Закрыть (Esc)")
         self._summary_label = QLabel()
         self._summary_label.setObjectName("mutedLabel")
         self._summary_label.hide()

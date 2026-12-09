@@ -62,7 +62,7 @@ _CLASS_LABELS = (
     (BLACKLETTER, "Готические"),
     (DECORATIVE, "Декоративные"),
 )
-_CHECK_ICON = "line/check-line.svg"
+_CHECK_ICON = "fill/check-fill.svg"
 _LIST_KEYS = (
     Qt.Key.Key_Up,
     Qt.Key.Key_Down,
@@ -110,10 +110,10 @@ class FontPicker(QWidget):
         preview_layout.addWidget(self._preview_name_label)
         preview_layout.addWidget(self._preview_sample_label)
 
-        self._classes_button = self._filter_button("line/arrow-left-double-line.svg", "Скрыть классы шрифтов")
-        self._variable_button = self._filter_button("line/font-size-2-line.svg", "Только вариативные шрифты")
-        self._favorites_button = self._filter_button("line/star-line.svg", "Только избранные шрифты")
-        self._similar_button = self._filter_button("line/font-similar-line.svg", "Похожие на текущий шрифт")
+        self._classes_button = self._filter_button("fill/arrow-left-double-fill.svg", "Скрыть классы шрифтов")
+        self._variable_button = self._filter_button("fill/font-size-2-fill.svg", "Только вариативные шрифты")
+        self._favorites_button = self._filter_button("fill/star-outline-fill.svg", "Только избранные шрифты")
+        self._similar_button = self._filter_button("fill/font-similar-fill.svg", "Похожие на текущий шрифт")
         self._clear_button = QPushButton("Сбросить")
         self._clear_button.setObjectName("fontClearButton")
         self._clear_button.setToolTip("Сбросить поиск и фильтры")

@@ -75,7 +75,7 @@ class LibraryDelegate(QStyledItemDelegate):
         right = option.rect.right() - _BADGE_MARGIN
         if copies:
             badge = self.badge_rect(option.rect)
-            self._draw_badge(painter, badge, "line/file-copy-line.svg", tokens["duplicate"], len(copies))
+            self._draw_badge(painter, badge, "fill/file-copy-fill.svg", tokens["duplicate"], len(copies))
             right = badge.left() - _BADGE_MARGIN
         if errors := model.errors_of(path):
             badge = self.error_badge_rect(option.rect, bool(copies))
@@ -86,7 +86,7 @@ class LibraryDelegate(QStyledItemDelegate):
                 option.rect.left(), option.rect.top(), _MARK_WIDTH, option.rect.height(), QColor(tokens["accent"])
             )
             left = right - _ICON_SIZE - _BADGE_MARGIN
-            self._draw_icon(painter, "line/eye-line.svg", tokens["accent"], left, option.rect)
+            self._draw_icon(painter, "fill/eye-fill.svg", tokens["accent"], left, option.rect)
         if count := model.poem_count_of(index):
             is_selected = option.state & QStyle.StateFlag.State_Selected
             painter.setPen(option.palette.highlightedText().color() if is_selected else QColor(tokens["text_muted"]))

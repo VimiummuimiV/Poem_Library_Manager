@@ -35,18 +35,18 @@ class CollectionView(QWidget):
         self._poems: list[PoemDocument] = []
         self._sources: list[Path] = []
         self._name_label = ElidedLabel()
-        previous_button = IconButton("line/arrow-up-s-line.svg", "Предыдущий стих (Page Up)")
-        next_button = IconButton("line/arrow-down-s-line.svg", "Следующий стих (Page Down)")
+        previous_button = IconButton("fill/arrow-up-s-fill.svg", "Предыдущий стих (Page Up)")
+        next_button = IconButton("fill/arrow-down-s-fill.svg", "Следующий стих (Page Down)")
         self._titles_box = QCheckBox("Названия")
         self._titles_box.setChecked(ui_state.get("collection_titles", True))
-        self._source_button = IconButton("line/file-edit-line.svg", "Править этот стих в редакторе")
-        self._edit_button = IconButton("line/file-list-3-line.svg", "Изменить состав сборника…")
+        self._source_button = IconButton("fill/file-edit-fill.svg", "Править этот стих в редакторе")
+        self._edit_button = IconButton("fill/file-list-3-fill.svg", "Изменить состав сборника…")
         self._rebuild_button = IconButton(
             "line/refresh-line.svg", "Пересобрать из тех же файлов, с их нынешним текстом"
         )
         export_button = IconButton("line/download-line.svg", "Экспортировать сборник: PDF, IDML, EPUB, FB2, HTML, TXT…")
-        word_button = IconButton("line/external-link-line.svg", "Открыть файл в Word")
-        close_button = IconButton("line/close-line.svg", "Вернуться к редактору")
+        word_button = IconButton("fill/external-link-fill.svg", "Открыть файл в Word")
+        close_button = IconButton("fill/close-fill.svg", "Вернуться к редактору")
         self._list = QListWidget()
         self._area = SheetArea("collection_zoom")
         self._sheet = PoemSheet()

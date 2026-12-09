@@ -17,7 +17,7 @@ class SmartSearchButton(IconButton):
     """A checkable button that stores smart_search; every such button follows the others."""
 
     def __init__(self, parent=None):
-        super().__init__("line/magic-line.svg", "", checkable=True, parent=parent)
+        super().__init__("fill/magic-fill.svg", "", checkable=True, parent=parent)
         self.setChecked(config.get("smart_search"))
         self._update_tooltip()
         self.toggled.connect(self._store)

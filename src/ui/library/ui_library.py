@@ -47,8 +47,8 @@ from ui.library.editor.poem_editor import PoemEditor
 _TREE_PANEL_WIDTH = 320
 
 _INDEX_DELAY_MS = 300
-_COLLAPSE_ALL = ("line/arrow-up-double-line.svg", "Свернуть все папки")
-_EXPAND_ALL = ("line/arrow-down-double-line.svg", "Развернуть все папки")
+_COLLAPSE_ALL = ("fill/arrow-up-double-fill.svg", "Свернуть все папки")
+_EXPAND_ALL = ("fill/arrow-down-double-fill.svg", "Развернуть все папки")
 
 
 class LibraryPage(LibraryCompareMixin, LibraryBatchMixin, LibraryOrderMixin, LibraryArchiveMixin, QWidget):
@@ -71,18 +71,18 @@ class LibraryPage(LibraryCompareMixin, LibraryBatchMixin, LibraryOrderMixin, Lib
         self._duplicates_requested = False  # the user searched by hand, so the search is kept up for this session
         self._root = Path()
 
-        open_button = IconButton("line/folder-open-line.svg", "Открыть папку библиотеки")
+        open_button = IconButton("fill/folder-open-fill.svg", "Открыть папку библиотеки")
         self._path_label = ElidedLabel()
         self._count_label = QLabel()
         self._count_label.setObjectName("mutedLabel")
         self._count_label.setToolTip("Всего стихов в библиотеке, без сборников")
-        new_folder_button = IconButton("line/folder-add-line.svg", "Новая папка")
-        new_poem_button = IconButton("line/file-add-line.svg", "Новое стихотворение")
+        new_folder_button = IconButton("fill/folder-add-fill.svg", "Новая папка")
+        new_poem_button = IconButton("fill/file-add-fill.svg", "Новое стихотворение")
         self._script_button = IconButton(
-            "line/translate-line.svg", "Кириллица и латиница: выделить или транслитерировать"
+            "fill/translate-fill.svg", "Кириллица и латиница: выделить или транслитерировать"
         )
         self._fold_button = IconButton(*_EXPAND_ALL)
-        self._duplicates_button = IconButton("line/file-copy-line.svg", "Дубликаты: найти или искать автоматически")
+        self._duplicates_button = IconButton("fill/file-copy-fill.svg", "Дубликаты: найти или искать автоматически")
         archive_button = IconButton("line/archive-line.svg", "Перенос библиотеки: экспорт и импорт ZIP")
         self._script_actions = []
         self._progress_indicator = ProgressIndicator()
