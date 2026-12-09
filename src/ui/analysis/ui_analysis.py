@@ -59,7 +59,7 @@ class AnalysisPage(AnalysisActionsMixin, QWidget):
         self.scan_button = IconButton("fill/search-fill.svg", "Начать поиск дубликатов")
         self.backup_button = IconButton("fill/database-2-fill.svg", "Сохранить резервную копию (SQLite)")
         self.restore_button = IconButton("fill/history-fill.svg", "Восстановить из резервной копии")
-        self.export_button = IconButton("fill/file-word-fill.svg", "Экспортировать уникальные в DOCX")
+        self.export_button = IconButton("line/file-2-line.svg", "Экспортировать уникальные в DOCX")
         self.highlight_button = IconButton("fill/mark-pen-fill.svg", "Подсветка дубликатов", checkable=True)
         self.highlight_button.setChecked(True)
         self.save_button = IconButton("fill/save-fill.svg", "Сохранить выбранный стих как…")

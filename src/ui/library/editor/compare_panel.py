@@ -46,7 +46,7 @@ class ComparePanel(QWidget):
                 bulk_menu.addSeparator()
             elif kind == "primary":
                 bulk_menu.addAction(
-                    load_icon("fill/file-word-fill.svg"),
+                    load_icon("line/file-2-line.svg"),
                     label,
                     partial(self.bulk_delete_requested.emit, kind),
                 )

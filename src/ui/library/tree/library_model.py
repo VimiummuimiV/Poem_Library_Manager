@@ -16,7 +16,7 @@ _PATH_ROLE = Qt.ItemDataRole.UserRole + 1
 _FOLDER_ROLE = Qt.ItemDataRole.UserRole + 2
 _COUNT_ROLE = Qt.ItemDataRole.UserRole + 3
 _FOLDER_ICON = "fill/folder-fill.svg"
-_POEM_ICON = "fill/file-word-fill.svg"
+_POEM_ICON = "line/file-2-line.svg"
 _COLLECTION_ICON = "fill/file-list-3-fill.svg"
 _MAXIMUM_TOOLTIP_COPIES = 12
 
