@@ -311,6 +311,20 @@ class PoemSheet(SheetMarksMixin, QFrame):
         self.body_edit.setFocus()
         self.body_edit.setTextCursor(cursor)
 
+    def cursor_state(self) -> tuple[int, bool]:
+        """The place of the text cursor and whether the text has the keyboard."""
+        return self.body_edit.textCursor().position(), self.body_edit.hasFocus()
+
+    def restore_cursor(self, position: int) -> None:
+        """Put the text cursor back at a place of the text."""
+        cursor = self.body_edit.textCursor()
+        cursor.setPosition(min(position, self.body_edit.document().characterCount() - 1))
+        self.body_edit.setTextCursor(cursor)
+
+    def focus_text(self) -> None:
+        """Give the keyboard to the text."""
+        self.body_edit.setFocus()
+
     def selected_text(self) -> str:
         """Return the selected text of the poem, empty when nothing is selected."""
         return self.body_edit.textCursor().selectedText().replace("\u2029", "\n")

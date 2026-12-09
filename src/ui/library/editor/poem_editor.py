@@ -246,6 +246,18 @@ class PoemEditor(QWidget):
         """Select a line of the left poem (0 is the title)."""
         self.area.focus_line(self.sheet, number)
 
+    def cursor_state(self) -> tuple[int, bool]:
+        """The place of the cursor in the left sheet and whether its text has the keyboard."""
+        return self.sheet.cursor_state()
+
+    def restore_cursor(self, position: int) -> None:
+        """Put the cursor of the left sheet back."""
+        self.sheet.restore_cursor(position)
+
+    def focus_text(self) -> None:
+        """Give the keyboard to the text of the left sheet."""
+        self.sheet.focus_text()
+
     def selected_text(self) -> str:
         """Return the selected text of the active sheet."""
         return self.active_sheet().selected_text()

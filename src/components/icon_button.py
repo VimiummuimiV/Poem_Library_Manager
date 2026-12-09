@@ -3,7 +3,7 @@
 from functools import lru_cache
 
 from PyQt6.QtCore import QByteArray, QRect, QRectF, QSize, Qt
-from PyQt6.QtGui import QColor, QIcon, QIconEngine, QPainter, QPixmap
+from PyQt6.QtGui import QColor, QIcon, QIconEngine, QPainter, QPixmap, QPixmapCache
 from PyQt6.QtSvg import QSvgRenderer
 from PyQt6.QtWidgets import QMenu, QStyle, QStyleOptionToolButton, QStylePainter, QToolButton
 
@@ -22,39 +22,49 @@ def _renderer(name: str, color: int) -> QSvgRenderer:
 
 
 class _SvgIconEngine(QIconEngine):
-    """Renders the SVG for exactly the size and screen scale asked for."""
+    """Renders the SVG for exactly the size and screen scale asked for; pixmaps are kept, a menu asks for them on every paint."""
 
-    def __init__(self, normal: QSvgRenderer, disabled: QSvgRenderer):
+    def __init__(self, name: str, color: int, disabled_color: int):
         super().__init__()
-        self._normal = normal
-        self._disabled = disabled
+        self._name = name
+        self._color = color
+        self._disabled_color = disabled_color
 
     def paint(self, painter, rect, mode, state):
         """Draw the icon into rect."""
-        renderer = self._disabled if mode == QIcon.Mode.Disabled else self._normal
-        renderer.render(painter, QRectF(rect))
+        _renderer(self._name, self._color_for(mode)).render(painter, QRectF(rect))
 
     def pixmap(self, size, mode, state):
         """Return a transparent pixmap of the icon."""
-        pixmap = QPixmap(size)
-        pixmap.fill(Qt.GlobalColor.transparent)
-        painter = QPainter(pixmap)
-        self.paint(painter, QRect(0, 0, size.width(), size.height()), mode, state)
-        painter.end()
+        key = f"{self._name}|{self._color_for(mode)}|{size.width()}x{size.height()}"
+        if (pixmap := QPixmapCache.find(key)) is None:
+            pixmap = QPixmap(size)
+            pixmap.fill(Qt.GlobalColor.transparent)
+            painter = QPainter(pixmap)
+            self.paint(painter, QRect(0, 0, size.width(), size.height()), mode, state)
+            painter.end()
+            QPixmapCache.insert(key, pixmap)
         return pixmap
 
     def clone(self):
-        """Return a copy sharing the renderers."""
-        return _SvgIconEngine(self._normal, self._disabled)
+        """Return a copy."""
+        return _SvgIconEngine(self._name, self._color, self._disabled_color)
+
+    def _color_for(self, mode) -> int:
+        return self._disabled_color if mode == QIcon.Mode.Disabled else self._color
+
+
+@lru_cache(maxsize=512)
+def _icon(name: str, color: int, disabled_color: int) -> QIcon:
+    """Return the icon of a file in two colors, made once: trees and menus ask for the same icons again and again."""
+    return QIcon(_SvgIconEngine(name, color, disabled_color))
 
 
 def load_icon(name: str, color: QColor | None = None) -> QIcon:
     """Load an SVG from icons/ (e.g. "fill/search-fill.svg") recolored for the current theme."""
     tokens = theme_manager.tokens
     normal = color or QColor(tokens["icon"])
-    return QIcon(
-        _SvgIconEngine(_renderer(name, normal.rgba()), _renderer(name, QColor(tokens["icon_disabled"]).rgba()))
-    )
+    return _icon(name, normal.rgba(), QColor(tokens["icon_disabled"]).rgba())
 
 
 class IconButton(QToolButton):

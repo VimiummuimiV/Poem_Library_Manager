@@ -160,6 +160,8 @@ class MainWindow(QMainWindow):
         self._is_loading = False
         self.repaint()  # the pages are painted before the loading screen goes away
         QApplication.processEvents()
+        if self._library_page.restore_view():  # the scroll bars have a range only once the page is laid out
+            self.repaint()
         loading.finish()
 
     def closeEvent(self, event):
@@ -173,6 +175,7 @@ class MainWindow(QMainWindow):
         self._analysis_page.shutdown()
         self._library_page.shutdown()
         self._dictionary_worker.wait()
+        self._library_page.save_session()
         ui_state.set("window_geometry", bytes(self.saveGeometry().toBase64()).decode())
         super().closeEvent(event)
 

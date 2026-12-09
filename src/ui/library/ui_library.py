@@ -23,6 +23,7 @@ from components.progress_indicator import ProgressIndicator
 from components.scroll_edge_button import ScrollEdgeButton
 from core.models import PoemDocument
 from core.state import collection_sources
+from core.state.library_session import LibrarySession
 from core.state.ui_state import get_library_root, ui_state
 from core.storage.collection_files import is_collection
 from core.storage.docx_files import free_parsed_documents
@@ -41,6 +42,7 @@ from ui.library.library_archive import LibraryArchiveMixin
 from ui.library.library_batch import LibraryBatchMixin
 from ui.library.library_compare import LibraryCompareMixin
 from ui.library.library_order import LibraryOrderMixin
+from ui.library.library_session import LibrarySessionMixin
 from ui.library.tree.library_tree import LibraryTree
 from ui.library.editor.poem_editor import PoemEditor
 
@@ -51,7 +53,9 @@ _COLLAPSE_ALL = ("fill/arrow-up-double-fill.svg", "Свернуть все па�
 _EXPAND_ALL = ("fill/arrow-down-double-fill.svg", "Развернуть все папки")
 
 
-class LibraryPage(LibraryCompareMixin, LibraryBatchMixin, LibraryOrderMixin, LibraryArchiveMixin, QWidget):
+class LibraryPage(
+    LibraryCompareMixin, LibraryBatchMixin, LibraryOrderMixin, LibraryArchiveMixin, LibrarySessionMixin, QWidget
+):
     """Browse, edit and tidy up the poems; duplicates are counted in the tree and compared side by side."""
 
     status_message = pyqtSignal(str)
@@ -70,6 +74,7 @@ class LibraryPage(LibraryCompareMixin, LibraryBatchMixin, LibraryOrderMixin, Lib
         self._index_timer.timeout.connect(self._build_index)
         self._duplicates_requested = False  # the user searched by hand, so the search is kept up for this session
         self._root = Path()
+        self._pending_session: LibrarySession | None = None  # the view to restore once the page is shown
 
         open_button = IconButton("fill/folder-open-fill.svg", "Открыть папку библиотеки")
         self._path_label = ElidedLabel()
@@ -166,13 +171,13 @@ class LibraryPage(LibraryCompareMixin, LibraryBatchMixin, LibraryOrderMixin, Lib
         tree_panel = QWidget()
         tree_panel.setLayout(tree_layout)
 
-        splitter = QSplitter(Qt.Orientation.Horizontal)
-        splitter.addWidget(tree_panel)
-        splitter.addWidget(self._views)
-        splitter.setStretchFactor(1, 1)
-        splitter.setSizes([_TREE_PANEL_WIDTH, _TREE_PANEL_WIDTH * 2])
+        self._splitter = QSplitter(Qt.Orientation.Horizontal)
+        self._splitter.addWidget(tree_panel)
+        self._splitter.addWidget(self._views)
+        self._splitter.setStretchFactor(1, 1)
+        self._splitter.setSizes([_TREE_PANEL_WIDTH, _TREE_PANEL_WIDTH * 2])
         main_layout = QVBoxLayout(self)
-        main_layout.addWidget(splitter)
+        main_layout.addWidget(self._splitter)
 
         self.tree.library.poem_count_changed.connect(self._show_poem_count)
         self._show_poem_count(0)
@@ -223,6 +228,13 @@ class LibraryPage(LibraryCompareMixin, LibraryBatchMixin, LibraryOrderMixin, Lib
         QApplication.instance().applicationStateChanged.connect(self._on_application_state)
 
         self.set_root(get_library_root())
+        self.restore_session()
+
+    def showEvent(self, event):
+        """Bring the scroll places and the keyboard back when the page is shown for the first time."""
+        super().showEvent(event)
+        if self._pending_session is not None:
+            run_after_delay(self, 0, self.restore_view)
 
     def set_root(self, root: Path) -> None:
         """Show another library folder."""

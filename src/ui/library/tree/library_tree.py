@@ -76,12 +76,22 @@ class LibraryTree(QTreeView):
         """True when at least one folder is open."""
         return any(self.isExpanded(index) for index in self.library.folder_indexes())
 
+    def expanded_folders(self) -> list[Path]:
+        """The folders that are open."""
+        return [self.library.path_of(index) for index in self.library.folder_indexes() if self.isExpanded(index)]
+
+    def expand_folders(self, folders: list[Path]) -> None:
+        """Open folders; those that are not in the tree any more are skipped."""
+        for folder in folders:
+            index = self.library.index_of(folder)
+            if index.isValid():
+                self.expand(index)
+
     def refresh(self, moved: list[tuple[Path, Path]] = ()) -> bool:
         """Read the disk again, keeping moved folders expanded; returns True when something changed."""
-        expanded = [self.library.path_of(index) for index in self.library.folder_indexes() if self.isExpanded(index)]
+        expanded = self.expanded_folders()
         changed = self.library.refresh()
-        for path in expanded:
-            self.expand(self.library.index_of(moved_path(path, moved)))
+        self.expand_folders([moved_path(path, moved) for path in expanded])
         return changed
 
     def select_path(self, path: Path | None, *, edit: bool = False, silent: bool = False) -> None:
