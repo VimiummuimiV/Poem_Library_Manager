@@ -22,6 +22,7 @@ from components.icon_button import IconButton
 from components.auto_repeat import repeat_while_held
 from components.hotkeys import CONTROL, NO_MODIFIER, add_hotkey, event_matches_modifier_key
 from components.scroll_link import ScrollLink
+from components.zoom_shortcuts import add_zoom_shortcuts
 from core.storage.batch_edit import BatchReview, FileChange
 from core.storage.poem_files import read_poem
 from core.text.text_diff import Change, changes_between
@@ -175,6 +176,7 @@ class ReviewPage(QWidget):
         next_button.clicked.connect(partial(self._step_change, 1))
         previous_button.clicked.connect(partial(self._step_change, -1))
         repeat_while_held(previous_button, next_button)
+        add_zoom_shortcuts(self, self._after_area.step_zoom, self._after_area.reset_zoom)  # the desks share the zoom
         for key, action in (
             (Qt.Key.Key_J, partial(self._step, 1)),
             (Qt.Key.Key_K, partial(self._step, -1)),
