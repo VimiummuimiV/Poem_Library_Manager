@@ -7,6 +7,7 @@ from PyQt6.QtCore import QUrl
 from PyQt6.QtGui import QDesktopServices
 from PyQt6.QtWidgets import QFileDialog, QMenu, QMessageBox
 
+from components.icon_button import load_icon
 from core.models import PoemDocument
 from core.state.ui_state import ui_state
 from core.storage.backup import save_backup
@@ -191,7 +192,11 @@ class AnalysisActionsMixin:
             return
         self.results_tree.setCurrentItem(item)
         menu = QMenu(self)
-        menu.addAction("Удалить дубликат из файла…", self.delete_selected)
+        menu.addAction(
+            load_icon("fill/delete-bin-fill.svg"),
+            "Удалить дубликат из файла…",
+            self.delete_selected,
+        )
         menu.exec(self.results_tree.viewport().mapToGlobal(position))
 
     def _start_dir(self) -> str:

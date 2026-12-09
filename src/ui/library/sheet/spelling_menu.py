@@ -6,6 +6,7 @@ from functools import partial
 from PyQt6.QtGui import QAction
 from PyQt6.QtWidgets import QMenu
 
+from components.icon_button import load_icon
 from components.suggestion_loader import SuggestionLoader
 from core.text.diacritics import letter_replacements
 from core.text.spelling import WORD_PATTERN, spell_checker
@@ -49,8 +50,16 @@ def add_spelling_actions(
     add_suggestions(spell_checker.quick_suggestions(word), None)
     status = menu.addAction("Подбираю варианты…")
     status.setEnabled(False)
-    menu.addAction("Добавить в словарь", lambda: _accept(spell_checker.add_word, word, on_accepted))
-    menu.addAction("Пропустить слово", lambda: _accept(spell_checker.ignore_word, word, on_accepted))
+    menu.addAction(
+        load_icon("fill/book-2-fill.svg"),
+        "Добавить в словарь",
+        lambda: _accept(spell_checker.add_word, word, on_accepted),
+    )
+    menu.addAction(
+        load_icon("line/skip-forward-line.svg"),
+        "Пропустить слово",
+        lambda: _accept(spell_checker.ignore_word, word, on_accepted),
+    )
     menu.addSeparator()
 
     def show_found(found: list[str]) -> None:
@@ -67,23 +76,18 @@ def add_edit_actions(
     menu: QMenu, edit, can_undo: bool, can_redo: bool, has_selection: bool, can_paste: bool = True
 ) -> None:
     """Add undo, redo, cut, copy, paste and select all of a text input."""
-    for label, action, enabled in (
-        ("Отменить", edit.undo, can_undo),
-        ("Повторить", edit.redo, can_redo),
-        (None, None, False),
-        ("Вырезать", edit.cut, has_selection),
-        ("Копировать", edit.copy, has_selection),
-        ("Вставить", edit.paste, can_paste),
-        ("Выделить всё", edit.selectAll, True),
-    ):
-        if label is None:
-            menu.addSeparator()
-        else:
-            menu.addAction(label, action).setEnabled(enabled)
+    menu.addAction(load_icon("fill/arrow-left-fill.svg"), "Отменить", edit.undo).setEnabled(can_undo)
+    menu.addAction(load_icon("fill/arrow-right-fill.svg"), "Повторить", edit.redo).setEnabled(can_redo)
+    menu.addSeparator()
+    menu.addAction(load_icon("fill/scissors-fill.svg"), "Вырезать", edit.cut).setEnabled(has_selection)
+    menu.addAction(load_icon("fill/file-copy-fill.svg"), "Копировать", edit.copy).setEnabled(has_selection)
+    menu.addAction(load_icon("fill/clipboard-fill.svg"), "Вставить", edit.paste).setEnabled(can_paste)
+    menu.addAction(load_icon("fill/check-double-fill.svg"), "Выделить всё", edit.selectAll)
 
 
 def _add_bold(menu: QMenu, text: str, before: QAction | None, handler: Callable[[], None]) -> None:
     action = QAction(text, menu)
+    action.setIcon(load_icon("fill/check-fill.svg"))
     action.triggered.connect(handler)
     font = action.font()
     font.setBold(True)
