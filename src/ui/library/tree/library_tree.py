@@ -7,6 +7,7 @@ from PyQt6.QtCore import QItemSelection, QItemSelectionModel, Qt, pyqtSignal
 from PyQt6.QtWidgets import QAbstractItemView, QApplication, QInputDialog, QMenu, QMessageBox, QTreeView
 
 from components.auto_scroll import AutoScroller
+from components.icon_button import load_icon
 from core.storage.collection_files import is_collection
 from core.storage.library_files import create_folder, create_poem, list_folders, list_poems, move_entry, rename_entry
 from core.storage.library_index import moved_path
@@ -353,8 +354,8 @@ class LibraryTree(QTreeView):
         paths = self.selected_paths() if index.isValid() else []
         has_poems = any(not is_collection(path) for path in list_poems(paths)) if paths else False
         menu = QMenu(self)
-        menu.addAction("Новая папка", partial(self.create_folder, folder))
-        menu.addAction("Новое стихотворение", partial(self.create_poem, folder))
+        menu.addAction(load_icon("fill/folder-add-fill.svg"), "Новая папка", partial(self.create_folder, folder))
+        menu.addAction(load_icon("fill/file-add-fill.svg"), "Новое стихотворение", partial(self.create_poem, folder))
         if index.isValid():
             path = self.library.path_of(index)
             menu.addSeparator()
