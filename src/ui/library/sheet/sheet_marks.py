@@ -100,7 +100,10 @@ class SheetMarksMixin:
         background = QColor(theme_manager.tokens["spelling_error"]).lighter(170)
         self._error_mark = self._mark(error, background, QColor("#000000"))
         self._show_marks()
-        self.select_span(error)
+        self.title_edit.deselect()
+        cursor = self._body_cursor(error)  # unselected, or the selection color would cover the mark
+        cursor.setPosition(error.end)
+        self.body_edit.setTextCursor(cursor)
         self.body_edit.ensureCursorVisible()
 
     def clear_error_highlight(self) -> None:

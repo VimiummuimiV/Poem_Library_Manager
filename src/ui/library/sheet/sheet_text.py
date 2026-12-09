@@ -101,7 +101,7 @@ class SheetTextEdit(QTextEdit):
         painter.drawText(area, Qt.TextFlag.TextWordWrap, self._hint)
 
     def _paint_backgrounds(self) -> None:
-        """Misspelled words, marks (found, changed) and the selection, in that order: the last is on top."""
+        """Misspelled words, marks (found, changed, the checked word), then the selection: the last is on top."""
         tokens = theme_manager.tokens
         painter = QPainter(self.viewport())
         error_color = QColor(tokens["spelling_tint"])
