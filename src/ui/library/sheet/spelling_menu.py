@@ -41,13 +41,12 @@ def add_spelling_actions(
     word = match.group()
     shown: list[str] = []
 
-    def add_suggestions(suggestions: list[str], before: QAction | None) -> None:
+    def add_suggestions(suggestions: list[str]) -> None:
         for suggestion in suggestions:
             if suggestion not in shown:
                 shown.append(suggestion)
-                _add_bold(menu, suggestion, before, partial(replace, match.start(), match.end(), suggestion))
+                _add_bold(menu, suggestion, status, partial(replace, match.start(), match.end(), suggestion))
 
-    add_suggestions(spell_checker.quick_suggestions(word), None)
     status = menu.addAction("Подбираю варианты…")
     status.setEnabled(False)
     menu.addSeparator()
@@ -62,11 +61,11 @@ def add_spelling_actions(
         lambda: _accept(spell_checker.ignore_word, word, on_accepted),
     )
 
-    def show_found(found: list[str]) -> None:
-        add_suggestions(found, status)
+    def show_found(found: list[str], last: bool) -> None:
+        add_suggestions(found)
         if shown:
             status.setVisible(False)
-        else:
+        elif last:
             status.setText("Нет вариантов")
 
     loader.load(word, show_found)

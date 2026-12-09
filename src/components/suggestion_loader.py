@@ -1,4 +1,4 @@
-"""Loads the slow suggestions of the dictionary in the background, so a menu or a pane can open at once."""
+"""Loads the suggestions of a word in the background, so a menu or a pane can open at once."""
 
 from collections.abc import Callable
 
@@ -16,19 +16,29 @@ class SuggestionLoader(QObject):
         self._word = ""
         self._workers: list[CallWorker] = []  # kept until they finish
 
-    def load(self, word: str, on_ready: Callable[[list[str]], None]) -> None:
-        """Call on_ready with the suggestions of the word when they are found (at once when they are known)."""
+    def load(self, word: str, on_ready: Callable[[list[str], bool], None]) -> None:
+        """Call on_ready(found, last) with the quick suggestions, then with those of the dictionary (last is True).
+
+        Both searches are slow for some words, so neither runs in the thread of the window.
+        """
         self._word = word
-        worker = CallWorker(lambda: spell_checker.dictionary_suggestions(word))
-        worker.done.connect(lambda found, _error: self._on_done(worker, word, found, on_ready))
-        worker.finished.connect(lambda: self._workers.remove(worker))
-        self._workers.append(worker)
-        worker.start()
+        self._ask(word, spell_checker.quick_suggestions, lambda found: self._on_quick(word, found, on_ready))
 
     def cancel(self) -> None:
         """Drop the answer that is still coming."""
         self._word = ""
 
-    def _on_done(self, worker: CallWorker, word: str, found: list[str] | None, on_ready) -> None:
-        if word == self._word and found is not None:
-            on_ready(found)
+    def _on_quick(self, word: str, found: list[str], on_ready: Callable[[list[str], bool], None]) -> None:
+        on_ready(found, False)
+        self._ask(word, spell_checker.dictionary_suggestions, lambda more: on_ready(more, True))
+
+    def _ask(self, word: str, search: Callable[[str], list[str]], on_found: Callable[[list[str]], None]) -> None:
+        worker = CallWorker(lambda: search(word))
+        worker.done.connect(lambda found, _error: self._on_done(word, found, on_found))
+        worker.finished.connect(lambda: self._workers.remove(worker))
+        self._workers.append(worker)
+        worker.start()
+
+    def _on_done(self, word: str, found: list[str] | None, on_found: Callable[[list[str]], None]) -> None:
+        if word == self._word:
+            on_found(found or [])

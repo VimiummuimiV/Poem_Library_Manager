@@ -14,7 +14,7 @@ from urllib.error import HTTPError
 from urllib.parse import quote
 from urllib.request import Request, urlopen
 
-from core.state.ui_state import ui_state
+from core.state.json_state import JsonState
 from helpers.data import get_app_dir, get_data_dir
 from settings.config import config
 
@@ -26,7 +26,8 @@ _REQUIREMENTS_PATH = (
     "requirements.txt"  # beside src/, applied with the update: dependencies.py installs the packages at the start
 )
 _INSTALLED_COMMIT_FILE = "installed_commit.txt"
-_STATE_KEY = "update"
+_state = JsonState("update.json")
+_STATE_KEY = "check"
 _STAGING_FOLDER = "update"
 _MANIFEST_NAME = "manifest.json"
 _STAGED_FILES_NAME = "files"
@@ -90,14 +91,14 @@ def is_check_due() -> bool:
     """True when the automatic check is on and the days between checks have passed."""
     if not config.get("update_auto_check") or not is_configured():
         return False
-    last = ui_state.get(_STATE_KEY, {}).get("last_checked_at")
+    last = _state.get(_STATE_KEY, {}).get("last_checked_at")
     return not isinstance(last, int) or time.time() - last >= config.get("update_interval_days") * _SECONDS_PER_DAY
 
 
 def saved_update() -> UpdateInfo | None:
     """The update found by an earlier check that is still newer than the installed files."""
     try:
-        info = UpdateInfo(**ui_state.get(_STATE_KEY, {}).get("available"))
+        info = UpdateInfo(**_state.get(_STATE_KEY, {}).get("available"))
     except TypeError:
         return None
     current = installed_commit()
@@ -106,7 +107,7 @@ def saved_update() -> UpdateInfo | None:
 
 def save_check_result(info: UpdateInfo | None) -> None:
     """Remember when the check ran and the update it found, if any."""
-    ui_state.set(_STATE_KEY, {"last_checked_at": int(time.time()), "available": asdict(info) if info else None})
+    _state.set(_STATE_KEY, {"last_checked_at": int(time.time()), "available": asdict(info) if info else None})
 
 
 def check_for_update() -> UpdateInfo | None:

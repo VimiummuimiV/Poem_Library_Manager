@@ -23,7 +23,7 @@ class LibrarySessionMixin:
             LibrarySession(
                 open_folders=[relative_text(root, folder) for folder in self.tree.expanded_folders()],
                 open_file=relative_text(root, self.editor.current_path),
-                current=relative_text(root, self.tree.library.path_of(self.tree.currentIndex())),
+                current=relative_text(root, self.tree.shown_path()),
                 tree_scroll=view.tree_scroll,
                 desk_scroll=view.desk_scroll,
                 cursor=cursor,
@@ -38,11 +38,12 @@ class LibrarySessionMixin:
         if session is None:
             return
         self._splitter.restoreState(QByteArray.fromBase64(session.splitter.encode()))
-        self.tree.expand_folders([absolute_path(self._root, text) for text in session.open_folders])
         opened = absolute_path(self._root, session.open_file)
         if opened is not None and opened.is_file():
             self._open_file(opened)
             self.editor.restore_cursor(session.cursor)
+        self.tree.collapseAll()  # opening the poem showed its row; the folders are as they were left
+        self.tree.expand_folders([absolute_path(self._root, text) for text in session.open_folders])
         self.tree.select_path(absolute_path(self._root, session.current), silent=True)
         self._pending_session = session
 

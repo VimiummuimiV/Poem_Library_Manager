@@ -80,6 +80,16 @@ class LibraryTree(QTreeView):
         """The folders that are open."""
         return [self.library.path_of(index) for index in self.library.folder_indexes() if self.isExpanded(index)]
 
+    def shown_path(self) -> Path:
+        """The path of the current row; the library folder when there is none or it is hidden in a closed folder."""
+        index = self.currentIndex()
+        parent = index.parent()
+        while parent.isValid():
+            if not self.isExpanded(parent):
+                return self.library.root
+            parent = parent.parent()
+        return self.library.path_of(index)
+
     def expand_folders(self, folders: list[Path]) -> None:
         """Open folders; those that are not in the tree any more are skipped."""
         for folder in folders:
