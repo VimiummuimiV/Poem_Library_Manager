@@ -176,7 +176,7 @@ class ReviewPage(QWidget):
         next_button.clicked.connect(partial(self._step_change, 1))
         previous_button.clicked.connect(partial(self._step_change, -1))
         repeat_while_held(previous_button, next_button)
-        add_zoom_shortcuts(self, self._after_area.step_zoom, self._after_area.reset_zoom)  # the desks share the zoom
+        add_zoom_shortcuts(self, self._after_area.step_zoom, self._after_area.reset_zoom, self._after_area.fit_width)
         for key, action in (
             (Qt.Key.Key_J, partial(self._step, 1)),
             (Qt.Key.Key_K, partial(self._step, -1)),

@@ -88,7 +88,7 @@ class CollectionView(QWidget):
         word_button.clicked.connect(lambda: QDesktopServices.openUrl(QUrl.fromLocalFile(str(self.path))))
         close_button.clicked.connect(self.close_requested)
         repeat_while_held(previous_button, next_button)
-        add_zoom_shortcuts(self, self._area.step_zoom, self._area.reset_zoom)
+        add_zoom_shortcuts(self, self._area.step_zoom, self._area.reset_zoom, self._area.fit_width)
 
     def load(self, path: Path) -> str:
         """Show a collection; returns an error text, empty on success."""

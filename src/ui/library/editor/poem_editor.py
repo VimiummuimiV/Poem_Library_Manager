@@ -105,7 +105,7 @@ class PoemEditor(QWidget):
         self.spelling.dictionary_changed.connect(self.refresh_spelling)
         self._paper_button.toggled.connect(self._on_paper_toggled)
         theme_manager.theme_changed.connect(self._update_paper_button)
-        add_zoom_shortcuts(self, self._step_zoom, self._reset_zoom)
+        add_zoom_shortcuts(self, self._step_zoom, self._reset_zoom, self.area.fit_width)
         for key, action in (
             (Qt.Key.Key_S, self._save_active),
             (Qt.Key.Key_O, self._choose_file),
