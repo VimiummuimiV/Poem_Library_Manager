@@ -369,7 +369,7 @@ class LibraryTree(QTreeView):
                 self._add_number_menu(menu, path)
             if self.library.is_folder(index):
                 order_action = menu.addAction(
-                    load_icon("fill/file-list-3-fill.svg"),
+                    load_icon("fill/sort-asc-fill.svg"),
                     "Порядок стихов в папке…",
                     partial(self.order_requested.emit, path),
                 )
@@ -424,7 +424,7 @@ class LibraryTree(QTreeView):
                 partial(self.number_requested.emit, path, "next"),
             )
         number_menu.addAction(
-            load_icon("fill/file-list-3-fill.svg"),
+            load_icon("fill/hashtag-fill.svg"),
             "Выбрать номер…",
             partial(self.number_requested.emit, path, "choose"),
         )
