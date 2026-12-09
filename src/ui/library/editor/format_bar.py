@@ -92,8 +92,16 @@ class FormatBar(ScrollableContainer):
             "fill/magic-fill.svg", "Автоисправление: пакетная обработка этого стиха и настройки при наборе"
         )
         typing_menu = QMenu(typing_button)
-        self._batch_action = typing_menu.addAction("Пакетная обработка этого стиха…", self._request_batch)
-        typing_menu.addAction("Автоисправление при наборе…", self._open_typing_settings)
+        self._batch_action = typing_menu.addAction(
+            load_icon("fill/file-copy-fill.svg"),
+            "Пакетная обработка этого стиха…",
+            self._request_batch,
+        )
+        typing_menu.addAction(
+            load_icon("fill/magic-fill.svg"),
+            "Автоисправление при наборе…",
+            self._open_typing_settings,
+        )
         typing_menu.aboutToShow.connect(self._update_batch_action)
         typing_button.set_instant_menu(typing_menu)
 
@@ -168,7 +176,11 @@ class FormatBar(ScrollableContainer):
         button = self._add_button(icon_name, tooltip)
         menu = QMenu(button)
         menu.addAction(load_icon(icon_name), "Выбрать цвет…", partial(self._choose_color, apply_brush))
-        menu.addAction("Убрать цвет", partial(self._reset_color, brush_property))
+        menu.addAction(
+            load_icon("fill/format-clear-fill.svg"),
+            "Убрать цвет",
+            partial(self._reset_color, brush_property),
+        )
         button.set_instant_menu(menu)
         return button
 

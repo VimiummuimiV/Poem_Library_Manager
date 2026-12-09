@@ -50,6 +50,7 @@ def add_spelling_actions(
     add_suggestions(spell_checker.quick_suggestions(word), None)
     status = menu.addAction("Подбираю варианты…")
     status.setEnabled(False)
+    menu.addSeparator()
     menu.addAction(
         load_icon("fill/book-2-fill.svg"),
         "Добавить в словарь",
@@ -60,7 +61,6 @@ def add_spelling_actions(
         "Пропустить слово",
         lambda: _accept(spell_checker.ignore_word, word, on_accepted),
     )
-    menu.addSeparator()
 
     def show_found(found: list[str]) -> None:
         add_suggestions(found, status)

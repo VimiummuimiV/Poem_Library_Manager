@@ -7,7 +7,7 @@ from pathlib import Path
 from PyQt6.QtCore import Qt, pyqtSignal
 from PyQt6.QtWidgets import QHBoxLayout, QLabel, QMenu, QVBoxLayout, QWidget
 
-from components.icon_button import IconButton
+from components.icon_button import IconButton, load_icon
 from core.text.duplicates import CONTAINS, INSIDE, SHARES, Match
 from helpers.files import show_in_file_manager
 from ui.library.sheet.poem_sheet import PoemSheet
@@ -44,8 +44,24 @@ class ComparePanel(QWidget):
         for kind, label in _BULK_ACTIONS:
             if kind is None:
                 bulk_menu.addSeparator()
+            elif kind == "primary":
+                bulk_menu.addAction(
+                    load_icon("fill/file-word-fill.svg"),
+                    label,
+                    partial(self.bulk_delete_requested.emit, kind),
+                )
+            elif kind == "copies":
+                bulk_menu.addAction(
+                    load_icon("fill/file-copy-fill.svg"),
+                    label,
+                    partial(self.bulk_delete_requested.emit, kind),
+                )
             else:
-                bulk_menu.addAction(label, partial(self.bulk_delete_requested.emit, kind))
+                bulk_menu.addAction(
+                    load_icon("fill/translate-2-fill.svg"),
+                    label,
+                    partial(self.bulk_delete_requested.emit, kind),
+                )
         bulk_button.set_instant_menu(bulk_menu)
         close_button = IconButton("fill/close-fill.svg", "Закрыть сравнение (Esc)")
         self.area = SheetArea("compare_zoom")

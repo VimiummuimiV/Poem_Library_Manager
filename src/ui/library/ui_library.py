@@ -96,15 +96,31 @@ class LibraryPage(LibraryCompareMixin, LibraryBatchMixin, LibraryOrderMixin, Lib
         script_menu = QMenu(self._script_button)
         self._script_actions.extend(
             (
-                script_menu.addAction("Выделить все на кириллице", partial(self.select_language, "Cyrillic")),
-                script_menu.addAction("Выделить все на латинице", partial(self.select_language, "Latin")),
+                script_menu.addAction(
+                    load_icon("fill/check-fill.svg"),
+                    "Выделить все на кириллице",
+                    partial(self.select_language, "Cyrillic"),
+                ),
+                script_menu.addAction(
+                    load_icon("fill/check-fill.svg"),
+                    "Выделить все на латинице",
+                    partial(self.select_language, "Latin"),
+                ),
             )
         )
         script_menu.addSeparator()
         self._script_actions.extend(
             (
-                script_menu.addAction("Всё с кириллицы → в латиницу", partial(self.convert_language, "Cyrillic")),
-                script_menu.addAction("Всё с латиницы → в кириллицу", partial(self.convert_language, "Latin")),
+                script_menu.addAction(
+                    load_icon("fill/translate-2-fill.svg"),
+                    "Всё с кириллицы → в латиницу",
+                    partial(self.convert_language, "Cyrillic"),
+                ),
+                script_menu.addAction(
+                    load_icon("fill/translate-2-fill.svg"),
+                    "Всё с латиницы → в кириллицу",
+                    partial(self.convert_language, "Latin"),
+                ),
             )
         )
         self._script_button.set_instant_menu(script_menu)
@@ -115,7 +131,9 @@ class LibraryPage(LibraryCompareMixin, LibraryBatchMixin, LibraryOrderMixin, Lib
         archive_menu.addAction(load_icon("line/download-line.svg"), "Импорт библиотеки из ZIP…", self.import_archive)
         archive_button.set_instant_menu(archive_menu)
         duplicates_menu = QMenu(self._duplicates_button)
-        self._find_duplicates_action = duplicates_menu.addAction("Найти дубликаты", self.search_duplicates)
+        self._find_duplicates_action = duplicates_menu.addAction(
+            load_icon("fill/search-fill.svg"), "Найти дубликаты", self.search_duplicates
+        )
         auto_action = duplicates_menu.addAction("Искать автоматически при запуске и после изменений")
         self._auto_duplicates_action = auto_action
         auto_action.setCheckable(True)
