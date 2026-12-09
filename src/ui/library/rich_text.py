@@ -60,6 +60,7 @@ def load_lines(edit: QTextEdit, poem: PoemDocument) -> None:
     edit.setFont(font)
     edit.document().setDefaultFont(font)
     cursor = QTextCursor(edit.document())
+    cursor.beginEditBlock()  # one layout and one spelling pass for the whole text, not one per inserted piece
     for number, line in enumerate(poem.lines):
         block_format = QTextBlockFormat()
         if line.alignment:
@@ -70,6 +71,7 @@ def load_lines(edit: QTextEdit, poem: PoemDocument) -> None:
             cursor.setBlockFormat(block_format)
         for run in line.runs:
             cursor.insertText(run.text, _char_format(run.style))
+    cursor.endEditBlock()
     edit.document().clearUndoRedoStacks()
     edit.moveCursor(QTextCursor.MoveOperation.Start)
     edit.setCurrentCharFormat(

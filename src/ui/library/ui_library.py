@@ -369,6 +369,9 @@ class LibraryPage(
             text = f"Файлов с дубликатами: {len(duplicates)}" if duplicates else "Дубликатов не найдено"
         if self._duplicate_worker is None or not self._duplicate_worker.isRunning():
             self._progress_indicator.set_message(text)
+        self._show_copies_of_open_poem()
+
+    def _show_copies_of_open_poem(self) -> None:
         path = self.editor.current_path
         found = self.index.matches(path) if path else {}
         self.editor.set_copy_count(len(found))
@@ -481,7 +484,7 @@ class LibraryPage(
 
     def _on_current_changed(self) -> None:
         self.tree.library.set_open_path(self.editor.current_path)
-        self.apply_index()
+        self._show_copies_of_open_poem()  # the marks of the whole library did not change with the open poem
 
     def _rebuild_index(self) -> None:
         """Build the index soon: requests that come together (export, folder change, focus) make one build."""

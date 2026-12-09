@@ -84,6 +84,7 @@ class SpellChecker:
         self._words = JsonState("personal_words.json")
         self._added: set[str] | None = None
         self._ignored: set[str] = set()
+        self.accepted_version = 0  # grows when the accepted words change, for what is counted from them
         self._suggestion_cache: dict[str, list[str]] = {}
         self._known: dict[str, bool] = {}
         self._autocorrections: dict[str, str | None] = {}
@@ -217,11 +218,13 @@ class SpellChecker:
         """Remember several words as correct."""
         self._words.set("words", sorted({*self.added_words(), *(word.casefold() for word in words)}))
         self._added = None
+        self.accepted_version += 1
         self._autocorrections.clear()
 
     def ignore_word(self, word: str) -> None:
         """Accept a word until the application closes."""
         self._ignored.add(word.casefold())
+        self.accepted_version += 1
         self._autocorrections.clear()
 
     def _diacritic_variants(self, word: str) -> list[str]:

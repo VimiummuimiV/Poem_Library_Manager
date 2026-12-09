@@ -21,7 +21,7 @@ from core.text.poem_text import count_selected_lines, detect_language, display_t
 from settings.config import config
 from ui.library.rich_text import load_lines, read_lines
 from ui.library.sheet.sheet_header import SheetHeader
-from ui.library.sheet.sheet_marks import SheetMarksMixin
+from ui.library.sheet.sheet_marks import Misspelling, SheetMarksMixin
 from ui.library.sheet.sheet_paper import SheetPaper
 from ui.library.sheet.sheet_text import SheetTextEdit
 from ui.library.sheet.sheet_title import SheetTitleEdit
@@ -161,11 +161,13 @@ class PoemSheet(SheetMarksMixin, QFrame):
         self.refresh_errors()
         return True
 
-    def refresh_errors(self) -> None:
-        """Count the misspelled words again and say so when the count or the script of the text changed."""
+    def refresh_errors(self) -> list[Misspelling]:
+        """Check the text again, say so when the count or the script of the text changed, return the misspelled words."""
         self._set_language(detect_language(f"{self.title_edit.text()}\n{self.body_edit.toPlainText()}"))
-        self._set_error_count(len(self.misspellings()))
+        errors = self.misspellings()
+        self._set_error_count(len(errors))
         self.title_edit.update()  # a word added to the dictionary or skipped loses its mark
+        return errors
 
     def _set_error_count(self, count: int) -> None:
         if count != self.error_count:

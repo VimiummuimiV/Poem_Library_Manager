@@ -96,8 +96,7 @@ class SpellingPanel(TogglePanel, QFrame):
         if self._sheet is None or not is_alive(self._sheet.body_edit):
             self.close_panel()
             return
-        self._errors = self._sheet.misspellings()
-        self._sheet.refresh_errors()
+        self._errors = self._sheet.refresh_errors()
         self._position = min(self._position, max(len(self._errors) - 1, 0))
         self._show_current()
 

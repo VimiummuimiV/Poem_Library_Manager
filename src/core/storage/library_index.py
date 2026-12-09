@@ -91,12 +91,15 @@ class LibraryIndex:
 
     def __init__(self):
         self._entries: dict[Path, IndexEntry] = {}
+        self._error_counts: dict[Path, int] | None = None  # counted again when the entries or accepted words change
+        self._counted_for = -1
         self._duplicates = DuplicateFinder()
         self.duplicates_ready = False  # the poems are compared only when the user wants it
 
     def replace(self, entries: dict[Path, IndexEntry]) -> None:
         """Replace every entry; the comparison of them has to be made again."""
         self._entries = dict(entries)
+        self._error_counts = None
         self.set_duplicates(None)
 
     def set_duplicates(self, duplicates: DuplicateFinder | None) -> None:
@@ -115,6 +118,7 @@ class LibraryIndex:
     def set_poem(self, path: Path, poem: PoemDocument) -> None:
         """Index the new content of one file."""
         entry = self._entries[path] = make_entry(poem)
+        self._error_counts = None
         check_spelling([entry])
         if self.duplicates_ready:
             self._duplicates.add(path, entry.key)
@@ -124,10 +128,12 @@ class LibraryIndex:
         for item in [item for item in self._entries if item.is_relative_to(path)]:
             del self._entries[item]
             self._duplicates.remove(item)
+        self._error_counts = None
 
     def move(self, moves: list[tuple[Path, Path]]) -> None:
         """Follow files and folders to their new paths."""
         self._entries = {moved_path(item, moves): entry for item, entry in self._entries.items()}
+        self._error_counts = None
         self._duplicates.move(lambda path: moved_path(path, moves))
 
     def matches(self, path: Path) -> dict[Path, Match]:
@@ -140,11 +146,14 @@ class LibraryIndex:
 
     def error_counts(self) -> dict[Path, int]:
         """Return how many misspelled words every poem that has some contains."""
-        counts = {
-            path: sum(count for word, count in entry.misspelled.items() if not spell_checker.is_accepted(word))
-            for path, entry in self._entries.items()
-        }
-        return {path: count for path, count in counts.items() if count}
+        if self._error_counts is None or self._counted_for != spell_checker.accepted_version:
+            counts = {
+                path: sum(count for word, count in entry.misspelled.items() if not spell_checker.is_accepted(word))
+                for path, entry in self._entries.items()
+            }
+            self._error_counts = {path: count for path, count in counts.items() if count}
+            self._counted_for = spell_checker.accepted_version
+        return dict(self._error_counts)
 
     def language_of(self, path: Path) -> str:
         """Return the script of an indexed poem, empty when unknown."""

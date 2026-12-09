@@ -91,7 +91,7 @@ class SheetTextEdit(QTextEdit):
 
     def paintEvent(self, event):
         """Paint the rounded backgrounds under the text, then the text; draw the hint of an empty text."""
-        self._paint_backgrounds()
+        self._paint_backgrounds(event.rect())
         super().paintEvent(event)
         if not self._hint or not self.document().isEmpty():
             return
@@ -101,13 +101,21 @@ class SheetTextEdit(QTextEdit):
         area = QRect(left, top, self.viewport().width() - left - right, self.viewport().height() - top)
         painter.drawText(area, Qt.TextFlag.TextWordWrap, self._hint)
 
-    def _paint_backgrounds(self) -> None:
-        """Misspelled words, marks (found, changed, the checked word), then the selection: the last is on top."""
+    def _paint_backgrounds(self, clip: QRect) -> None:
+        """Misspelled words of the blocks in clip, marks (found, changed, the checked word), then the selection."""
         tokens = theme_manager.tokens
         painter = QPainter(self.viewport())
         error_color = QColor(tokens["spelling_tint"])
+        layout = self.document().documentLayout()
+        scrolled = self.verticalScrollBar().value()
         block = self.document().begin()
         while block.isValid():
+            bounds = layout.blockBoundingRect(block).translated(0, -scrolled)
+            if bounds.top() > clip.bottom():
+                break
+            if bounds.bottom() < clip.top():
+                block = block.next()
+                continue
             for start, end in self.highlighter.error_spans(block):
                 rects = text_span_rects(self, block.position() + start, block.position() + end)
                 paint_rounded(painter, rects, error_color)
