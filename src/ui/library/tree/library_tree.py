@@ -446,7 +446,7 @@ class LibraryTree(QTreeView):
             )
         number_menu.addSeparator()
         number_menu.addAction(
-            load_icon("fill/history-fill.svg"),
+            load_icon("line/refresh-line.svg"),
             "Сбросить нумерацию всей папки",
             partial(self.number_requested.emit, path.parent, "reset"),
         )
