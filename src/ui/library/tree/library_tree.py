@@ -360,42 +360,93 @@ class LibraryTree(QTreeView):
             path = self.library.path_of(index)
             menu.addSeparator()
             if self.library.copies_of(path):
-                menu.addAction("Сравнить с дубликатами", partial(self.compare_requested.emit, path))
+                menu.addAction(
+                    load_icon("fill/file-copy-fill.svg"),
+                    "Сравнить с дубликатами",
+                    partial(self.compare_requested.emit, path),
+                )
             if not self.library.is_folder(index) and len(paths) == 1:
                 self._add_number_menu(menu, path)
             if self.library.is_folder(index):
-                order_action = menu.addAction("Порядок стихов в папке…", partial(self.order_requested.emit, path))
+                order_action = menu.addAction(
+                    load_icon("fill/file-list-3-fill.svg"),
+                    "Порядок стихов в папке…",
+                    partial(self.order_requested.emit, path),
+                )
                 order_action.setEnabled(has_poems)
-                reset_action = menu.addAction("Сбросить нумерацию", partial(self.number_requested.emit, path, "reset"))
+                reset_action = menu.addAction(
+                    load_icon("line/refresh-line.svg"),
+                    "Сбросить нумерацию",
+                    partial(self.number_requested.emit, path, "reset"),
+                )
                 reset_action.setEnabled(has_poems)
-            collection_action = menu.addAction("Собрать сборник…", partial(self.collection_requested.emit, paths))
+            collection_action = menu.addAction(
+                load_icon("fill/book-open-fill.svg"),
+                "Собрать сборник…",
+                partial(self.collection_requested.emit, paths),
+            )
             collection_action.setEnabled(has_poems)
             if len(paths) == 1 and is_collection(path):
-                menu.addAction("Экспортировать сборник…", partial(self.collection_export_requested.emit, path))
+                menu.addAction(
+                    load_icon("line/upload-line.svg"),
+                    "Экспортировать сборник…",
+                    partial(self.collection_export_requested.emit, path),
+                )
             menu.addSeparator()
-            batch_action = menu.addAction("Пакетная обработка…", partial(self.batch_requested.emit, paths))
+            batch_action = menu.addAction(
+                load_icon("fill/magic-fill.svg"),
+                "Пакетная обработка…",
+                partial(self.batch_requested.emit, paths),
+            )
             batch_action.setEnabled(has_poems)
             menu.addSeparator()
-            menu.addAction("Переименовать (F2)", partial(self.edit, index))
-            move_action = menu.addAction("Переместить в…", self.move_selected)
+            menu.addAction(load_icon("fill/file-edit-fill.svg"), "Переименовать", partial(self.edit, index))
+            move_action = menu.addAction(load_icon("fill/folder-open-fill.svg"), "Переместить в…", self.move_selected)
             move_action.setEnabled(has_poems or self.library.is_folder(index))
-            menu.addAction("Показать в папке", partial(show_in_file_manager, path.parent))
+            menu.addAction(
+                load_icon("fill/external-link-fill.svg"),
+                "Показать в папке",
+                partial(show_in_file_manager, path.parent),
+            )
             menu.addSeparator()
-            menu.addAction("Удалить", self.delete_selected)
+            menu.addAction(load_icon("fill/delete-bin-fill.svg"), "Удалить", self.delete_selected)
         menu.exec(self.viewport().mapToGlobal(position))
 
     def _add_number_menu(self, menu: QMenu, path: Path) -> None:
         number_menu = menu.addMenu("Номер в папке")
+        number_menu.menuAction().setIcon(load_icon("fill/font-size-2-fill.svg"))
         current = split_number(path.stem)[0]
         following = next_number(path.parent, path)
         if current is None or current != following - 1:
-            number_menu.addAction(f"Дать следующий: {following}", partial(self.number_requested.emit, path, "next"))
-        number_menu.addAction("Выбрать номер…", partial(self.number_requested.emit, path, "choose"))
+            number_menu.addAction(
+                load_icon("fill/add-fill.svg"),
+                f"Дать следующий: {following}",
+                partial(self.number_requested.emit, path, "next"),
+            )
+        number_menu.addAction(
+            load_icon("fill/file-list-3-fill.svg"),
+            "Выбрать номер…",
+            partial(self.number_requested.emit, path, "choose"),
+        )
         if current is not None:
-            number_menu.addAction("Поменять с верхним", partial(self.number_requested.emit, path, "up"))
-            number_menu.addAction("Поменять с нижним", partial(self.number_requested.emit, path, "down"))
-            number_menu.addAction("Убрать номер", partial(self.number_requested.emit, path, "remove"))
+            number_menu.addAction(
+                load_icon("fill/arrow-up-fill.svg"),
+                "Поменять с верхним",
+                partial(self.number_requested.emit, path, "up"),
+            )
+            number_menu.addAction(
+                load_icon("fill/arrow-down-fill.svg"),
+                "Поменять с нижним",
+                partial(self.number_requested.emit, path, "down"),
+            )
+            number_menu.addAction(
+                load_icon("fill/subtract-fill.svg"),
+                "Убрать номер",
+                partial(self.number_requested.emit, path, "remove"),
+            )
         number_menu.addSeparator()
         number_menu.addAction(
-            "Сбросить нумерацию всей папки", partial(self.number_requested.emit, path.parent, "reset")
+            load_icon("fill/history-fill.svg"),
+            "Сбросить нумерацию всей папки",
+            partial(self.number_requested.emit, path.parent, "reset"),
         )
