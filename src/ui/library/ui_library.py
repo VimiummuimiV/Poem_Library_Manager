@@ -369,11 +369,13 @@ class LibraryPage(LibraryCompareMixin, LibraryBatchMixin, LibraryOrderMixin, Lib
             action.setEnabled(enabled)
 
     def show_spelling(self, path: Path) -> None:
-        """Open a poem and show or hide its spelling pane."""
-        if path != self.editor.current_path:
-            self._open_file(path)
+        """Show the spelling pane of a poem, opening the poem first; a click on the badge of the open poem hides it."""
         if path == self.editor.current_path:
             self.editor.toggle_spelling()
+            return
+        self._open_file(path)
+        if path == self.editor.current_path:
+            self.editor.open_spelling()  # the pane may still be open for the previous poem, as the left sheet is reused
 
     def refresh_open_entries(self) -> None:
         """Index the open files again."""

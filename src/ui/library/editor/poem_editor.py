@@ -228,6 +228,10 @@ class PoemEditor(QWidget):
         """
         self.spelling.toggle_panel(sheet or self.active_sheet())
 
+    def open_spelling(self) -> None:
+        """Open the spelling pane for the active sheet, from its first word."""
+        self.spelling.open_panel(self.active_sheet())
+
     def toggle_find(self) -> None:
         """Show or hide the search in the open poem."""
         self.find_bar.toggle_panel(self.selected_text(), False)
