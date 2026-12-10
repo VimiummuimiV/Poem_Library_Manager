@@ -32,12 +32,12 @@ class IndexWorker(QThread):
         """Build the index entry of every DOCX file below the root, with the words the dictionary does not know."""
         files = list_poems([self._root])
         self.status.emit("Чтение стихотворений")
+        spell_checker.wait_until_loaded()
         self._start_dictionary_process()
         entries = self._read_in_processes(files)
         if entries is None or self.isInterruptionRequested():
             return
         self.status.emit("Проверка орфографии")
-        spell_checker.wait_until_loaded()
         looked_up = self._look_up_in_process(entries)
         report = None if looked_up else self.progress.emit
         if not check_spelling(entries.values(), report, self.isInterruptionRequested):

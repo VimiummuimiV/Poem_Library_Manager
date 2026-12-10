@@ -30,6 +30,7 @@ from core.storage.docx_files import free_parsed_documents
 from core.storage.library_index import LibraryIndex, moved_path
 from core.storage.numbering import name_part, retitle_to_name
 from core.storage.poem_files import POEM_SUFFIX, read_poem
+from core.text.spelling import spell_checker
 from core.text.duplicates import DuplicateFinder
 from core.text.search import SearchResults
 from core.workers.duplicate_worker import DuplicateWorker
@@ -488,6 +489,7 @@ class LibraryPage(
 
     def _rebuild_index(self) -> None:
         """Build the index soon: requests that come together (export, folder change, focus) make one build."""
+        spell_checker.set_index_lookup_pending(True)
         self._index_timer.start()
 
     def _build_index(self) -> None:
@@ -500,7 +502,15 @@ class LibraryPage(
         self._index_worker.status.connect(self._on_index_status)
         self._index_worker.progress.connect(self._on_index_progress)
         self._index_worker.index_ready.connect(self._on_index_ready)
+        self._index_worker.finished.connect(self._on_index_finished)
         self._index_worker.start()
+
+    def _on_index_finished(self) -> None:
+        """Release deferred spell checks and refresh open sheets after the final index build."""
+        if self._index_timer.isActive() or self._index_stale:
+            return
+        spell_checker.set_index_lookup_pending(False)
+        self.editor.refresh_spelling()
 
     def _on_index_status(self, message: str) -> None:
         """Show the current phase of the library index build."""

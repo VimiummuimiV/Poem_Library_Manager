@@ -50,7 +50,10 @@ HOOKS: dict[str, list[str]] = {
         "SpellChecker.quick_suggestions",
         "SpellChecker.dictionary_suggestions",
         "SpellChecker.misspelled_spans",
+        "SpellChecker._dictionary_knows",
+        "SpellChecker.learn",
     ],
+    "core.workers.index_worker": ["IndexWorker._look_up_in_process"],
     "core.text.suggestion_search": ["suggest"],
     "core.storage.poem_files": ["read_poem", "write_poem"],
     "ui.library.rich_text": ["load_lines", "read_lines"],
@@ -107,6 +110,8 @@ class Probe:
         self.dump = tempfile.TemporaryFile("w+b")
         self.gc_started = 0.0
         self.menu_started = 0.0
+        self.cache_learning: list[tuple[float, int, int, int]] = []
+        self.dictionary_lookup_sources: dict[str, list[float]] = defaultdict(lambda: [0, 0.0])
 
 
 probe = Probe()
@@ -131,6 +136,7 @@ def wrap(original, label: str, note_caller: bool = False):
             caller = sys._getframe(1)
             probe.rebuilds[f"{Path(caller.f_code.co_filename).name}:{caller.f_lineno} {caller.f_code.co_name}"] += 1
         before = context() if main else ""
+        lookup_source = probe.stack[-1] if main and label == "SpellChecker._dictionary_knows" and probe.stack else None
         start = time.perf_counter()
         if main:
             probe.stack.append(label)
@@ -146,6 +152,10 @@ def wrap(original, label: str, note_caller: bool = False):
             entry[0] += 1
             entry[1] += elapsed
             entry[2] = max(entry[2], elapsed)
+            if lookup_source is not None:
+                source = probe.dictionary_lookup_sources[lookup_source]
+                source[0] += 1
+                source[1] += elapsed
 
     return wrapper
 
@@ -162,6 +172,8 @@ def patch(module, target: str) -> None:
 def install(name: str, module) -> None:
     for target in HOOKS.get(name, []):
         patch(module, target)
+    if name == "core.text.spelling":
+        watch_dictionary_learning(module.SpellChecker)
     if name == "ui.library.ui_library":
         patch(module, "LibraryPage._rebuild_index")
         original_init = module.LibraryPage.__init__
@@ -185,6 +197,21 @@ def install(name: str, module) -> None:
             start_monitor(self)
 
         module.MainWindow.__init__ = window_init
+
+
+def watch_dictionary_learning(checker_class) -> None:
+    """Count how many process results were already in the window's cache before they arrived."""
+    original_learn = checker_class.learn
+
+    @wraps(original_learn)
+    def learn(self, known):
+        before = len(self._known)
+        overlap = sum(word in self._known for word in known)
+        result = original_learn(self, known)
+        probe.cache_learning.append((now(), len(known), overlap, len(self._known) - before))
+        return result
+
+    checker_class.learn = learn
 
 
 def watch_suggestions(loader_class) -> None:
@@ -526,7 +553,42 @@ def write_report(*_) -> None:
             f"подсказки закончились через {complete} мс, отрисовок {menu['paints']}, "
             f"открыто {menu['open'] * 1000:.0f} мс"
         )
-    out += ["", "7. ПАУЗЫ СБОРЩИКА МУСОРА (>= %d мс)" % GC_MS, "-" * 70]
+    out += ["", "7. КЭШ ОРФОГРАФИИ", "-" * 70]
+    try:
+        from core.text.spelling import spell_checker
+
+        out.append(f"слов в кэше основного процесса: {len(spell_checker._known)}")
+        out.append(f"ожидание прогрева индекса при закрытии: {spell_checker._index_lookup_pending}")
+    except Exception as error:
+        out.append(f"состояние кэша недоступно: {error}")
+    if probe.cache_learning:
+        received = sum(item[1] for item in probe.cache_learning)
+        overlap = sum(item[2] for item in probe.cache_learning)
+        added = sum(item[3] for item in probe.cache_learning)
+        out.append(
+            f"результатов получено от процесса: {received}; уже были в кэше до получения: {overlap}; "
+            f"добавлено новых: {added}; пакетов: {len(probe.cache_learning)}"
+        )
+        batches = ", ".join(
+            f"{at:.1f} с ({count} слов, пересечение {same})"
+            for at, count, same, _ in probe.cache_learning[:12]
+        )
+        out.append(f"время получения пакетов: {batches}")
+    else:
+        out.append("результаты прогрева из процесса не получены")
+    for label in ("SpellChecker._dictionary_knows", "SpellChecker._dictionary_knows [thread]"):
+        count, total, longest = probe.calls.get(label, (0, 0.0, 0.0))
+        out.append(
+            f"прямых запросов к словарю {label}: {int(count)}, "
+            f"всего {total * 1000:.1f} мс, макс. {longest * 1000:.1f} мс"
+        )
+    if probe.dictionary_lookup_sources:
+        out.append("источники запросов в основном потоке:")
+        for source, (count, total) in sorted(
+            probe.dictionary_lookup_sources.items(), key=lambda item: -item[1][1]
+        ):
+            out.append(f"  {source}: {int(count)} вызовов, {total * 1000:.1f} мс")
+    out += ["", "8. ПАУЗЫ СБОРЩИКА МУСОРА (>= %d мс)" % GC_MS, "-" * 70]
     for at, generation, pause, where in probe.gc_pauses[:30]:
         out.append(f"  [{at:7.1f} с] поколение {generation}, {pause:.0f} мс, внутри: {where}")
     if not probe.gc_pauses:

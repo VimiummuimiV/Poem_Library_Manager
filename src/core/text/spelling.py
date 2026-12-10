@@ -89,6 +89,7 @@ class SpellChecker:
         self._suggestion_cache: dict[str, list[str]] = {}
         self._known: dict[str, bool] = {}
         self._autocorrections: dict[str, str | None] = {}
+        self._index_lookup_pending = False
         self._loaded = threading.Event()
 
     @property
@@ -111,6 +112,10 @@ class SpellChecker:
         """Block the calling thread until the dictionary is loaded, or failed to load."""
         self._loaded.wait(_LOAD_TIMEOUT_SECONDS)
 
+    def set_index_lookup_pending(self, pending: bool) -> None:
+        """Defer uncached spelling checks while the index fills the dictionary cache."""
+        self._index_lookup_pending = pending
+
     def is_correct(self, word: str) -> bool:
         """True for a known word, a word the user accepted, and anything that is not a Romanian Latin word."""
         return not self.is_unknown(word) or self.is_accepted(word)
@@ -126,6 +131,14 @@ class SpellChecker:
         if word not in self._known:
             self._known[word] = self._dictionary_knows(word)
         return self._known[word]
+
+    def _is_cached_unknown(self, word: str) -> bool:
+        """True only when a cached lookup says the word is unknown, without searching the dictionary."""
+        if self._dictionary is None:
+            return False
+        if len(word) < 2 or not _LATIN_ONLY.fullmatch(word):
+            return has_mixed_scripts(word)
+        return self._known.get(_normalized(word)) is False
 
     def known_words(self, words: Iterable[str]) -> dict[str, bool]:
         """Look the Romanian Latin words up and return them normalized, with whether the dictionary knows them.
@@ -287,6 +300,12 @@ class SpellChecker:
 
     def misspelled_spans(self, text: str) -> list[tuple[int, int]]:
         """Return the (start, end) of every misspelled word of the text."""
+        if self._index_lookup_pending:
+            return [
+                match.span()
+                for match in WORD_PATTERN.finditer(text)
+                if self._is_cached_unknown(match.group()) and not self.is_accepted(match.group())
+            ]
         return [match.span() for match in WORD_PATTERN.finditer(text) if not self.is_correct(match.group())]
 
 

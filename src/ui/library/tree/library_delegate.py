@@ -1,6 +1,6 @@
 """Draws the marks of the library tree: the open file, its misspelled words, the duplicate counter and the poems of afolder."""
 
-from PyQt6.QtCore import QPointF, QRect, Qt
+from PyQt6.QtCore import QPointF, QRect, QSize, Qt
 from PyQt6.QtGui import QColor, QFont, QPainter
 from PyQt6.QtWidgets import QStyle, QStyledItemDelegate, QStyleOptionViewItem
 
@@ -58,7 +58,8 @@ class LibraryDelegate(QStyledItemDelegate):
     def _draw_icon(self, painter: QPainter, icon_name: str, color: str, left: int, row: QRect) -> None:
         """Draw an icon in the middle of the height of a row or a badge."""
         top = row.top() + (row.height() - _ICON_SIZE) // 2
-        load_icon(icon_name, QColor(color)).paint(painter, left, top, _ICON_SIZE, _ICON_SIZE)
+        pixmap = load_icon(icon_name, QColor(color)).pixmap(QSize(_ICON_SIZE, _ICON_SIZE))
+        painter.drawPixmap(left, top, pixmap)
 
     def paint(self, painter, option, index):
         """Draw the tint of a duplicate of the open file and the marks; the open file has no fill, it would look selected."""
