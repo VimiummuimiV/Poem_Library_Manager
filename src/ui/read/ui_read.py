@@ -42,7 +42,7 @@ class ReadView(QFrame):
         self._close_button = IconButton("fill/close-fill.svg", "Выйти из режима чтения (Esc)")
         self._previous_button = IconButton("fill/arrow-left-fill.svg", "Предыдущий стих (←)")
         self._next_button = IconButton("fill/arrow-right-fill.svg", "Следующий стих (→)")
-        copy_button = IconButton("fill/clipboard-text-fill.svg", "Скопировать весь стих с названием")
+        copy_button = IconButton("line/clipboard-line.svg", "Скопировать весь стих с названием")
         self._position_label = QLabel()
         self._position_label.setObjectName("mutedLabel")
         self._sheet = PoemSheet()

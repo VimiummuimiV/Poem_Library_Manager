@@ -67,7 +67,7 @@ class PoemEditor(QWidget):
         open_button = IconButton("fill/file-open-fill.svg", "Открыть файл DOCX или TXT (Ctrl+O)")
         find_button = IconButton("fill/search-fill.svg", "Найти в стихе (Ctrl+F)")
         replace_button = IconButton("fill/find-replace-fill.svg", "Найти и заменить (Ctrl+H)")
-        copy_button = IconButton("fill/clipboard-text-fill.svg", "Скопировать весь стих с названием")
+        copy_button = IconButton("line/clipboard-line.svg", "Скопировать весь стих с названием")
         self._sync_button = IconButton("fill/link-m-fill.svg", "", checkable=True)
         self._paper_button = IconButton("fill/contrast-2-fill.svg", "Тёмный лист (в тёмной теме)", checkable=True)
         self._copies_button = BadgeButton(

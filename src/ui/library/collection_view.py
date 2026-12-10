@@ -45,7 +45,7 @@ class CollectionView(QWidget):
         self._rebuild_button = IconButton(
             "line/refresh-line.svg", "Пересобрать из тех же файлов, с их нынешним текстом"
         )
-        copy_button = IconButton("fill/clipboard-text-fill.svg", "Скопировать весь стих с названием")
+        copy_button = IconButton("line/clipboard-line.svg", "Скопировать весь стих с названием")
         export_button = IconButton("line/download-line.svg", "Экспортировать сборник: PDF, IDML, EPUB, FB2, HTML, TXT…")
         word_button = IconButton("fill/external-link-fill.svg", "Открыть файл в Word")
         close_button = IconButton("fill/close-fill.svg", "Вернуться к редактору")

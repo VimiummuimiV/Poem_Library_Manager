@@ -84,7 +84,7 @@ def add_edit_actions(
     menu.addSeparator()
     menu.addAction(load_icon("fill/scissors-fill.svg"), "Вырезать", edit.cut).setEnabled(has_selection)
     menu.addAction(load_icon("fill/file-copy-fill.svg"), "Копировать", edit.copy).setEnabled(has_selection)
-    menu.addAction(load_icon("fill/clipboard-fill.svg"), "Вставить", edit.paste).setEnabled(can_paste)
+    menu.addAction(load_icon("line/clipboard-line.svg"), "Вставить", edit.paste).setEnabled(can_paste)
     menu.addAction(load_icon("fill/check-double-fill.svg"), "Выделить всё", edit.selectAll)
 
 
