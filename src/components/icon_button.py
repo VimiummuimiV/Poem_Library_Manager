@@ -83,6 +83,7 @@ class IconButton(QToolButton):
     ):
         super().__init__(parent)
         self._icon_name = icon_name
+        self._alert = False
         self.setObjectName(object_name)
         self.setToolTip(tooltip)
         self.setCheckable(checkable)
@@ -98,6 +99,11 @@ class IconButton(QToolButton):
         self._icon_name = icon_name
         self.setToolTip(tooltip)
         self.setIcon(load_icon(icon_name))
+
+    def set_alert(self, alert: bool) -> None:
+        """Highlight the button with an accent icon and a small status dot."""
+        self._alert = alert
+        self.update()
 
     def set_instant_menu(self, menu: QMenu) -> None:
         """Open the menu on a click of the button."""
@@ -115,8 +121,21 @@ class IconButton(QToolButton):
         option.icon = QIcon()
         painter.drawComplexControl(QStyle.ComplexControl.CC_ToolButton, option)
         tokens = theme_manager.tokens
-        color = QColor(tokens["icon" if self.isEnabled() else "icon_disabled"])
+        color = QColor(
+            tokens["accent"]
+            if self._alert and self.isEnabled()
+            else tokens["icon" if self.isEnabled() else "icon_disabled"]
+        )
         area = QRectF(0, 0, self.iconSize().width(), self.iconSize().height())
         area.moveCenter(QRectF(self.rect()).center())
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
         _renderer(self._icon_name, color.rgba()).render(painter, area)
+        if self._alert:
+            self._paint_alert_dot(painter, tokens["accent"])
+
+    def _paint_alert_dot(self, painter: QPainter, color: str) -> None:
+        """Draw an 8px accent dot near the upper-right corner of the button."""
+        dot = QRectF(self.width() - 12, 4, 8, 8)
+        painter.setPen(Qt.PenStyle.NoPen)
+        painter.setBrush(QColor(color))
+        painter.drawEllipse(dot)

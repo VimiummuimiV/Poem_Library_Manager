@@ -188,6 +188,7 @@ class MainWindow(QMainWindow):
 
     def _show_update_available(self, available: bool) -> None:
         self._update_button.setToolTip("Доступно обновление" if available else "Проверить обновления")
+        self._update_button.set_alert(available)
 
     def _toggle_search(self) -> None:
         selected = self._library_page.selected_text() if self._pages.currentWidget() is self._library_page else ""
