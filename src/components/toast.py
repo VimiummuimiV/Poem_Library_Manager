@@ -2,8 +2,8 @@
 
 from enum import Enum
 
-from PyQt6.QtCore import QEasingCurve, QEvent, QRect, Qt, QTimer, QVariantAnimation
-from PyQt6.QtGui import QColor, QCursor
+from PyQt6.QtCore import QEasingCurve, QEvent, Qt, QVariantAnimation
+from PyQt6.QtGui import QColor
 from PyQt6.QtWidgets import QApplication, QFrame, QGraphicsOpacityEffect, QHBoxLayout, QLabel, QWidget
 
 from components.icon_button import load_icon
@@ -16,9 +16,6 @@ _ENTER_MS = 220
 _EXIT_MS = 300
 _SLIDE_DISTANCE = 18
 _TOP_MARGIN = 14
-_DODGE_PADDING = 12
-_DODGE_MS = 180
-_CURSOR_POLL_MS = 50
 _ICON_SIZE = 18
 _MIN_WIDTH = 240
 _MAX_WIDTH = 560
@@ -47,8 +44,6 @@ class Toast(QFrame):
         self._host = host
         self._kind: ToastKind | None = None
         self._progress = 0.0
-        self._dodge = 0.0
-        self._is_dodged = False
         self._curve = QEasingCurve(QEasingCurve.Type.OutCubic)
 
         self.setObjectName("toast")
@@ -72,16 +67,7 @@ class Toast(QFrame):
 
         self._animation = QVariantAnimation(self)
         self._animation.valueChanged.connect(self._apply_progress)
-        self._animation.finished.connect(self._finish)
-
-        self._dodge_animation = QVariantAnimation(self)
-        self._dodge_animation.setDuration(_DODGE_MS)
-        self._dodge_animation.setEasingCurve(QEasingCurve.Type.OutCubic)
-        self._dodge_animation.valueChanged.connect(self._apply_dodge)
-
-        self._cursor_timer = QTimer(self)
-        self._cursor_timer.setInterval(_CURSOR_POLL_MS)
-        self._cursor_timer.timeout.connect(self._follow_cursor)
+        self._animation.finished.connect(self.hide)
 
         host.installEventFilter(self)
         theme_manager.theme_changed.connect(self._refresh_theme)
@@ -99,9 +85,6 @@ class Toast(QFrame):
         is_update = self.isVisible() and kind is self._kind
         if not is_update:
             self._apply_kind(kind)
-            self._dodge_animation.stop()
-            self._dodge = 0.0
-            self._is_dodged = False
         self._text_label.setText(text.replace("\\", "\\" + _BREAK_OPPORTUNITY))
         # a wrapping label picks a narrow width by itself, so the width of the text is asked for
         lines_width = self._text_label.fontMetrics().horizontalAdvance(text)
@@ -112,7 +95,6 @@ class Toast(QFrame):
         self.show()
         self.raise_()
         self._animation.start()
-        self._cursor_timer.start()
 
     def eventFilter(self, watched, event) -> bool:
         """Stay at the top center while the window is resized."""
@@ -145,28 +127,6 @@ class Toast(QFrame):
         self._animation.setKeyValues(key_values)
         self._apply_progress(start_progress)
 
-    def _finish(self) -> None:
-        self._cursor_timer.stop()
-        self.hide()
-
-    def _follow_cursor(self) -> None:
-        """Move down while the cursor is near the toast's normal position."""
-        home = QRect((self._host.width() - self.width()) // 2, _TOP_MARGIN, self.width(), self.height())
-        is_near = home.adjusted(-_DODGE_PADDING, -_DODGE_PADDING, _DODGE_PADDING, _DODGE_PADDING).contains(
-            self._host.mapFromGlobal(QCursor.pos())
-        )
-        if is_near == self._is_dodged:
-            return
-        self._is_dodged = is_near
-        self._dodge_animation.stop()
-        self._dodge_animation.setStartValue(self._dodge)
-        self._dodge_animation.setEndValue(1.0 if is_near else 0.0)
-        self._dodge_animation.start()
-
-    def _apply_dodge(self, dodge: float) -> None:
-        self._dodge = dodge
-        self._place()
-
     def _apply_progress(self, progress: float) -> None:
         self._progress = progress
         self._opacity_effect.setOpacity(progress)
@@ -174,8 +134,7 @@ class Toast(QFrame):
 
     def _place(self) -> None:
         slide = round((1.0 - self._curve.valueForProgress(self._progress)) * _SLIDE_DISTANCE)
-        dodge_distance = round(self._dodge * (self.height() + _TOP_MARGIN))
-        self.move((self._host.width() - self.width()) // 2, _TOP_MARGIN + dodge_distance - slide)
+        self.move((self._host.width() - self.width()) // 2, _TOP_MARGIN - slide)
 
 
 def show_toast(
