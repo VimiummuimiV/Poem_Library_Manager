@@ -19,6 +19,7 @@ from PyQt6.QtWidgets import (
 from components.icon_button import IconButton
 from components.hotkeys import CONTROL_SHIFT, add_hotkey
 from components.loading_screen import LoadingScreen
+from components.toast import Toast, ToastKind
 from core.state.ui_state import ui_state
 from core.text.suggestion_search import shutdown_dictionary_pool
 from core.workers.dictionary_worker import DictionaryWorker
@@ -35,7 +36,6 @@ from ui.update_controller import UpdateController
 _SIDEBAR_WIDTH = 60
 _SIDEBAR_BUTTON_SIZE = 44
 _SIDEBAR_ICON_SIZE = 24
-_STATUS_DURATION_MS = 10000
 _MINIMUM_SIZE = (560, 420)
 _DEFAULT_SIZE = (1200, 760)
 _LIBRARY_PAGE = 1
@@ -124,6 +124,7 @@ class MainWindow(QMainWindow):
         self._screens.addWidget(workspace)
         self._screens.addWidget(self._read_view)
         self.setCentralWidget(self._screens)
+        self._toast = Toast(self)
         self._search_panel = SearchPanel(self._library_page.search, self._library_page.is_indexing, workspace)
         self._modules = group
 
@@ -137,10 +138,11 @@ class MainWindow(QMainWindow):
         QShortcut(QKeySequence(Qt.Key.Key_F11), self, self._toggle_reading)
         self._read_view.files_changed.connect(self._library_page.reload_after_edits_elsewhere)
         self._read_view.closed.connect(self._stop_reading)
-        self._analysis_page.status_message.connect(self._show_status)
-        self._library_page.status_message.connect(self._show_status)
+        self._read_view.status_message.connect(self._toast.show_message)
+        self._analysis_page.status_message.connect(self._toast.show_message)
+        self._library_page.status_message.connect(self._toast.show_message)
         self._library_page.batch_finished.connect(self._show_review)
-        self._review_page.status_message.connect(self._show_status)
+        self._review_page.status_message.connect(self._toast.show_message)
         self._review_page.files_changed.connect(self._library_page.reload_after_edits_elsewhere)
         self._review_page.open_requested.connect(self._open_from_review)
         self._analysis_page.export_finished.connect(self._on_export_finished)
@@ -218,7 +220,7 @@ class MainWindow(QMainWindow):
         """Cover the window with the reading mode, beginning at the poem open in the library."""
         paths, current = self._library_page.reading_list()
         if not paths:
-            self._show_status("В библиотеке нет стихов для чтения")
+            self._toast.show_message("В библиотеке нет стихов для чтения", ToastKind.WARNING)
             return
         self._search_panel.hide()
         self._read_view.start(paths, current, self._library_page.root)
@@ -238,7 +240,7 @@ class MainWindow(QMainWindow):
                 self._read_view.apply_page_setup()
                 self._library_page.apply_page_setup()
             else:
-                self._show_status("Формат и поля страницы не изменились")
+                self._toast.show_message("Формат и поля страницы не изменились")
 
     def _show_guide(self) -> None:
         view = "analysis" if self._pages.currentWidget() is self._analysis_page else "library"
@@ -252,7 +254,8 @@ class MainWindow(QMainWindow):
         self._modules.button(_LIBRARY_PAGE).click()
 
     def _on_dictionary_failed(self, error: str) -> None:
-        self._show_status(f"Словарь орфографии не загрузился: {error}")
+        message = f"Словарь орфографии не загрузился: {error}"
+        self._toast.show_message(message, ToastKind.ERROR)
 
     def _show_page(self, page_index: int) -> None:
         """Show a module; the poem being edited in the module left is saved first."""
@@ -270,6 +273,3 @@ class MainWindow(QMainWindow):
     def _open_from_review(self, path) -> None:
         self._modules.button(_LIBRARY_PAGE).click()
         self._library_page.open_and_reveal(path)
-
-    def _show_status(self, text: str) -> None:
-        self.statusBar().showMessage(text, _STATUS_DURATION_MS)

@@ -20,7 +20,7 @@ from ui.library.sheet.spelling_menu import add_edit_actions, add_spelling_action
 class SheetTitleEdit(QLineEdit):
     """Tab goes to the text; the title case and the spelling marks and corrections follow the editing."""
 
-    word_accepted = pyqtSignal()
+    word_accepted = pyqtSignal(str)
     tab_pressed = pyqtSignal()
 
     def __init__(self, parent=None):

@@ -22,6 +22,7 @@ from components.icon_button import IconButton
 from components.auto_repeat import repeat_while_held
 from components.hotkeys import CONTROL, NO_MODIFIER, add_hotkey, event_matches_modifier_key
 from components.scroll_link import ScrollLink
+from components.toast import ToastKind
 from components.zoom_shortcuts import add_zoom_shortcuts
 from core.storage.batch_edit import BatchReview, FileChange
 from core.storage.poem_files import read_poem
@@ -75,7 +76,7 @@ class ReviewPage(QWidget):
 
     open_requested = pyqtSignal(object)
     files_changed = pyqtSignal()
-    status_message = pyqtSignal(str)
+    status_message = pyqtSignal(str, object)
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -235,7 +236,9 @@ class ReviewPage(QWidget):
                 cursor.endEditBlock()
                 self._after.body_edit.setTextCursor(cursor)
                 return
-        self.status_message.emit("Курсор стоит не на изменении: поставьте его на отмеченное слово.")
+        self.status_message.emit(
+            "Курсор стоит не на изменении: поставьте его на отмеченное слово.", ToastKind.WARNING
+        )
 
     def showEvent(self, event):
         """Fit the sheets to the width the first time the workspace is shown."""
@@ -304,7 +307,8 @@ class ReviewPage(QWidget):
             self._before.show_poem(read_poem(change.backup), True)
         except Exception as error:
             self._before.clear()
-            self.status_message.emit(f"Не удалось прочитать копию оригинала: {error}")
+            message = f"Не удалось прочитать копию оригинала: {error}"
+            self.status_message.emit(message, ToastKind.ERROR)
         self._after.load(change.new_path)
         self._before.header.show()
         self._after.header.show()

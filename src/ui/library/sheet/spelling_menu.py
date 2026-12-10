@@ -12,6 +12,9 @@ from core.text.diacritics import letter_replacements
 from core.text.spelling import WORD_PATTERN, spell_checker
 from settings.config import config
 
+ADDED_NOTICE = "Добавлено в словарь: {word}"
+IGNORED_NOTICE = "Пропускается до закрытия программы: {word}"
+
 
 def add_spelling_actions(
     menu: QMenu,
@@ -20,11 +23,12 @@ def add_spelling_actions(
     first: int,
     last: int,
     replace: Callable[[int, int, str], None],
-    on_accepted: Callable[[], None],
+    on_accepted: Callable[[str], None],
 ) -> None:
     """Offer the forms of a selected letter, else the corrections of the misspelled word the selection or cursor is in.
 
-    first and last are the selection in the line (equal for a cursor); replace(start, end, text) edits the line.
+    first and last are the selection in the line (equal for a cursor); replace(start, end, text) edits the line;
+    on_accepted gets the notice about a word that was added or skipped.
     """
     if last - first == 1 and (letters := letter_replacements(line[first:last])):
         for letter in letters:
@@ -53,12 +57,12 @@ def add_spelling_actions(
     menu.addAction(
         load_icon("fill/book-2-fill.svg"),
         "Добавить в словарь",
-        lambda: _accept(spell_checker.add_word, word, on_accepted),
+        lambda: _accept(spell_checker.add_word, word, on_accepted, ADDED_NOTICE),
     )
     menu.addAction(
         load_icon("line/skip-forward-line.svg"),
         "Пропустить слово",
-        lambda: _accept(spell_checker.ignore_word, word, on_accepted),
+        lambda: _accept(spell_checker.ignore_word, word, on_accepted, IGNORED_NOTICE),
     )
 
     def show_found(found: list[str], last: bool) -> None:
@@ -94,6 +98,6 @@ def _add_bold(menu: QMenu, text: str, before: QAction | None, handler: Callable[
     menu.insertAction(before, action)
 
 
-def _accept(accept: Callable[[str], None], word: str, on_accepted: Callable[[], None]) -> None:
+def _accept(accept: Callable[[str], None], word: str, on_accepted: Callable[[str], None], notice: str) -> None:
     accept(word)
-    on_accepted()
+    on_accepted(notice.format(word=word))

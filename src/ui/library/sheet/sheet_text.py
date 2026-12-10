@@ -37,6 +37,7 @@ class SheetTextEdit(QTextEdit):
 
     focused = pyqtSignal()
     height_changed = pyqtSignal()
+    word_accepted = pyqtSignal(str)
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -233,7 +234,7 @@ class SheetTextEdit(QTextEdit):
                 first,
                 last,
                 lambda start, end, text: self._replace_word(block.position() + start, block.position() + end, text),
-                self.highlighter.rehighlight,
+                self._on_word_accepted,
             )
         add_edit_actions(
             menu,
@@ -283,6 +284,10 @@ class SheetTextEdit(QTextEdit):
             moved.setPosition(first if anchor <= position else anchor)
             moved.setPosition(position if anchor <= position else first, QTextCursor.MoveMode.KeepAnchor)
             self.setTextCursor(moved)
+
+    def _on_word_accepted(self, notice: str) -> None:
+        self.highlighter.rehighlight()
+        self.word_accepted.emit(notice)
 
     def _replace_word(self, start: int, end: int, replacement: str) -> None:
         cursor = QTextCursor(self.document())

@@ -16,7 +16,6 @@ class ScanWorker(QThread):
     """Scans TXT files in separate processes and emits the groups of found poems."""
 
     progress = pyqtSignal(int, int)
-    status = pyqtSignal(str)
     scan_finished = pyqtSignal(object, object, int)
 
     def __init__(self, root: Path):
@@ -56,7 +55,6 @@ class ScanWorker(QThread):
                         errors.extend(batch_errors)
                         done += futures[future]
                         self.progress.emit(done, total)
-                        self.status.emit(f"Обработано TXT-файлов: {done} из {total}")
                     if self.isInterruptionRequested():
                         return
                     groups = pool.submit(build_groups, poems).result()

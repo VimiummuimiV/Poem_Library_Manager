@@ -4,6 +4,7 @@ from PyQt6.QtCore import QObject, Qt, pyqtSignal
 from PyQt6.QtWidgets import QApplication, QMessageBox, QWidget
 
 from components.timed_progress_dialog import TimedProgressDialog
+from components.toast import ToastKind, show_toast
 from core.web.updater import (
     UpdateInfo,
     check_for_update,
@@ -21,6 +22,9 @@ from ui.dialogs.update_dialog import UpdateDialog
 
 _STARTUP_DELAY_MS = 5000
 _TITLE = "Обновление"
+_NOTICE_DELAY_MS = 1000  # the window is on the screen by then
+_NOTICE_DURATION_MS = 6000
+_NOTICE = "Доступно обновление приложения"
 
 
 class UpdateController(QObject):
@@ -35,7 +39,10 @@ class UpdateController(QObject):
 
     def start(self) -> None:
         """Check in the background a few seconds after the start, when a check is due."""
-        self.update_found.emit(saved_update() is not None)
+        is_saved = saved_update() is not None
+        self.update_found.emit(is_saved)
+        if is_saved:
+            run_after_delay(self, _NOTICE_DELAY_MS, self._announce)
         if is_check_due():
             run_after_delay(self, _STARTUP_DELAY_MS, lambda: self._check(manual=False))
 
@@ -51,13 +58,15 @@ class UpdateController(QObject):
             return
         if not is_configured():
             if manual:
-                QMessageBox.information(
-                    self._window, _TITLE, "Репозиторий обновлений не задан (REPOSITORY в core/web/updater.py)."
+                show_toast(
+                    self._window,
+                    "Репозиторий обновлений не задан (REPOSITORY в core/web/updater.py)",
+                    ToastKind.WARNING,
                 )
             return
         if is_development_checkout():
             if manual:
-                QMessageBox.information(self._window, _TITLE, "Запущена рабочая копия git: обновление отключено.")
+                show_toast(self._window, "Запущена рабочая копия git: обновление отключено", ToastKind.WARNING)
             return
         self._worker = CallWorker(check_for_update)
         self._worker.done.connect(lambda info, error: self._on_checked(info, error, manual))
@@ -73,12 +82,19 @@ class UpdateController(QObject):
             if manual:
                 QMessageBox.warning(self._window, _TITLE, f"Не удалось проверить обновления: {error}")
             return
+        is_news = saved_update() is None  # an update saved earlier was announced at the start
         save_check_result(info)
         self.update_found.emit(info is not None)
-        if info is not None and manual:
+        if info is None:
+            if manual:
+                show_toast(self._window, "Установлена последняя версия", ToastKind.SUCCESS)
+        elif manual:
             self._offer(info)
-        elif info is None and manual:
-            QMessageBox.information(self._window, _TITLE, "Установлена последняя версия.")
+        elif is_news:
+            self._announce()
+
+    def _announce(self) -> None:
+        show_toast(self._window, _NOTICE, ToastKind.UPDATE, _NOTICE_DURATION_MS)
 
     def _offer(self, info: UpdateInfo) -> None:
         if UpdateDialog(info, self._window).exec():

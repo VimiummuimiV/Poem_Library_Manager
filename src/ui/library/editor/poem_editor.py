@@ -10,6 +10,7 @@ from PyQt6.QtWidgets import QFileDialog, QHBoxLayout, QSplitter, QVBoxLayout, QW
 from components.badge_button import BadgeButton
 from components.icon_button import IconButton
 from components.hotkeys import CONTROL, add_hotkey
+from components.toast import copy_text_with_toast
 from components.zoom_shortcuts import add_zoom_shortcuts
 from core.storage.collection_files import is_collection
 from core.text.poem_text import TextStatistics, text_statistics
@@ -49,7 +50,7 @@ class PoemEditor(QWidget):
     current_changed = pyqtSignal()
     compare_requested = pyqtSignal()
     collection_requested = pyqtSignal(object)
-    status_message = pyqtSignal(str)
+    status_message = pyqtSignal(str, object)
     errors_changed = pyqtSignal(object, int)
     file_requested = pyqtSignal()
     file_emptied = pyqtSignal()
@@ -66,6 +67,7 @@ class PoemEditor(QWidget):
         open_button = IconButton("fill/file-open-fill.svg", "Открыть файл DOCX или TXT (Ctrl+O)")
         find_button = IconButton("fill/search-fill.svg", "Найти в стихе (Ctrl+F)")
         replace_button = IconButton("fill/find-replace-fill.svg", "Найти и заменить (Ctrl+H)")
+        copy_button = IconButton("fill/clipboard-text-fill.svg", "Скопировать весь стих с названием")
         self._sync_button = IconButton("fill/link-m-fill.svg", "", checkable=True)
         self._paper_button = IconButton("fill/contrast-2-fill.svg", "Тёмный лист (в тёмной теме)", checkable=True)
         self._copies_button = BadgeButton(
@@ -88,7 +90,15 @@ class PoemEditor(QWidget):
         self.spelling = SpellingPanel()
 
         file_layout = QHBoxLayout()
-        for button in (new_button, open_button, find_button, replace_button, self._sync_button, self._paper_button):
+        for button in (
+            new_button,
+            open_button,
+            find_button,
+            replace_button,
+            copy_button,
+            self._sync_button,
+            self._paper_button,
+        ):
             file_layout.addWidget(button)
         file_layout.addStretch()
         main_layout = QVBoxLayout(self)
@@ -114,6 +124,7 @@ class PoemEditor(QWidget):
         open_button.clicked.connect(self._choose_file)
         find_button.clicked.connect(self.toggle_find)
         replace_button.clicked.connect(self.toggle_replace)
+        copy_button.clicked.connect(self._copy_poem)
         self._sync_button.toggled.connect(self._on_sync_toggled)
         self._copies_button.clicked.connect(self.compare_requested)
         self.format_bar.batch_requested.connect(self.batch_requested)
@@ -285,6 +296,10 @@ class PoemEditor(QWidget):
     def selected_text(self) -> str:
         """Return the selected text of the active sheet."""
         return self.active_sheet().selected_text()
+
+    def _copy_poem(self) -> None:
+        """Copy the poem of the sheet the cursor was in last, whatever is selected in it."""
+        copy_text_with_toast(self, self.active_sheet().current_poem().plain_text, "Стих скопирован")
 
     def refresh_spelling(self) -> None:
         """Underline again, after the dictionary loaded or the check was switched."""

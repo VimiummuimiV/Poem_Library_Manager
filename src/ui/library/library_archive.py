@@ -5,6 +5,7 @@ from pathlib import Path
 from PyQt6.QtCore import Qt
 from PyQt6.QtWidgets import QApplication, QFileDialog, QMessageBox
 
+from components.toast import ToastKind
 from core.storage.library_archive import (
     KEEP_BOTH,
     REPLACE,
@@ -43,7 +44,7 @@ class LibraryArchiveMixin:
             return
         finally:
             QApplication.restoreOverrideCursor()
-        self.status_message.emit(f"Экспортировано файлов: {count}")
+        self.status_message.emit(f"Экспортировано файлов: {count}", ToastKind.SUCCESS)
 
     def import_archive(self) -> None:
         """Unpack a library ZIP into the library folder or another one."""
@@ -71,7 +72,9 @@ class LibraryArchiveMixin:
             return
         self.refresh_spelling()
         self.reload()
-        self.status_message.emit(f"Импортировано файлов: {written}, пропущено: {skipped}. Папка: {target}")
+        self.status_message.emit(
+            f"Импортировано файлов: {written}, пропущено: {skipped}. Папка: {target}", ToastKind.SUCCESS
+        )
 
     def _ask_conflict_policy(self, count: int) -> str | None:
         box = QMessageBox(self)

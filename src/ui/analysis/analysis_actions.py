@@ -8,6 +8,7 @@ from PyQt6.QtGui import QDesktopServices
 from PyQt6.QtWidgets import QFileDialog, QMenu, QMessageBox
 
 from components.icon_button import load_icon
+from components.toast import ToastKind
 from core.models import PoemDocument
 from core.state.ui_state import ui_state
 from core.storage.backup import save_backup
@@ -38,7 +39,7 @@ class AnalysisActionsMixin:
         self.preview.clear()
         self.path_label.set_full_text(folder)
         self.show_counts()
-        self.status_message.emit("Папка выбрана. Нажми «Начать поиск дубликатов».")
+        self.status_message.emit("Папка выбрана. Нажми «Начать поиск дубликатов».", ToastKind.INFO)
         self.update_buttons()
 
     def backup_library(self) -> None:
@@ -52,7 +53,7 @@ class AnalysisActionsMixin:
         except Exception as error:
             QMessageBox.critical(self, "Ошибка резервного копирования", str(error))
             return
-        self.status_message.emit(f"Резервная копия сохранена: {filename}")
+        self.status_message.emit(f"Резервная копия сохранена: {filename}", ToastKind.SUCCESS)
 
     def restore_library(self) -> None:
         """Load the analysis result from a SQLite backup in the background."""
@@ -77,7 +78,8 @@ class AnalysisActionsMixin:
         else:
             self.preview.clear()
             self.load_groups(groups)
-            self.status_message.emit(f"Восстановлено из {self.restore_source.name}")
+            message = f"Восстановлено из {self.restore_source.name}"
+            self.status_message.emit(message, ToastKind.SUCCESS)
 
     def _restore_worker_finished(self) -> None:
         """Release the completed restore worker on the GUI thread."""
@@ -114,7 +116,8 @@ class AnalysisActionsMixin:
             QMessageBox.warning(self, "Экспорт завершён с ошибками", "\n".join(errors[:10]))
         skipped = sum(len(group) - 1 for group in self.groups)
         self.status_message.emit(
-            f"Экспортировано: {exported}, пропущено дубликатов: {skipped}. Папка: {self.export_folder}"
+            f"Экспортировано: {exported}, пропущено дубликатов: {skipped}. Папка: {self.export_folder}",
+            ToastKind.WARNING if errors else ToastKind.SUCCESS,
         )
         self.export_finished.emit(self.export_folder, self.export_open_in_library)
 
@@ -141,7 +144,7 @@ class AnalysisActionsMixin:
         except Exception as error:
             QMessageBox.critical(self, "Ошибка сохранения", str(error))
             return
-        self.status_message.emit(f"Сохранено: {destination}")
+        self.status_message.emit(f"Сохранено: {destination}", ToastKind.SUCCESS)
 
     def delete_selected(self) -> None:
         """Delete the selected copy of a duplicated poem from its source TXT file."""
@@ -177,7 +180,9 @@ class AnalysisActionsMixin:
             self.results_tree.setCurrentItem(self.results_tree.topLevelItem(min(row, count - 1)))
         self.show_counts()
         self.update_buttons()
-        self.status_message.emit(f"Удалено из {occurrence.path.name}, блок {occurrence.block_number}")
+        self.status_message.emit(
+            f"Удалено из {occurrence.path.name}, блок {occurrence.block_number}", ToastKind.SUCCESS
+        )
 
     def open_selected_folder(self) -> None:
         """Show the folder of the selected poem's source file."""

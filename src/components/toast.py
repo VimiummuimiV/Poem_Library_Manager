@@ -9,7 +9,9 @@ from PyQt6.QtWidgets import QApplication, QFrame, QGraphicsOpacityEffect, QHBoxL
 from components.icon_button import load_icon
 from themes.theme import theme_manager
 
-_DEFAULT_DURATION_MS = 2200
+_MINIMUM_DURATION_MS = 2200
+_MAXIMUM_DURATION_MS = 7000
+_MS_PER_CHARACTER = 60
 _ENTER_MS = 220
 _EXIT_MS = 300
 _SLIDE_DISTANCE = 18
@@ -18,21 +20,23 @@ _DODGE_PADDING = 12
 _DODGE_MS = 180
 _CURSOR_POLL_MS = 50
 _ICON_SIZE = 18
-_MIN_WIDTH = 340
+_MIN_WIDTH = 240
 _MAX_WIDTH = 560
 _MAX_TEXT_WIDTH = 500
 _PADDING_HORIZONTAL = 16
 _PADDING_VERTICAL = 10
 _SPACING = 10
+_BREAK_OPPORTUNITY = "\u200b"  # zero width space: lets a long Windows path wrap after a backslash
 
 
 class ToastKind(Enum):
     """The color and icon used for a toast message."""
 
     SUCCESS = ("fill/check-fill.svg", "success")
-    ERROR = ("line/error-warning-line.svg", "error")
-    WARNING = ("line/error-warning-line.svg", "warning")
+    ERROR = ("line/error-warning-line.svg", "spelling_error")
+    WARNING = ("line/error-warning-line.svg", "duplicate")
     INFO = ("fill/information-fill.svg", "accent")
+    UPDATE = ("line/refresh-line.svg", "accent")
 
 
 class Toast(QFrame):
@@ -87,16 +91,21 @@ class Toast(QFrame):
         self,
         text: str,
         kind: ToastKind = ToastKind.INFO,
-        duration_ms: int = _DEFAULT_DURATION_MS,
+        duration_ms: int | None = None,
     ) -> None:
-        """Show a colored message, then fade it out after duration_ms."""
+        """Show a colored message, then fade it out; a longer message stays longer unless duration_ms is given."""
+        if duration_ms is None:
+            duration_ms = min(_MAXIMUM_DURATION_MS, max(_MINIMUM_DURATION_MS, len(text) * _MS_PER_CHARACTER))
         is_update = self.isVisible() and kind is self._kind
         if not is_update:
             self._apply_kind(kind)
             self._dodge_animation.stop()
             self._dodge = 0.0
             self._is_dodged = False
-        self._text_label.setText(text)
+        self._text_label.setText(text.replace("\\", "\\" + _BREAK_OPPORTUNITY))
+        # a wrapping label picks a narrow width by itself, so the width of the text is asked for
+        lines_width = self._text_label.fontMetrics().horizontalAdvance(text)
+        self._text_label.setMinimumWidth(min(lines_width + 1, _MAX_TEXT_WIDTH, self._host.width() // 2))
         self.adjustSize()
         self._animation.stop()
         self._start_animation(duration_ms, self._progress if is_update else 0.0)
@@ -106,6 +115,7 @@ class Toast(QFrame):
         self._cursor_timer.start()
 
     def eventFilter(self, watched, event) -> bool:
+        """Stay at the top center while the window is resized."""
         if watched is self._host and event.type() == QEvent.Type.Resize and self.isVisible():
             self._place()
         return super().eventFilter(watched, event)
@@ -172,7 +182,7 @@ def show_toast(
     widget: QWidget,
     text: str,
     kind: ToastKind = ToastKind.INFO,
-    duration_ms: int = _DEFAULT_DURATION_MS,
+    duration_ms: int | None = None,
 ) -> None:
     """Show a toast on the window that owns the widget, when it has one."""
     toast = widget.window().findChild(Toast, options=Qt.FindChildOption.FindDirectChildrenOnly)

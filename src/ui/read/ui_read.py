@@ -12,6 +12,7 @@ from components.auto_repeat import repeat_while_held
 from components.hotkeys import NO_MODIFIER, add_hotkey
 from components.icon_button import IconButton
 from components.scroll_edge_button import ScrollEdgeButton
+from components.toast import copy_text_with_toast
 from components.zoom_shortcuts import add_zoom_shortcuts
 from core.models import Line, PoemDocument, Run
 from ui.library.sheet.poem_sheet import PoemSheet
@@ -29,6 +30,7 @@ class ReadView(QFrame):
 
     closed = pyqtSignal(object)
     files_changed = pyqtSignal()
+    status_message = pyqtSignal(str, object)
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -40,16 +42,24 @@ class ReadView(QFrame):
         self._close_button = IconButton("fill/close-fill.svg", "Выйти из режима чтения (Esc)")
         self._previous_button = IconButton("fill/arrow-left-fill.svg", "Предыдущий стих (←)")
         self._next_button = IconButton("fill/arrow-right-fill.svg", "Следующий стих (→)")
+        copy_button = IconButton("fill/clipboard-text-fill.svg", "Скопировать весь стих с названием")
         self._position_label = QLabel()
         self._position_label.setObjectName("mutedLabel")
         self._sheet = PoemSheet()
         self._sheet.saved.connect(self._mark_touched)
         self._sheet.renamed.connect(self._on_renamed)
+        self._sheet.status_message.connect(self.status_message)
         self._area = SheetArea("read_zoom")
         self._area.add_sheet(self._sheet)
 
         bar_layout = QHBoxLayout()
-        for widget in (self._close_button, self._previous_button, self._next_button, self._position_label):
+        for widget in (
+            self._close_button,
+            self._previous_button,
+            self._next_button,
+            copy_button,
+            self._position_label,
+        ):
             bar_layout.addWidget(widget)
         bar_layout.addStretch()
         bar_layout.addWidget(ScrollEdgeButton(self._area.scroll_bars()[1]))
@@ -58,6 +68,7 @@ class ReadView(QFrame):
         main_layout.addWidget(self._area, 1)
 
         self._close_button.clicked.connect(self.leave)
+        copy_button.clicked.connect(self._copy_poem)
         self._previous_button.clicked.connect(lambda: self._turn(-1))
         self._next_button.clicked.connect(lambda: self._turn(1))
         repeat_while_held(self._previous_button, self._next_button)
@@ -91,6 +102,11 @@ class ReadView(QFrame):
     def apply_page_setup(self) -> None:
         """Show the page size and margins of the settings on the sheet."""
         self._sheet.apply_page_setup()
+
+    def _copy_poem(self) -> None:
+        # a sheet without a file holds only a message about an empty library or an unreadable file
+        text = self._sheet.current_poem().plain_text if self._sheet.path else ""
+        copy_text_with_toast(self, text, "Стих скопирован")
 
     def _scroll(self, direction: int) -> None:
         scroll_bar = self._area.scroll_bars()[1]

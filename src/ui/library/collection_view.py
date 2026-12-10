@@ -9,6 +9,7 @@ from PyQt6.QtWidgets import QCheckBox, QHBoxLayout, QListWidget, QSplitter, QVBo
 from components.elided_label import ElidedLabel
 from components.auto_repeat import repeat_while_held
 from components.icon_button import IconButton
+from components.toast import copy_text_with_toast
 from components.zoom_shortcuts import add_zoom_shortcuts
 from core.models import PoemDocument
 from core.state import collection_sources
@@ -44,6 +45,7 @@ class CollectionView(QWidget):
         self._rebuild_button = IconButton(
             "line/refresh-line.svg", "Пересобрать из тех же файлов, с их нынешним текстом"
         )
+        copy_button = IconButton("fill/clipboard-text-fill.svg", "Скопировать весь стих с названием")
         export_button = IconButton("line/download-line.svg", "Экспортировать сборник: PDF, IDML, EPUB, FB2, HTML, TXT…")
         word_button = IconButton("fill/external-link-fill.svg", "Открыть файл в Word")
         close_button = IconButton("fill/close-fill.svg", "Вернуться к редактору")
@@ -58,6 +60,7 @@ class CollectionView(QWidget):
             previous_button,
             next_button,
             self._titles_box,
+            copy_button,
             self._source_button,
             self._edit_button,
             self._rebuild_button,
@@ -81,6 +84,7 @@ class CollectionView(QWidget):
         next_button.setShortcut(Qt.Key.Key_PageDown)
         previous_button.clicked.connect(lambda: self._step(-1))
         next_button.clicked.connect(lambda: self._step(1))
+        copy_button.clicked.connect(self._copy_poem)
         self._source_button.clicked.connect(self._open_source)
         self._edit_button.clicked.connect(lambda: self.edit_requested.emit(self.path))
         self._rebuild_button.clicked.connect(lambda: self.rebuild_requested.emit(self.path))
@@ -127,6 +131,9 @@ class CollectionView(QWidget):
         else:
             self._sheet.clear()
         self._source_button.setEnabled(self._current_source() is not None)
+
+    def _copy_poem(self) -> None:
+        copy_text_with_toast(self, self._sheet.current_poem().plain_text, "Стих скопирован")
 
     def _step(self, step: int) -> None:
         row = self._list.currentRow() + step

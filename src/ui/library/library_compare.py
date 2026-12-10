@@ -4,6 +4,7 @@ from pathlib import Path
 
 from PyQt6.QtWidgets import QMessageBox
 
+from components.toast import ToastKind
 from helpers.files import move_to_trash
 from ui.dialogs.question import ask
 
@@ -76,22 +77,26 @@ class LibraryCompareMixin:
         victims = [path for path in choose(shown) if path in shown]
         remaining = [path for path in shown if path not in victims]
         if not victims:
-            QMessageBox.information(self, title, "Таких файлов среди сравниваемых нет.")
+            self.status_message.emit("Таких файлов среди сравниваемых нет", ToastKind.WARNING)
             return
         if not remaining:
-            QMessageBox.information(
-                self, title, "Это все копии стиха. Хотя бы одна должна остаться, поэтому ничего не удалено."
+            self.status_message.emit(
+                "Это все копии стиха. Хотя бы одна должна остаться, поэтому ничего не удалено", ToastKind.WARNING
             )
             return
         if confirm and not self._confirm_trash(title, victims, remaining):
             return
         primary = self.editor.current_path
+        trashed = 0
         for path in victims:
             if not move_to_trash(path):
                 QMessageBox.critical(self, "Не удалось удалить", str(path))
                 break
             self.editor.close_path(path)
             self.index.remove(path)
+            trashed += 1
+        if trashed:
+            self.status_message.emit(f"Перемещено в корзину: {trashed}", ToastKind.SUCCESS)
         self.tree.refresh()
         if not primary.exists():
             replacement = remaining[0]

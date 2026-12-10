@@ -1,15 +1,19 @@
 """The spelling pane: goes through the misspelled words of a sheet one by one and marks each one in the text."""
 
+from collections.abc import Callable
+
 from PyQt6.QtCore import Qt, pyqtSignal
 from PyQt6.QtWidgets import QFrame, QHBoxLayout, QLabel, QLineEdit, QListWidget, QVBoxLayout
 
 from components.icon_button import IconButton
 from components.suggestion_loader import SuggestionLoader
+from components.toast import ToastKind, show_toast
 from components.toggle_panel import TogglePanel
 from core.text.spelling import spell_checker
 from helpers.lifetime import is_alive
 from ui.library.sheet.poem_sheet import PoemSheet
 from ui.library.sheet.sheet_marks import Misspelling
+from ui.library.sheet.spelling_menu import ADDED_NOTICE, IGNORED_NOTICE
 
 _PANEL_WIDTH = 270
 
@@ -150,13 +154,15 @@ class SpellingPanel(TogglePanel, QFrame):
             self._show_current()
 
     def _ignore(self) -> None:
-        if self._errors:
-            spell_checker.ignore_word(self._errors[self._position].word)
-            self.dictionary_changed.emit()
-            self.refresh()
+        self._accept_word(spell_checker.ignore_word, IGNORED_NOTICE)
 
     def _add_to_dictionary(self) -> None:
+        self._accept_word(spell_checker.add_word, ADDED_NOTICE)
+
+    def _accept_word(self, accept: Callable[[str], None], notice: str) -> None:
         if self._errors:
-            spell_checker.add_word(self._errors[self._position].word)
+            word = self._errors[self._position].word
+            accept(word)
             self.dictionary_changed.emit()
             self.refresh()
+            show_toast(self, notice.format(word=word), ToastKind.SUCCESS)

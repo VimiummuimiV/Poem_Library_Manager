@@ -5,6 +5,7 @@ from pathlib import Path
 from PyQt6.QtWidgets import QMessageBox
 
 from components.timed_progress_dialog import TimedProgressDialog
+from components.toast import ToastKind
 from core.state import collection_sources
 from core.storage.collection_files import (
     COLLECTION_PREFIX,
@@ -73,7 +74,7 @@ class LibraryOrderMixin:
             return
         numbered = taken_numbers(folder)
         if not numbered:
-            QMessageBox.information(self, "Сбросить нумерацию", "В этой папке нет номеров.")
+            self.status_message.emit("В этой папке нет номеров", ToastKind.WARNING)
             return
         if ask(self, "Сбросить нумерацию", f"Убрать номера у стихов в папке «{folder.name}»?"):
             self._renumber({path: None for path in ordered_poems(folder) if split_number(path.stem)[0] is not None})
@@ -84,7 +85,7 @@ class LibraryOrderMixin:
             return
         poems = [path for path in ordered_poems(folder) if not is_collection(path)]
         if not poems:
-            QMessageBox.information(self, "Порядок стихов", "В этой папке нет стихов.")
+            self.status_message.emit("В этой папке нет стихов", ToastKind.WARNING)
             return
         dialog = OrderDialog(folder, poems, self)
         if dialog.exec():
@@ -100,7 +101,7 @@ class LibraryOrderMixin:
             key=lambda path: [natural_key(part) for part in path.parts],
         )
         if not sources:
-            QMessageBox.information(self, "Сборник", "Среди выбранного нет стихов.")
+            self.status_message.emit("Среди выбранного нет стихов", ToastKind.WARNING)
             return
         root = self.tree.library.root
         if len(existing) == 1 and existing[0].is_dir():
@@ -159,7 +160,8 @@ class LibraryOrderMixin:
             QMessageBox.warning(self, _EXPORT_TITLE, "Ошибки:\n" + "\n".join(worker.errors))
         if worker.written:
             self.status_message.emit(
-                f"Экспорт: файлов {len(worker.written)} за {progress.elapsed_text()}, папка {dialog.folder()}"
+                f"Экспорт: файлов {len(worker.written)} за {progress.elapsed_text()}, папка {dialog.folder()}",
+                ToastKind.SUCCESS,
             )
             show_in_file_manager(dialog.folder())
 
@@ -178,7 +180,7 @@ class LibraryOrderMixin:
         self.tree.refresh()
         self.show_collection(path)
         self.tree.select_path(path, silent=True)
-        self.status_message.emit(f"Сборник готов: {path}")
+        self.status_message.emit(f"Сборник готов: {path}", ToastKind.SUCCESS)
 
     def _committed(self, path: Path) -> Path | None:
         """Save the open poem first; returns the path of the file afterwards, None when cancelled."""

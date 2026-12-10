@@ -59,7 +59,7 @@ class LibraryPage(
 ):
     """Browse, edit and tidy up the poems; duplicates are counted in the tree and compared side by side."""
 
-    status_message = pyqtSignal(str)
+    status_message = pyqtSignal(str, object)
     batch_finished = pyqtSignal(object)
 
     def __init__(self, parent=None):

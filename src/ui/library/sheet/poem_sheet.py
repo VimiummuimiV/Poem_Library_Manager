@@ -10,6 +10,7 @@ from PyQt6.QtCore import QSignalBlocker, QTimer, pyqtSignal
 from PyQt6.QtGui import QTextCursor
 from PyQt6.QtWidgets import QApplication, QFrame, QMessageBox, QTextEdit, QVBoxLayout
 
+from components.toast import ToastKind
 from core.models import Line, PoemDocument
 from core.page_format import chosen_page_mm
 from core.storage.docx_files import MARGIN_SETTINGS
@@ -60,7 +61,7 @@ class PoemSheet(SheetMarksMixin, QFrame):
     renamed = pyqtSignal(object, object)
     edited = pyqtSignal()
     state_changed = pyqtSignal()
-    status_message = pyqtSignal(str)
+    status_message = pyqtSignal(str, object)
     focused = pyqtSignal(object)
     resized = pyqtSignal()
     errors_changed = pyqtSignal(int)
@@ -127,6 +128,8 @@ class PoemSheet(SheetMarksMixin, QFrame):
         self._error_timer.timeout.connect(self.refresh_errors)
         self.title_edit.textChanged.connect(self._error_timer.start)
         self.title_edit.word_accepted.connect(self.refresh_errors)
+        self.title_edit.word_accepted.connect(self._report_accepted_word)
+        self.body_edit.word_accepted.connect(self._report_accepted_word)
         self.body_edit.textChanged.connect(self._error_timer.start)
 
     @property
@@ -372,6 +375,9 @@ class PoemSheet(SheetMarksMixin, QFrame):
         self.title_edit.corrections_allowed = self.body_edit.corrections_allowed = False
         self.body_edit.set_hint(_BODY_HINT if editable else "")
 
+    def _report_accepted_word(self, notice: str) -> None:
+        self.status_message.emit(notice, ToastKind.SUCCESS)
+
     def _on_focused(self) -> None:
         self.title_edit.deselect()  # the current place is in the text now
         self.focused.emit(self)
@@ -436,10 +442,11 @@ class PoemSheet(SheetMarksMixin, QFrame):
             wanted_stem = stem_keeping_number(self.path, file_stem(poem.title, poem.body))
             new_path = rename_entry(self.path, wanted_stem)
         except OSError as error:
-            self.status_message.emit(f"Не удалось переименовать файл: {error}")
+            message = f"Не удалось переименовать файл: {error}"
+            self.status_message.emit(message, ToastKind.ERROR)
             return
         self._follows_title = True
         if new_path.name != self.path.name:
             old_path, self.path = self.path, new_path
             self.renamed.emit(old_path, new_path)
-            self.status_message.emit(f"Файл переименован: {new_path.stem}")
+            self.status_message.emit(f"Файл переименован: {new_path.stem}", ToastKind.INFO)

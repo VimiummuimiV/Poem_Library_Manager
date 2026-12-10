@@ -7,6 +7,7 @@ from pathlib import Path
 from PyQt6.QtWidgets import QDialog, QMessageBox
 
 from components.timed_progress_dialog import TimedProgressDialog
+from components.toast import ToastKind
 from core.models import DEFAULT_FONT_FAMILY
 from core.state.json_state import JsonState
 from core.storage.batch_edit import BatchReview
@@ -68,7 +69,7 @@ class LibraryBatchMixin:
         """Select every poem written in Latin or Cyrillic."""
         paths = self.index.paths_in_language(language)
         self.tree.select_files(paths)
-        self.status_message.emit(f"Выделено файлов: {len(paths)}")
+        self.status_message.emit(f"Выделено файлов: {len(paths)}", ToastKind.INFO)
 
     def convert_language(self, language: str) -> None:
         """Select every poem of one script and transliterate it into the other."""
@@ -84,7 +85,7 @@ class LibraryBatchMixin:
         self.refresh_open_entries()
         counts = self.index.count_matches(query, match_case, whole_word)
         if not counts:
-            QMessageBox.information(self, "Замена во всех файлах", f"«{query}» нет ни в одном стихе библиотеки.")
+            self.status_message.emit(f"«{query}» нет ни в одном стихе библиотеки", ToastKind.WARNING)
             return
         question = f"Заменить «{query}» на «{replacement}»?\nНайдено: {sum(counts.values())}, файлов: {len(counts)}."
         question += "\n\nИсходные версии изменяемых файлов сохраняются в папке backups."
@@ -111,7 +112,8 @@ class LibraryBatchMixin:
         worker = MarginsWorker(files, self.tree.library.root)
         progress.run(worker)
         self.status_message.emit(
-            f"{_MARGINS_TITLE}: изменено файлов {worker.changed} из {len(files)} за {progress.elapsed_text()}"
+            f"{_MARGINS_TITLE}: изменено файлов {worker.changed} из {len(files)} за {progress.elapsed_text()}",
+            ToastKind.SUCCESS,
         )
         if worker.errors:
             QMessageBox.warning(self, _MARGINS_TITLE, "Ошибки:\n" + "\n".join(worker.errors[:_LISTED_ERRORS]))
@@ -146,7 +148,8 @@ class LibraryBatchMixin:
                 )
             )
             return
-        report = f"Изменено файлов: 0 из {len(files)} за {progress.elapsed_text()}."
+        report = f"Изменено файлов: 0 из {len(files)} за {progress.elapsed_text()}"
         if errors:
-            report += "\n\nОшибки:\n" + "\n".join(errors)
-        QMessageBox.information(self, title, report)
+            QMessageBox.warning(self, title, f"{report}.\n\nОшибки:\n" + "\n".join(errors))
+        else:
+            self.status_message.emit(report, ToastKind.INFO)

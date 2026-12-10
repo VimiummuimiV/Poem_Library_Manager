@@ -1,0 +1,27 @@
+QFrame#toast {
+    background: $card_bg;
+    border: 1px solid $card_border;
+    border-radius: 10px;
+}
+
+QFrame#toast[kind="success"] {
+    border-color: $success;
+}
+
+QFrame#toast[kind="error"] {
+    border-color: $spelling_error;
+}
+
+QFrame#toast[kind="warning"] {
+    border-color: $duplicate;
+}
+
+QFrame#toast[kind="info"],
+QFrame#toast[kind="update"] {
+    border-color: $accent;
+}
+
+QFrame#toast QLabel {
+    background: transparent;
+    border: none;
+}

@@ -76,6 +76,11 @@ class PoemDocument:
         """The lines as plain text."""
         return "\n".join(line.text for line in self.lines)
 
+    @property
+    def plain_text(self) -> str:
+        """The title, an empty line and the body, as copied to the clipboard; empty for an empty poem."""
+        return "\n\n".join(part for part in (self.title.strip(), self.body.strip("\n")) if part)
+
     @classmethod
     def from_text(cls, title: str, body: str) -> "PoemDocument":
         """Build an unformatted poem."""

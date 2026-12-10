@@ -19,6 +19,7 @@ from components.elided_label import ElidedLabel
 from components.icon_button import IconButton, load_icon
 from components.progress_indicator import ProgressIndicator
 from components.stat_card import StatCard
+from components.toast import ToastKind
 from core.models import PoemOccurrence
 from core.state.ui_state import ui_state
 from core.text.poem_text import display_title
@@ -39,7 +40,7 @@ _STATUS_ICON_SIZE = 16
 class AnalysisPage(AnalysisActionsMixin, QWidget):
     """Finds duplicate poems in TXT files, backs them up and exports the unique ones to DOCX."""
 
-    status_message = pyqtSignal(str)
+    status_message = pyqtSignal(str, object)
     export_finished = pyqtSignal(object, bool)
 
     def __init__(self, parent=None):
@@ -145,7 +146,6 @@ class AnalysisPage(AnalysisActionsMixin, QWidget):
         self.progress_indicator.set_busy("Сканирование TXT-файлов")
         self.scan_worker = ScanWorker(self.root)
         self.scan_worker.progress.connect(self._update_progress)
-        self.scan_worker.status.connect(self.status_message)
         self.scan_worker.scan_finished.connect(self._scan_finished)
         self.scan_worker.start()
         self.update_buttons()
@@ -254,7 +254,10 @@ class AnalysisPage(AnalysisActionsMixin, QWidget):
         self.scan_worker.wait()
         self.progress_indicator.finish()
         self.load_groups(groups)
-        self.status_message.emit(f"Проверено TXT-файлов: {total_files}. Ошибок чтения: {len(errors)}.")
+        self.status_message.emit(
+            f"Проверено TXT-файлов: {total_files}. Ошибок чтения: {len(errors)}.",
+            ToastKind.WARNING if errors else ToastKind.SUCCESS,
+        )
         if errors:
             details = "\n".join(f"{path}: {error}" for path, error in errors[:15])
             QMessageBox.warning(self, "Некоторые файлы не удалось прочитать", details)
