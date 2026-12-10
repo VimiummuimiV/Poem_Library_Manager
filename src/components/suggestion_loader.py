@@ -39,7 +39,10 @@ class SuggestionLoader(QObject):
     def load(self, word: str, on_ready: Callable[[list[str], bool], None]) -> None:
         """Call on_ready(found, last) with the quick suggestions, then with those of the dictionary (last is True)."""
         self._word = word
-        self._ask(word, spell_checker.quick_suggestions, lambda found: self._on_quick(word, found, on_ready))
+        if spell_checker.quick_suggestions_are_fast(word):
+            self._on_quick(word, spell_checker.quick_suggestions(word), on_ready)
+        else:
+            self._ask(word, spell_checker.quick_suggestions, lambda found: self._on_quick(word, found, on_ready))
 
     def cancel(self) -> None:
         """Drop the answer that is still coming."""

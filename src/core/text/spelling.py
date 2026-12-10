@@ -21,6 +21,7 @@ _LETTER_VARIANTS = {"a": "aăâ", "ă": "ăâa", "â": "âîa", "i": "iîâ", "�
 # a part after a hyphen that begins with n or m and a consonant lost its î: s-a-ncins, a-ncercat
 _ELIDED_START = re.compile(r"(?<=[-'])(?=[nmNM][^\W\d_aeiouyăâîAEIOUYĂÂÎ])")
 _MAXIMUM_VARIABLE_LETTERS = 8
+_SYNCHRONOUS_VARIABLE_LETTERS = 4
 _MAXIMUM_SUGGESTIONS = 7
 _LOAD_TIMEOUT_SECONDS = 10
 # frequent words that are valid without their diacritics too, yet in Romanian text always carry them
@@ -87,6 +88,7 @@ class SpellChecker:
         self._ignored: set[str] = set()
         self.accepted_version = 0  # grows when the accepted words change, for what is counted from them
         self._suggestion_cache: dict[str, list[str]] = {}
+        self._quick_suggestion_cache: dict[str, tuple[int, list[str]]] = {}
         self._known: dict[str, bool] = {}
         self._autocorrections: dict[str, str | None] = {}
         self._index_lookup_pending = False
@@ -103,6 +105,7 @@ class SpellChecker:
         try:
             self._dictionary = Dictionary.from_files(str(base_path))
             self.base_path = base_path
+            self._quick_suggestion_cache.clear()
         finally:
             gc.enable()
             gc.freeze()  # later collections skip the dictionary, which is never freed
@@ -216,14 +219,30 @@ class SpellChecker:
         """Return the corrections that need no search of the dictionary: the old form and the diacritic variants."""
         if self._dictionary is None:
             return []
+        version = self.accepted_version
+        cached = self._quick_suggestion_cache.get(word)
+        if cached is not None and cached[0] == version:
+            return cached[1]
         if has_mixed_scripts(word):
             fixed = unmixed(word)
-            return [fixed] if fixed else []
-        found = dict.fromkeys(self._diacritic_variants(word))
-        old = _OLD_FORMS.get(word.casefold())
-        if old:
-            found = {_match_case(old, word): None, **found}
-        return list(found)[:_MAXIMUM_SUGGESTIONS]
+            suggestions = [fixed] if fixed else []
+        else:
+            found = dict.fromkeys(self._diacritic_variants(word))
+            old = _OLD_FORMS.get(word.casefold())
+            if old:
+                found = {_match_case(old, word): None, **found}
+            suggestions = list(found)[:_MAXIMUM_SUGGESTIONS]
+        if version == self.accepted_version:
+            self._quick_suggestion_cache[word] = version, suggestions
+        return suggestions
+
+    def quick_suggestions_are_fast(self, word: str) -> bool:
+        """True when quick suggestions are small enough to finish synchronously."""
+        if has_mixed_scripts(word):
+            return True
+        lowered = word.lower().translate(CEDILLA_TO_COMMA)
+        variable_letters = sum(len(_LETTER_VARIANTS.get(letter, letter)) > 1 for letter in lowered)
+        return variable_letters <= _SYNCHRONOUS_VARIABLE_LETTERS or variable_letters > _MAXIMUM_VARIABLE_LETTERS
 
     def dictionary_suggestions(self, word: str) -> list[str]:
         """Return what the dictionary suggests: a fraction of a second to a second, so ask for it in the background."""
@@ -253,12 +272,14 @@ class SpellChecker:
         self._words.set("words", sorted({*self.added_words(), *(word.casefold() for word in words)}))
         self._added = None
         self.accepted_version += 1
+        self._quick_suggestion_cache.clear()
         self._autocorrections.clear()
 
     def ignore_word(self, word: str) -> None:
         """Accept a word until the application closes."""
         self._ignored.add(word.casefold())
         self.accepted_version += 1
+        self._quick_suggestion_cache.clear()
         self._autocorrections.clear()
 
     def _diacritic_variants(self, word: str) -> list[str]:
@@ -285,7 +306,9 @@ class SpellChecker:
     def _is_known_variant(self, variant: str) -> bool:
         """True for a variant the dictionary or the user knows; the many wrong variants stay out of the cache of words.
         """
-        return self._dictionary_knows(_normalized(variant)) or self.is_accepted(variant)
+        normalized = _normalized(variant)
+        known = self._known.get(normalized)
+        return (self._dictionary_knows(normalized) if known is None else known) or self.is_accepted(variant)
 
     def restore_edits(self, text: str) -> list[Edit]:
         """Edits that give the Romanian letters to words typed without them, where only one spelling fits."""
