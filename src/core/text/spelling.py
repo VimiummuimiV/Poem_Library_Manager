@@ -81,6 +81,7 @@ class SpellChecker:
 
     def __init__(self):
         self._dictionary: Dictionary | None = None
+        self.base_path: Path | None = None  # where the dictionary was loaded from, for a process that loads it too
         self._words = JsonState("personal_words.json")
         self._added: set[str] | None = None
         self._ignored: set[str] = set()
@@ -100,6 +101,7 @@ class SpellChecker:
         gc.disable()  # millions of objects are made and kept: collecting while they are made only stalls the window
         try:
             self._dictionary = Dictionary.from_files(str(base_path))
+            self.base_path = base_path
         finally:
             gc.enable()
             gc.freeze()  # later collections skip the dictionary, which is never freed
