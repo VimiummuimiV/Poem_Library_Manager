@@ -9,7 +9,6 @@ from docx.oxml import OxmlElement
 from docx.oxml.ns import qn
 from docx.shared import Pt, RGBColor
 from docx.text.hyperlink import Hyperlink
-from lxml import etree
 
 from core.models import COLLECTION_CATEGORY, DEFAULT_FONT_FAMILY, DEFAULT_FONT_SIZE, Line, PoemDocument, Run, TextStyle
 from core.page_format import chosen_page_mm
@@ -23,6 +22,20 @@ TITLE_STYLE = "Heading 1"
 _TITLE_FONT_SIZE = Pt(16)
 _COLLECT_EVERY = 10
 _THEME_FONT_ATTRIBUTES = ("asciiTheme", "hAnsiTheme", "eastAsiaTheme", "cstheme")
+_STYLE_KEY_TAGS = frozenset(
+    qn(name)
+    for name in (
+        "w:rFonts",
+        "w:sz",
+        "w:b",
+        "w:i",
+        "w:u",
+        "w:strike",
+        "w:color",
+        "w:highlight",
+        "w:shd",
+    )
+)
 STANZA_GAP = Pt(12)
 _TWIPS_PER_CM = 1440 / 2.54
 _TWIPS_PER_MM = 1440 / 25.4
@@ -34,6 +47,7 @@ _ALIGNMENTS = {
     "right": WD_ALIGN_PARAGRAPH.RIGHT,
     "justify": WD_ALIGN_PARAGRAPH.JUSTIFY,
 }
+_ALIGNMENT_NAMES = {value: name for name, value in _ALIGNMENTS.items()}
 
 
 def free_parsed_documents(count: int) -> None:
@@ -53,55 +67,89 @@ def _is_title(paragraph, paragraph_count: int) -> bool:
     return paragraph_count > 1 and bool(runs) and all(run.bold for run in runs) and "\n" not in paragraph.text
 
 
-def _read_highlight(run) -> str:
-    properties = run._element.rPr
+def _read_highlight(font, properties) -> str:
     shading = None if properties is None else properties.find(qn("w:shd"))
     fill = "" if shading is None else shading.get(qn("w:fill"), "")
     if fill and fill != "auto":
         return f"#{fill.lower()}"
-    return "#ffff00" if run.font.highlight_color else ""
+    return "#ffff00" if font.highlight_color else ""
 
 
 def _read_style(run, font_family: str, font_size: float) -> TextStyle:
     font = run.font
     family = font.name or ""
-    size = font.size.pt if font.size else 0.0
-    rgb = font.color.rgb if font.color.type is not None else None
+    font_size_value = font.size
+    size = font_size_value.pt if font_size_value else 0.0
+    color_format = font.color
+    rgb = color_format.rgb if color_format.type is not None else None
     color = f"#{str(rgb).lower()}" if rgb is not None else ""
+    properties = run._r.rPr
     return TextStyle(
         family="" if family == font_family else family,
         size=0.0 if size == font_size else size,
-        bold=bool(run.bold),
-        italic=bool(run.italic),
-        underline=bool(run.underline),
+        bold=bool(font.bold),
+        italic=bool(font.italic),
+        underline=bool(font.underline),
         strike=bool(font.strike),
         # black is the ordinary text color; kept as "default" so it stays readable on dark paper
         color="" if color == _BLACK else color,
-        highlight=_read_highlight(run),
+        highlight=_read_highlight(font, properties),
     )
 
 
-def _cached_style(run, font_family: str, font_size: float, styles: dict[bytes, TextStyle]) -> TextStyle:
-    """Return the style of a run; runs with the same properties share it, reading it costs ten lookups in the XML."""
-    properties = run._r.rPr
-    key = etree.tostring(properties) if properties is not None else b""
-    if key not in styles:
-        styles[key] = _read_style(run, font_family, font_size)
-    return styles[key]
+def _style_key(properties) -> tuple:
+    """Return only the run-property XML that can change the TextStyle we read."""
+    if properties is None:
+        return ()
+    return tuple(
+        (child.tag, tuple(child.attrib.items()))
+        for child in properties
+        if child.tag in _STYLE_KEY_TAGS
+    )
 
 
-def _paragraph_lines(paragraph, font_family: str, font_size: float, styles: dict[bytes, TextStyle]) -> list[Line]:
-    alignment = next((name for name, value in _ALIGNMENTS.items() if paragraph.alignment == value), "")
-    lines: list[list[Run]] = [[]]
+def _cached_style(run, font_family: str, font_size: float, styles: dict[tuple, TextStyle]) -> TextStyle:
+    """Return one shared style per set of formatting properties used by TextStyle."""
+    key = _style_key(run._r.rPr)
+    style = styles.get(key)
+    if style is None:
+        style = _read_style(run, font_family, font_size)
+        styles[key] = style
+    return style
+
+
+def _paragraph_lines(
+    paragraph, font_family: str, font_size: float, styles: dict[tuple, TextStyle]
+) -> tuple[list[Line], bool]:
+    alignment = _ALIGNMENT_NAMES.get(paragraph.alignment, "")
+    lines: list[list[Run]] = []
+    current_runs: list[Run] = []
+    has_text = False
+
     for item in paragraph.iter_inner_content():
-        for run in item.runs if isinstance(item, Hyperlink) else [item]:
+        runs = item.runs if isinstance(item, Hyperlink) else (item,)
+        for run in runs:
+            text = run.text
+            if not text:
+                continue
+            has_text = has_text or bool(text.strip())
             style = _cached_style(run, font_family, font_size, styles)
-            for number, text in enumerate(run.text.split("\n")):
-                if number:
-                    lines.append([])
-                if text:
-                    lines[-1].append(Run(text, style))
-    return [Line(_strip_end(runs), alignment) for runs in lines]
+            if "\n" not in text:
+                current_runs.append(Run(text, style))
+                continue
+            parts = text.split("\n")
+            if parts[0]:
+                current_runs.append(Run(parts[0], style))
+            for part in parts[1:]:
+                lines.append(current_runs)
+                current_runs = []
+                if part:
+                    current_runs.append(Run(part, style))
+
+    if not has_text:
+        return [], False
+    lines.append(current_runs)
+    return [Line(_strip_end(runs), alignment) for runs in lines], True
 
 
 def _strip_end(runs: list[Run]) -> tuple[Run, ...]:
@@ -129,13 +177,14 @@ def base_font(document) -> tuple[str, float]:
 def body_lines(paragraphs, font_family: str, font_size: float) -> list[Line]:
     """Return the poem lines of body paragraphs, without empty lines at the ends."""
     lines: list[Line] = []
-    styles: dict[bytes, TextStyle] = {}
+    styles: dict[tuple, TextStyle] = {}
     gap_pending = False
     for paragraph in paragraphs:
+        paragraph_lines, has_text = _paragraph_lines(paragraph, font_family, font_size, styles)
         if gap_pending:
             lines.append(Line())
-        if paragraph.text.strip():
-            lines.extend(_paragraph_lines(paragraph, font_family, font_size, styles))
+        if has_text:
+            lines.extend(paragraph_lines)
             gap_pending = bool(paragraph.paragraph_format.space_after)
         else:
             lines.append(Line())

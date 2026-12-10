@@ -56,6 +56,10 @@ HOOKS: dict[str, list[str]] = {
     "core.workers.index_worker": ["IndexWorker._look_up_in_process"],
     "core.text.suggestion_search": ["suggest"],
     "core.storage.poem_files": ["read_poem", "write_poem"],
+    "core.storage.docx_files": [
+        "read_docx",
+        "body_lines",
+    ],
     "ui.library.rich_text": ["load_lines", "read_lines"],
     "ui.library.sheet.poem_sheet": [
         "PoemSheet.load",
@@ -112,6 +116,15 @@ class Probe:
         self.menu_started = 0.0
         self.cache_learning: list[tuple[float, int, int, int]] = []
         self.dictionary_lookup_sources: dict[str, list[float]] = defaultdict(lambda: [0, 0.0])
+        self.docx_parses: list[dict] = []
+        self.docx_parse_stack: list[dict] = []
+        self.docx_document_calls: dict[str, list[float]] = defaultdict(lambda: [0, 0.0, 0.0])
+        self.docx_style_key_calls = 0
+        self.docx_style_key_samples = 0
+        self.docx_style_key_sample_time = 0.0
+        self.docx_paragraph_calls = 0
+        self.docx_paragraph_samples = 0
+        self.docx_paragraph_sample_time = 0.0
 
 
 probe = Probe()
@@ -174,6 +187,8 @@ def install(name: str, module) -> None:
         patch(module, target)
     if name == "core.text.spelling":
         watch_dictionary_learning(module.SpellChecker)
+    if name == "core.storage.docx_files":
+        watch_docx_reader(module)
     if name == "ui.library.ui_library":
         patch(module, "LibraryPage._rebuild_index")
         original_init = module.LibraryPage.__init__
@@ -212,6 +227,129 @@ def watch_dictionary_learning(checker_class) -> None:
         return result
 
     checker_class.learn = learn
+
+
+def watch_docx_reader(module) -> None:
+    """Measure the DOCX read path and count the model objects it creates."""
+
+    def timed(name, original):
+        @wraps(original)
+        def wrapper(*args, **kwargs):
+            started = time.perf_counter()
+            try:
+                return original(*args, **kwargs)
+            finally:
+                elapsed = time.perf_counter() - started
+                label = name if threading.get_ident() == MAIN_ID else f"{name} [thread]"
+                values = probe.calls[label]
+                values[0] += 1
+                values[1] += elapsed
+                values[2] = max(values[2], elapsed)
+
+        return wrapper
+
+    original_document = module.Document
+
+    @wraps(original_document)
+    def document(*args, **kwargs):
+        kind = "open" if (args and args[0] is not None) or kwargs.get("docx") is not None else "new"
+        started = time.perf_counter()
+        try:
+            return original_document(*args, **kwargs)
+        finally:
+            elapsed = time.perf_counter() - started
+            values = probe.docx_document_calls[kind]
+            values[0] += 1
+            values[1] += elapsed
+            values[2] = max(values[2], elapsed)
+
+    module.Document = document
+
+    original_body_lines = module.body_lines
+
+    @wraps(original_body_lines)
+    def body_lines(*args, **kwargs):
+        paragraphs = args[0] if args else kwargs["paragraphs"]
+        run_calls_before = probe.docx_style_key_calls
+        record = {
+            "paragraphs": len(paragraphs),
+            "processed_runs": 0,
+            "unique_styles": 0,
+            "line_objects": 0,
+            "run_objects": 0,
+            "text_styles": 0,
+            "output_lines": 0,
+        }
+        probe.docx_parses.append(record)
+        probe.docx_parse_stack.append(record)
+        try:
+            result = original_body_lines(*args, **kwargs)
+            record["output_lines"] = len(result)
+            record["processed_runs"] = probe.docx_style_key_calls - run_calls_before
+            record["unique_styles"] = record["text_styles"]
+            record["run_objects"] = sum(len(line.runs) for line in result)
+            return result
+        finally:
+            probe.docx_parse_stack.pop()
+
+    module.body_lines = body_lines
+
+    original_trimmed = module._trimmed
+
+    @wraps(original_trimmed)
+    def trimmed(lines):
+        if probe.docx_parse_stack:
+            probe.docx_parse_stack[-1]["line_objects"] = len(lines)
+        return original_trimmed(lines)
+
+    module._trimmed = trimmed
+
+    original_paragraph_lines = module._paragraph_lines
+
+    @wraps(original_paragraph_lines)
+    def paragraph_lines(*args, **kwargs):
+        probe.docx_paragraph_calls += 1
+        if probe.docx_paragraph_calls % 32:
+            return original_paragraph_lines(*args, **kwargs)
+        started = time.perf_counter()
+        try:
+            return original_paragraph_lines(*args, **kwargs)
+        finally:
+            probe.docx_paragraph_samples += 1
+            probe.docx_paragraph_sample_time += time.perf_counter() - started
+
+    module._paragraph_lines = paragraph_lines
+
+    original_style_key = module._style_key
+
+    @wraps(original_style_key)
+    def style_key(*args, **kwargs):
+        probe.docx_style_key_calls += 1
+        if probe.docx_style_key_calls % 32:
+            return original_style_key(*args, **kwargs)
+        started = time.perf_counter()
+        try:
+            return original_style_key(*args, **kwargs)
+        finally:
+            probe.docx_style_key_samples += 1
+            probe.docx_style_key_sample_time += time.perf_counter() - started
+
+    module._style_key = style_key
+
+    original_read_style = module._read_style
+    read_style = timed("_read_style", original_read_style)
+
+    @wraps(read_style)
+    def count_read_style(*args, **kwargs):
+        try:
+            return read_style(*args, **kwargs)
+        finally:
+            if probe.docx_parse_stack:
+                probe.docx_parse_stack[-1]["text_styles"] += 1
+
+    module._read_style = count_read_style
+
+
 
 
 def watch_suggestions(loader_class) -> None:
@@ -588,7 +726,61 @@ def write_report(*_) -> None:
             probe.dictionary_lookup_sources.items(), key=lambda item: -item[1][1]
         ):
             out.append(f"  {source}: {int(count)} вызовов, {total * 1000:.1f} мс")
-    out += ["", "8. ПАУЗЫ СБОРЩИКА МУСОРА (>= %d мс)" % GC_MS, "-" * 70]
+    out += ["", "8. ЧТЕНИЕ DOCX И РАЗБОР ФОРМАТИРОВАНИЯ", "-" * 70]
+    for kind, title in (("open", "Document(path)"), ("new", "Document() без файла")):
+        count, total, longest = probe.docx_document_calls.get(kind, (0, 0.0, 0.0))
+        average = total * 1000 / count if count else 0.0
+        out.append(
+            f"{title}: {int(count)} вызовов, всего {total * 1000:.1f} мс, "
+            f"макс. {longest * 1000:.1f} мс, среднее {average:.1f} мс"
+        )
+    for label in ("read_docx", "body_lines", "_read_style"):
+        count, total, longest = probe.calls.get(label, (0, 0.0, 0.0))
+        average = total * 1000 / count if count else 0.0
+        out.append(
+            f"{label}: {int(count)} вызовов, всего {total * 1000:.1f} мс, "
+            f"макс. {longest * 1000:.1f} мс, среднее {average:.3f} мс"
+        )
+    if probe.docx_parses:
+        totals = {
+            field: sum(record[field] for record in probe.docx_parses)
+            for field in ("paragraphs", "processed_runs", "line_objects", "run_objects", "text_styles", "output_lines")
+        }
+        unique_styles = sum(record["unique_styles"] for record in probe.docx_parses)
+        maximum_styles = max(record["unique_styles"] for record in probe.docx_parses)
+        out.append(
+            f"разобрано body_lines: {len(probe.docx_parses)} вызовов, {totals['paragraphs']} абзацев, "
+            f"{totals['processed_runs']} текстовых Run"
+        )
+        out.append(
+            f"уникальных стилей в кэшах: {unique_styles} суммарно, максимум {maximum_styles} за один раз"
+        )
+        out.append(
+            f"объектов: {totals['line_objects']} Line создано до обрезки, "
+            f"{totals['run_objects']} Run в результате, {totals['text_styles']} TextStyle; "
+            f"строк возвращено: {totals['output_lines']}"
+        )
+    else:
+        out.append("body_lines не вызывался")
+    estimated_key_time = (
+        probe.docx_style_key_sample_time * probe.docx_style_key_calls / probe.docx_style_key_samples
+        if probe.docx_style_key_samples else 0.0
+    )
+    estimated_paragraph_time = (
+        probe.docx_paragraph_sample_time * probe.docx_paragraph_calls / probe.docx_paragraph_samples
+        if probe.docx_paragraph_samples else 0.0
+    )
+    out.append(
+        f"_paragraph_lines: {probe.docx_paragraph_calls} вызовов, выборка {probe.docx_paragraph_samples}, "
+        f"оценка {estimated_paragraph_time * 1000:.1f} мс"
+    )
+    out.append("XML-сериализация rPr: 0 вызовов, 0.0 мс (удалена из пути чтения)")
+    out.append(
+        f"обработано Run через кэш стилей: {probe.docx_style_key_calls}; "
+        f"время построения ключа rPr без сериализации: "
+        f"выборка {probe.docx_style_key_samples}, оценка {estimated_key_time * 1000:.1f} мс"
+    )
+    out += ["", "9. ПАУЗЫ СБОРЩИКА МУСОРА (>= %d мс)" % GC_MS, "-" * 70]
     for at, generation, pause, where in probe.gc_pauses[:30]:
         out.append(f"  [{at:7.1f} с] поколение {generation}, {pause:.0f} мс, внутри: {where}")
     if not probe.gc_pauses:
