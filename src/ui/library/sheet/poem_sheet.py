@@ -136,17 +136,18 @@ class PoemSheet(SheetMarksMixin, QFrame):
 
     def load(self, path: Path) -> bool:
         """Show a file in place of the current one, which must be committed first."""
-        self.clear()
         try:
             poem = read_poem(path)
         except Exception as error:
+            self.clear()
             self._set_state(f"Не удалось открыть: {error}")
             return False
+        self._reset_state()
+        self._set_state("")
         self.path = path
         self._poem = poem
         is_external = not path.is_relative_to(self.root)
         self._backup_needed = is_external or poem.has_unsupported_content
-        self._loading = True
         self._show_title(poem)
         self._show_lines(poem)
         self._loading = False
@@ -193,13 +194,7 @@ class PoemSheet(SheetMarksMixin, QFrame):
 
     def clear(self) -> None:
         """Show an empty sheet."""
-        self._autosave_timer.stop()
-        self.path = None
-        self._is_blank = False
-        self._made_by_typing = False
-        self._poem = PoemDocument("")
-        self._dirty = self._title_changed = False
-        self._loading = True
+        self._reset_state()
         self.title_edit.clear()
         self._show_lines(self._poem)
         self._loading = False
@@ -209,6 +204,16 @@ class PoemSheet(SheetMarksMixin, QFrame):
         self.fit_height()
         self._set_error_count(0)
         self._set_language("")
+
+    def _reset_state(self) -> None:
+        """Stop the previous file's timers and reset its content state before showing another one."""
+        self._autosave_timer.stop()
+        self.path = None
+        self._is_blank = False
+        self._made_by_typing = False
+        self._poem = PoemDocument("")
+        self._dirty = self._title_changed = False
+        self._loading = True
 
     def show_blank(self) -> None:
         """Show an empty sheet that asks for a file of its own (`file_requested`) when the first text is typed."""

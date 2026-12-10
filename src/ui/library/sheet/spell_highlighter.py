@@ -54,6 +54,24 @@ class SpellHighlighter(QSyntaxHighlighter):
         data = block.userData()
         return data.spans if isinstance(data, _ErrorSpans) else []
 
+    def misspelled_spans(self) -> list[tuple[int, int]]:
+        """Return the marks already found for the document, including the word under the cursor."""
+        if not config.get("spell_check") or not spell_checker.is_ready:
+            return spell_checker.misspelled_spans(self._edit.toPlainText())
+
+        spans = []
+        current_block = self._edit.textCursor().block()
+        block = self.document().begin()
+        while block.isValid():
+            found = (
+                spell_checker.misspelled_spans(block.text())
+                if block == current_block
+                else self.error_spans(block)
+            )
+            spans.extend((block.position() + start, block.position() + end) for start, end in found)
+            block = block.next()
+        return spans
+
     def _keep_text_readable(self) -> None:
         """Recolor on screen the text whose own colors would vanish on the paper or on its highlight."""
         paper = QColor(theme_manager.tokens["paper_bg"])

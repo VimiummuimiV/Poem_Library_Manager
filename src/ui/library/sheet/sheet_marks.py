@@ -37,11 +37,19 @@ class SheetMarksMixin:
 
     def misspellings(self) -> list[Misspelling]:
         """Return the misspelled words of the title and of the text, in reading order."""
-        return [
-            Misspelling(region, start, end, text[start:end])
-            for region, text in self._text_parts()
-            for start, end in spell_checker.misspelled_spans(text)
-        ]
+        errors = []
+        if not self.is_plain_text:
+            title = self.title_edit.text()
+            errors.extend(
+                Misspelling(TITLE_REGION, start, end, title[start:end])
+                for start, end in spell_checker.misspelled_spans(title)
+            )
+        body = self.body_edit.toPlainText()
+        errors.extend(
+            Misspelling(BODY_REGION, start, end, body[start:end])
+            for start, end in self.body_edit.highlighter.misspelled_spans()
+        )
+        return errors
 
     def find_spans(self, find: Callable[[str], list[tuple[int, int]]]) -> list[Span]:
         """Return every place find reports in the title and in the text, in reading order."""
