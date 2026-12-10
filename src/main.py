@@ -35,12 +35,19 @@ def main() -> None:
     loading = (
         LoadingScreen()
     )  # its own process: it is ready while this one imports, and keeps turning while it builds the window
-    loading.start(application.palette().window().color().name(), theme_manager.tokens["accent"])
-    from ui.ui_main_window import MainWindow  # the slowest import, so it comes after the loading screen has started
+    window = None
+    try:
+        loading.start(application.palette().window().color().name(), theme_manager.tokens["accent"])
+        from ui.ui_main_window import MainWindow  # the slowest import, so it comes after the loading screen has started
 
-    window = MainWindow(loading)  # shows itself at once; the loading screen covers it until it is built
-    window.activateWindow()
-    sys.exit(application.exec())
+        window = MainWindow(loading)  # shows itself at once; the loading screen covers it until it is built
+        window.activateWindow()
+        exit_code = application.exec()
+    finally:
+        if window is not None:
+            window.shutdown()
+        loading.close()
+    sys.exit(exit_code)
 
 
 if __name__ == "__main__":

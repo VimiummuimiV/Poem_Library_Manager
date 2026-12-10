@@ -20,6 +20,7 @@ from components.icon_button import IconButton
 from components.hotkeys import CONTROL_SHIFT, add_hotkey
 from components.loading_screen import LoadingScreen
 from core.state.ui_state import ui_state
+from core.text.suggestion_search import shutdown_dictionary_pool
 from core.workers.dictionary_worker import DictionaryWorker
 from themes.theme import theme_manager
 from ui.analysis.ui_analysis import AnalysisPage
@@ -61,6 +62,7 @@ class MainWindow(QMainWindow):
     def __init__(self, loading: LoadingScreen):
         super().__init__()
         self._is_loading = True
+        self._is_shutdown = False
         self.setWindowTitle("Poem Library")
         self.setMinimumSize(*_MINIMUM_SIZE)
         self.resize(*_DEFAULT_SIZE)
@@ -165,6 +167,16 @@ class MainWindow(QMainWindow):
             self.repaint()
         loading.finish()
 
+    def shutdown(self) -> None:
+        """Stop background workers and the persistent dictionary process once."""
+        if self._is_shutdown:
+            return
+        self._is_shutdown = True
+        self._analysis_page.shutdown()
+        self._library_page.shutdown()
+        self._dictionary_worker.wait()
+        shutdown_dictionary_pool()
+
     def closeEvent(self, event):
         """Save the open poem first; the user may cancel closing; a window still loading cannot be closed."""
         if self._is_loading:
@@ -173,9 +185,7 @@ class MainWindow(QMainWindow):
         if not (self._library_page.commit() and self._review_page.commit()):
             event.ignore()
             return
-        self._analysis_page.shutdown()
-        self._library_page.shutdown()
-        self._dictionary_worker.wait()
+        self.shutdown()
         self._library_page.save_session()
         ui_state.set("window_geometry", bytes(self.saveGeometry().toBase64()).decode())
         super().closeEvent(event)

@@ -22,6 +22,7 @@ _WAVE_AMPLITUDE = 4  # pixels
 _STEP_DEGREES = 2  # the ring is drawn as a polyline with this angular step
 _FULL_TURN = 360
 _TRACK_ALPHA = 40
+_PROCESS_EXIT_TIMEOUT_SECONDS = 2.0
 
 
 class _Spinner(QWidget):
@@ -86,43 +87,89 @@ def _wavy_path(center: QPointF, radius: float, start: float, sweep: float) -> QP
 
 def _run(connection: Connection, background: str, accent: str) -> None:
     """Process body: wait hidden, cover the rectangle that arrives, quit on None or when the main process is gone."""
-    application = QApplication(sys.argv[:1])
-    spinner = _Spinner(background, accent)
+    try:
+        application = QApplication(sys.argv[:1])
+        spinner = _Spinner(background, accent)
 
-    def poll() -> None:
-        try:
-            while connection.poll():
-                rect = connection.recv()
-                if rect is None:
-                    application.quit()
-                    return
-                spinner.cover(rect)
-        except EOFError:
-            application.quit()
+        def poll() -> None:
+            try:
+                while connection.poll():
+                    rect = connection.recv()
+                    if rect is None:
+                        application.quit()
+                        return
+                    spinner.cover(rect)
+            except (EOFError, OSError):
+                application.quit()
 
-    poll_timer = QTimer()
-    poll_timer.setInterval(_POLL_INTERVAL_MS)
-    poll_timer.timeout.connect(poll)
-    poll_timer.start()
-    application.exec()
+        poll_timer = QTimer(application)
+        poll_timer.setInterval(_POLL_INTERVAL_MS)
+        poll_timer.timeout.connect(poll)
+        poll_timer.start()
+        application.exec()
+    finally:
+        connection.close()
 
 
 class LoadingScreen:
-    """The loading screen process: started early and hidden, it covers the main window the moment the window shows."""
+    """Own the loading-screen process and its control pipe."""
 
     def __init__(self):
         self._connection: Connection | None = None
+        self._process: multiprocessing.Process | None = None
 
     def start(self, background: str, accent: str) -> None:
-        """Start the process; it shows nothing until cover()."""
-        self._connection, remote = _CONTEXT.Pipe()
-        _CONTEXT.Process(target=_run, args=(remote, background, accent), daemon=True).start()
-        remote.close()
+        """Start the hidden screen process."""
+        if self._process is not None:
+            raise RuntimeError("The loading screen has already been started")
+
+        connection, remote = _CONTEXT.Pipe()
+        try:
+            process = _CONTEXT.Process(target=_run, args=(remote, background, accent), daemon=True)
+            process.start()
+        except BaseException:
+            connection.close()
+            raise
+        finally:
+            remote.close()
+
+        self._connection = connection
+        self._process = process
 
     def cover(self, area: QRect) -> None:
-        """Show the screen over the client area of the main window."""
-        self._connection.send(area.getRect())
+        """Cover the main window's client area."""
+        connection = self._connection
+        if connection is None:
+            return
+        try:
+            connection.send(area.getRect())
+        except (EOFError, OSError):
+            self._connection = None
+            connection.close()
 
     def finish(self) -> None:
-        """Close the screen."""
-        self._connection.send(None)
+        """Request shutdown without waiting for the child process."""
+        connection = self._connection
+        if connection is None:
+            return
+        self._connection = None
+        try:
+            connection.send(None)
+        except (EOFError, OSError):
+            pass
+        connection.close()
+
+    def close(self) -> None:
+        """Stop and release the process before the application exits."""
+        self.finish()
+        process, self._process = self._process, None
+        if process is None:
+            return
+
+        process.join(_PROCESS_EXIT_TIMEOUT_SECONDS)
+        if process.is_alive():
+            process.terminate()
+            process.join()
+        process.close()
+
+

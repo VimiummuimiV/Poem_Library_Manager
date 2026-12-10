@@ -12,6 +12,7 @@ from helpers.processes import spawn_single
 _checker: SpellChecker | None = None  # in the child process: its own copy of the dictionary
 _pool: ProcessPoolExecutor | None = None  # in the window process
 _pool_lock = threading.Lock()
+_pool_closed = False
 
 
 def load_dictionary(base_path: Path) -> None:
@@ -40,6 +41,8 @@ def dictionary_pool() -> ProcessPoolExecutor | None:
     """The process with the dictionary, started when first needed; None while the dictionary is not loaded here."""
     global _pool
     with _pool_lock:
+        if _pool_closed:
+            return None
         if _pool is None and spell_checker.base_path is not None:
             _pool = spawn_single(load_dictionary, (spell_checker.base_path,))
         return _pool
@@ -47,8 +50,20 @@ def dictionary_pool() -> ProcessPoolExecutor | None:
 
 def forget_pool() -> None:
     """Drop a process that cannot be used (it did not start, or broke); the next ask starts another."""
-    global _pool
+    _stop_pool(wait=False)
+
+
+def shutdown_dictionary_pool() -> None:
+    """Stop the persistent dictionary process during application shutdown."""
+    _stop_pool(wait=True, closing=True)
+
+
+def _stop_pool(wait: bool, closing: bool = False) -> None:
+    """Detach the current pool before shutting it down, so no caller can reuse it."""
+    global _pool, _pool_closed
     with _pool_lock:
-        if _pool is not None:
-            _pool.shutdown(wait=False, cancel_futures=True)
-            _pool = None
+        if closing:
+            _pool_closed = True
+        pool, _pool = _pool, None
+    if pool is not None:
+        pool.shutdown(wait=wait, cancel_futures=True)
