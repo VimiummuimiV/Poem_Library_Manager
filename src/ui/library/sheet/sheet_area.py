@@ -130,6 +130,9 @@ class SheetArea(QWidget):
         self.state_label.setWordWrap(True)
         self.selection_label = QLabel()
         self.selection_label.setObjectName("mutedLabel")
+        self.statistics_label = QLabel()
+        self.statistics_label.setObjectName("mutedLabel")
+        self.statistics_label.hide()
         self.language_label = QLabel()
         self.language_label.setObjectName("mutedLabel")
         self.error_badge = BadgeButton(
@@ -149,6 +152,7 @@ class SheetArea(QWidget):
         self._zoom_layout = QHBoxLayout()
         self._zoom_layout.addWidget(self.state_label, 1)
         self._zoom_layout.addWidget(self.selection_label)
+        self._zoom_layout.addWidget(self.statistics_label)
         self._zoom_layout.addWidget(self.language_label)
         self._zoom_layout.addWidget(self.error_badge)
         for widget in (fit_button, smaller_button, self._slider, larger_button, self._percent_button):
@@ -212,6 +216,12 @@ class SheetArea(QWidget):
         """Say how many lines are selected (the tooltip: how many of them have text); nothing when none."""
         self.selection_label.setText(f"Выделено строк: {lines}" if lines else "")
         self.selection_label.setToolTip(f"Непустых: {filled}" if lines else "")
+
+    def show_statistics(self, summary: str, details: str) -> None:
+        """Show live word and character counts, with the full structure in the tooltip."""
+        self.statistics_label.setText(summary)
+        self.statistics_label.setToolTip(details)
+        self.statistics_label.setVisible(bool(summary))
 
     def add_sheet(self, sheet: PoemSheet) -> None:
         """Put a sheet under the others."""

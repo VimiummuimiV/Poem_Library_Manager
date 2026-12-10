@@ -3,7 +3,7 @@
 from functools import partial
 from pathlib import Path
 
-from PyQt6.QtCore import Qt, pyqtSignal
+from PyQt6.QtCore import QTimer, Qt, pyqtSignal
 from PyQt6.QtGui import QKeySequence, QShortcut
 from PyQt6.QtWidgets import QFileDialog, QHBoxLayout, QSplitter, QVBoxLayout, QWidget
 
@@ -12,6 +12,7 @@ from components.icon_button import IconButton
 from components.hotkeys import CONTROL, add_hotkey
 from components.zoom_shortcuts import add_zoom_shortcuts
 from core.storage.collection_files import is_collection
+from core.text.poem_text import TextStatistics, text_statistics
 from core.text.spelling import spell_checker
 from helpers.lifetime import is_alive
 from settings.config import config
@@ -24,6 +25,20 @@ from ui.library.sheet.sheet_area import SheetArea
 from ui.library.editor.spelling_panel import SpellingPanel
 
 _OPEN_FILTER = "Стихи (*.docx *.txt);;Word (*.docx);;Текст (*.txt)"
+_STATISTICS_DELAY_MS = 120
+
+
+def _statistics_details(statistics: TextStatistics) -> str:
+    """Format the full structure of a text for the status tooltip."""
+    return "\n".join(
+        (
+            f"Строк: {statistics.lines} (непустых: {statistics.nonempty_lines})",
+            f"Слов: {statistics.words}",
+            f"Символов: {statistics.characters}",
+            f"Символов без пробелов: {statistics.characters_without_whitespace}",
+            f"Строф: {statistics.stanzas}",
+        )
+    )
 
 
 class PoemEditor(QWidget):
@@ -59,6 +74,11 @@ class PoemEditor(QWidget):
         self.format_bar = FormatBar(self.refresh_spelling)
         self.find_bar = FindBar(self.active_sheet)
         self.area = SheetArea("editor_zoom")
+        self._statistics_timer = QTimer(self)
+        self._statistics_timer.setSingleShot(True)
+        self._statistics_timer.setInterval(_STATISTICS_DELAY_MS)
+        self._statistics_timer.timeout.connect(self._show_statistics)
+        self._statistics_sheet: PoemSheet | None = None
         self.compare = ComparePanel(self._connect_sheet)
         self.splitter = QSplitter(Qt.Orientation.Horizontal)
         self.splitter.addWidget(self.area)
@@ -297,7 +317,9 @@ class PoemEditor(QWidget):
         sheet.state_changed.connect(self._show_state)
         sheet.selection_changed.connect(partial(self._show_selection, sheet))
         sheet.edited.connect(self.find_bar.refresh)
+        sheet.edited.connect(partial(self._schedule_statistics, sheet))
         sheet.text_shown.connect(self.find_bar.refresh)
+        sheet.text_shown.connect(partial(self._schedule_statistics, sheet))
         if spell_checker.is_ready:
             sheet.body_edit.highlighter.rehighlight()
 
@@ -323,6 +345,7 @@ class PoemEditor(QWidget):
             self.format_bar.refresh()
         self.find_bar.refresh()
         self._show_state()
+        self._schedule_statistics(sheet)
 
     def _show_state(self) -> None:
         self.area.state_label.setText(self.sheet.state_text)
@@ -331,6 +354,44 @@ class PoemEditor(QWidget):
     def _show_selection(self, sheet: PoemSheet) -> None:
         area = self.area if sheet is self.sheet else self.compare.area
         area.show_selection(*sheet.selected_line_counts())
+        self._schedule_statistics(sheet)
+
+    def _schedule_statistics(self, sheet: PoemSheet) -> None:
+        """Debounce the counts while the user edits or changes the selection."""
+        self._statistics_sheet = sheet
+        self._statistics_timer.start()
+
+    def _show_statistics(self) -> None:
+        """Show statistics for the changed poem, or for its selected fragment."""
+        sheet, self._statistics_sheet = self._statistics_sheet, None
+        if sheet is None:
+            return
+        area = self.area if sheet is self.sheet else self.compare.area
+        if not is_alive(sheet.body_edit):
+            area.show_statistics("", "")
+            return
+        text = sheet.body_edit.toPlainText()
+        if not text.strip():
+            area.show_statistics("", "")
+            return
+        whole = text_statistics(text)
+        selected_text = sheet.selected_text()
+        if selected_text:
+            selected = text_statistics(selected_text)
+            summary = (
+                f"Выделение: Строк: {selected.lines} · Слов: {selected.words} · "
+                f"Символов: {selected.characters}"
+            )
+            details = (
+                "Выделено\n"
+                f"{_statistics_details(selected)}\n\n"
+                "Весь текст\n"
+                f"{_statistics_details(whole)}"
+            )
+        else:
+            summary = f"Строк: {whole.lines} · Слов: {whole.words} · Символов: {whole.characters}"
+            details = "Весь текст\n" + _statistics_details(whole)
+        area.show_statistics(summary, details)
 
     def _reveal(self, sheet: PoemSheet) -> None:
         area = self.area if sheet is self.sheet else self.compare.area

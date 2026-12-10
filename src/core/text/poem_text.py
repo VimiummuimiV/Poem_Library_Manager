@@ -4,11 +4,42 @@ import codecs
 import re
 import unicodedata
 from pathlib import Path
+from typing import NamedTuple
 
 from core.text.diacritics import CEDILLA_TO_COMMA
 from helpers.files import safe_filename
 
 LANGUAGES = ("Latin", "Cyrillic", "Mixed", "Other")
+_WORD_TOKEN = re.compile(r"[^\W\d_]+(?:[-’'][^\W\d_]+)*", re.UNICODE)
+
+
+class TextStatistics(NamedTuple):
+    """Counts of words, characters, lines and stanzas in a text."""
+
+    words: int
+    characters: int
+    characters_without_whitespace: int
+    lines: int
+    nonempty_lines: int
+    stanzas: int
+
+
+def text_statistics(text: str) -> TextStatistics:
+    """Count words and the visible structure of a poem body."""
+    lines = text.splitlines()
+    nonempty_lines = sum(bool(line.strip()) for line in lines)
+    stanzas = sum(
+        bool(line.strip()) and (number == 0 or not lines[number - 1].strip())
+        for number, line in enumerate(lines)
+    )
+    return TextStatistics(
+        len(_WORD_TOKEN.findall(text)),
+        len(text),
+        sum(not character.isspace() for character in text),
+        len(lines),
+        nonempty_lines,
+        stanzas,
+    )
 # script: (the language code shown in the status bar, what the program and Word do with it)
 PROOFING = {
     "Latin": (
