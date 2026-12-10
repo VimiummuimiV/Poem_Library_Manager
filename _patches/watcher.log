@@ -1,0 +1,9 @@
+[2026-12-10 19:50:09.98] Watcher launcher started.
+[2026-12-10 19:50:10] ZIP patch watcher started.
+[2026-12-10 19:50:10] Project: D:\Dev\Poem_Library_Manager
+[2026-12-10 19:50:10] Patch folder: D:\Dev\Poem_Library_Manager\_patches
+[2026-12-10 19:50:10] Place ZIP patches directly in the _patches folder.
+[2026-12-10 19:50:10] ZIP files in the project root and other folders are ignored.
+[2026-12-10 19:50:10] A patch ZIP is deleted only after successful extraction.
+[2026-12-10 19:50:10] Press Ctrl+C to stop the watcher.
+[2026-12-10 19:50:10] Log file: D:\Dev\Poem_Library_Manager\_patches\watcher.log
