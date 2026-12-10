@@ -3,7 +3,7 @@
 import gc
 import re
 import threading
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from itertools import islice, product
 from pathlib import Path
 
@@ -119,10 +119,29 @@ class SpellChecker:
         """True when the dictionary does not know a Romanian Latin word; the words of the user are not considered."""
         if self._dictionary is None or len(word) < 2 or not _LATIN_ONLY.fullmatch(word):
             return self._dictionary is not None and has_mixed_scripts(word)
-        word = _normalized(word)
+        return not self._is_known(_normalized(word))
+
+    def _is_known(self, word: str) -> bool:
+        """True when the dictionary knows the normalized word; each word is looked up once."""
         if word not in self._known:
             self._known[word] = self._dictionary_knows(word)
-        return not self._known[word]
+        return self._known[word]
+
+    def known_words(self, words: Iterable[str]) -> dict[str, bool]:
+        """Look the Romanian Latin words up and return them normalized, with whether the dictionary knows them.
+
+        The result is what another process learns, so it need not look the words up again.
+        """
+        known = {}
+        for word in words:
+            if self._dictionary is not None and len(word) >= 2 and _LATIN_ONLY.fullmatch(word):
+                normalized = _normalized(word)
+                known[normalized] = self._is_known(normalized)
+        return known
+
+    def learn(self, known: dict[str, bool]) -> None:
+        """Take over the lookups another process made with `known_words`."""
+        self._known.update(known)
 
     def _dictionary_knows(self, word: str) -> bool:
         """True when the dictionary knows the normalized word; a failed lookup is slow, so none is made twice."""

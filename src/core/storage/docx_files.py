@@ -9,6 +9,7 @@ from docx.oxml import OxmlElement
 from docx.oxml.ns import qn
 from docx.shared import Pt, RGBColor
 from docx.text.hyperlink import Hyperlink
+from lxml import etree
 
 from core.models import COLLECTION_CATEGORY, DEFAULT_FONT_FAMILY, DEFAULT_FONT_SIZE, Line, PoemDocument, Run, TextStyle
 from core.page_format import chosen_page_mm
@@ -80,12 +81,21 @@ def _read_style(run, font_family: str, font_size: float) -> TextStyle:
     )
 
 
-def _paragraph_lines(paragraph, font_family: str, font_size: float) -> list[Line]:
+def _cached_style(run, font_family: str, font_size: float, styles: dict[bytes, TextStyle]) -> TextStyle:
+    """Return the style of a run; runs with the same properties share it, reading it costs ten lookups in the XML."""
+    properties = run._r.rPr
+    key = etree.tostring(properties) if properties is not None else b""
+    if key not in styles:
+        styles[key] = _read_style(run, font_family, font_size)
+    return styles[key]
+
+
+def _paragraph_lines(paragraph, font_family: str, font_size: float, styles: dict[bytes, TextStyle]) -> list[Line]:
     alignment = next((name for name, value in _ALIGNMENTS.items() if paragraph.alignment == value), "")
     lines: list[list[Run]] = [[]]
     for item in paragraph.iter_inner_content():
         for run in item.runs if isinstance(item, Hyperlink) else [item]:
-            style = _read_style(run, font_family, font_size)
+            style = _cached_style(run, font_family, font_size, styles)
             for number, text in enumerate(run.text.split("\n")):
                 if number:
                     lines.append([])
@@ -119,12 +129,13 @@ def base_font(document) -> tuple[str, float]:
 def body_lines(paragraphs, font_family: str, font_size: float) -> list[Line]:
     """Return the poem lines of body paragraphs, without empty lines at the ends."""
     lines: list[Line] = []
+    styles: dict[bytes, TextStyle] = {}
     gap_pending = False
     for paragraph in paragraphs:
         if gap_pending:
             lines.append(Line())
         if paragraph.text.strip():
-            lines.extend(_paragraph_lines(paragraph, font_family, font_size))
+            lines.extend(_paragraph_lines(paragraph, font_family, font_size, styles))
             gap_pending = bool(paragraph.paragraph_format.space_after)
         else:
             lines.append(Line())

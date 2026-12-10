@@ -11,14 +11,16 @@ pauses of the garbage collector, who asks for index rebuilds, and the time of th
 """
 
 import atexit
+import faulthandler
 import gc
 import importlib.abc
 import importlib.machinery
 import platform
+import re
 import sys
+import tempfile
 import threading
 import time
-import traceback
 from collections import Counter, defaultdict
 from functools import wraps
 from pathlib import Path
@@ -102,6 +104,7 @@ class Probe:
         self.page = None
         self.options = sys.argv[1:]
         self.written = False
+        self.dump = tempfile.TemporaryFile("w+b")
         self.gc_started = 0.0
         self.menu_started = 0.0
 
@@ -222,37 +225,53 @@ class _Hooker(importlib.abc.MetaPathFinder):
         return spec
 
 
-def short_frame(frame, lineno) -> str:
-    return f"{Path(frame.f_code.co_filename).name}:{lineno} {frame.f_code.co_name}"
+_DUMP_THREAD = re.compile(r"^(?:Current thread|Thread) 0x([0-9a-fA-F]+)")
+_DUMP_FRAME = re.compile(r'^\s+File "(.*)", line (\d+) in (.+)$')
 
 
-def project_stack(frame) -> list[str]:
-    """The frames of the program, the innermost first."""
-    result = []
-    for item, lineno in traceback.walk_stack(frame):
-        if str(HERE) in item.f_code.co_filename and "perf_probe" not in item.f_code.co_filename:
-            result.append(short_frame(item, lineno))
-    return result
+def read_dump(text: str) -> dict[int, list[tuple[str, str, str]]]:
+    """Parse a faulthandler dump: thread id -> frames (file, line, function), the innermost first."""
+    threads: dict[int, list[tuple[str, str, str]]] = {}
+    frames: list[tuple[str, str, str]] = []
+    for line in text.splitlines():
+        if heading := _DUMP_THREAD.match(line):
+            frames = threads.setdefault(int(heading.group(1), 16), [])
+        elif found := _DUMP_FRAME.match(line):
+            frames.append((found.group(1), found.group(2), found.group(3)))
+    return threads
+
+
+def in_project(frames: list[tuple[str, str, str]]) -> list[str]:
+    """The frames of the program (not this probe), the innermost first; the idle loop of Qt shows as one frame."""
+    shown = []
+    for path, line, function in frames:
+        if str(HERE) in path and Path(path).name != Path(__file__).name:
+            shown.append(f"{Path(path).name}:{line} {function}")
+    return shown
 
 
 def sample() -> None:
-    """The window thread is late: note where it is and what the other threads do."""
-    frames = sys._current_frames()
-    main = frames.get(MAIN_ID)
-    if main is None:
-        return
-    where = project_stack(main)
+    """The window thread is late: note where it is and what the other threads do.
+
+    faulthandler reads the stacks in C and makes no frame objects: a frame object of the window thread that is alive
+    when its function returns keeps the locals of that function (a QPainter) alive, and Qt warns about the painter.
+    """
+    probe.dump.seek(0)
+    probe.dump.truncate()
+    faulthandler.dump_traceback(file=probe.dump, all_threads=True)
+    probe.dump.seek(0)
+    threads = read_dump(probe.dump.read().decode("utf-8", "replace"))
+    main = in_project(threads.get(MAIN_ID, []))
     others = []
-    for ident, frame in frames.items():
-        if ident in (MAIN_ID, threading.get_ident()):
+    for ident, frames in threads.items():
+        if ident in (MAIN_ID, threading.get_ident()) or not frames:
             continue
-        inner = project_stack(frame)
-        top = traceback.extract_stack(frame)[-1]
-        waiting = Path(top.filename).stem in _WAITING_FILES
-        busy = bool(inner) and not waiting
-        if busy:
+        inner = in_project(frames)
+        if inner and Path(frames[0][0]).stem not in _WAITING_FILES:
             others.append(inner[0])
-    probe.pending.append((context(), where[0] if where else "(Qt or the system)", " < ".join(where[:5]), others))
+    inside_qt = main and main[0].split()[-1] == "main" and main[0].startswith("main.py")
+    place = "(внутри Qt: цикл событий, компоновка или отрисовка)" if inside_qt or not main else main[0]
+    probe.pending.append((context(), place, " < ".join(main[:5]), others))
 
 
 def watchdog() -> None:

@@ -1,17 +1,16 @@
 """Loads the suggestions of a word in the background, so a menu or a pane can open at once."""
 
 from collections.abc import Callable
-from concurrent.futures import Future, ProcessPoolExecutor
+from concurrent.futures import Future
 from concurrent.futures.process import BrokenProcessPool
 from typing import ClassVar
 
 from PyQt6.QtCore import QObject, pyqtSignal
 
 from core.text.spelling import spell_checker
-from core.text.suggestion_search import is_ready, load_dictionary, suggest
+from core.text.suggestion_search import dictionary_pool, forget_pool, is_ready, suggest
 from core.workers.call_worker import CallWorker
 from helpers.lifetime import run_after_delay
-from helpers.processes import spawn_single
 
 _WARM_UP_DELAY_MS = 3000  # after the window is built and the dictionary is loaded
 
@@ -26,7 +25,6 @@ class SuggestionLoader(QObject):
 
     _dictionary_done = pyqtSignal(str, object)  # carries the future of the search, from the thread that finishes it
 
-    _pool: ClassVar[ProcessPoolExecutor | None] = None
     _found: ClassVar[dict[str, list[str]]] = {}  # the answers of the process, for words asked again
 
     def __init__(self, parent: QObject):
@@ -55,14 +53,14 @@ class SuggestionLoader(QObject):
         if word in self._found:
             on_ready(self._found[word], True)
             return
-        pool = self._dictionary_pool()
+        pool = dictionary_pool()
         if pool is None:
             self._search_in_thread(word, on_ready)
             return
         try:
             future = pool.submit(suggest, word)
         except (BrokenProcessPool, RuntimeError, OSError):
-            self._forget_pool()
+            forget_pool()
             self._search_in_thread(word, on_ready)
             return
         self._future, self._on_ready = future, on_ready
@@ -80,7 +78,7 @@ class SuggestionLoader(QObject):
             return
         on_ready, self._on_ready, self._future = self._on_ready, None, None
         if future.exception() is not None:
-            self._forget_pool()
+            forget_pool()
             self._search_in_thread(word, on_ready)
             return
         self._found[word] = future.result()
@@ -101,23 +99,10 @@ class SuggestionLoader(QObject):
         if word == self._word:
             on_found(found or [])
 
-    @classmethod
-    def _dictionary_pool(cls) -> ProcessPoolExecutor | None:
-        """The process with the dictionary, started when first needed; None while the dictionary is not loaded."""
-        if cls._pool is None and spell_checker.base_path is not None:
-            cls._pool = spawn_single(load_dictionary, (spell_checker.base_path,))
-        return cls._pool
-
-    @classmethod
-    def _forget_pool(cls) -> None:
-        if cls._pool is not None:
-            cls._pool.shutdown(wait=False, cancel_futures=True)
-            cls._pool = None
-
     def _warm_up(self) -> None:
         """Start the process and its dictionary before the first menu asks, so the first answer is not late."""
-        if (pool := self._dictionary_pool()) is not None:
+        if (pool := dictionary_pool()) is not None:
             try:
                 pool.submit(is_ready)
             except (BrokenProcessPool, RuntimeError, OSError):
-                self._forget_pool()
+                forget_pool()
