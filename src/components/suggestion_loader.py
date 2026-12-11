@@ -8,7 +8,7 @@ from typing import ClassVar
 from PyQt6.QtCore import QObject, pyqtSignal
 
 from core.text.spelling import spell_checker
-from core.text.suggestion_search import dictionary_pool, forget_pool, is_ready, suggest
+from core.text.suggestion_search import dictionary_pool, forget_pool, start_dictionary_process, suggest
 from core.workers.call_worker import CallWorker
 from helpers.lifetime import run_after_delay
 
@@ -34,7 +34,7 @@ class SuggestionLoader(QObject):
         self._future: Future | None = None
         self._on_ready: Callable[[list[str], bool], None] | None = None
         self._dictionary_done.connect(self._on_dictionary_done)
-        run_after_delay(self, _WARM_UP_DELAY_MS, self._warm_up)
+        run_after_delay(self, _WARM_UP_DELAY_MS, start_dictionary_process)  # so the first answer is not late
 
     def load(self, word: str, on_ready: Callable[[list[str], bool], None]) -> None:
         """Call on_ready(found, last) with the quick suggestions, then with those of the dictionary (last is True)."""
@@ -101,11 +101,3 @@ class SuggestionLoader(QObject):
     def _on_done(self, word: str, found: list[str] | None, on_found: Callable[[list[str]], None]) -> None:
         if word == self._word:
             on_found(found or [])
-
-    def _warm_up(self) -> None:
-        """Start the process and its dictionary before the first menu asks, so the first answer is not late."""
-        if (pool := dictionary_pool()) is not None:
-            try:
-                pool.submit(is_ready)
-            except (BrokenProcessPool, RuntimeError, OSError):
-                forget_pool()

@@ -65,18 +65,6 @@ QFrame#sheetHeader QLabel#matchBadge[exact="true"] {
     color: $success;
 }
 
-QFrame#sheetHeader QPushButton#ghostButton {
-    background: transparent;
-    border: 1px solid $card_border;
-    border-radius: 6px;
-    padding: 5px 12px;
-}
-
-QFrame#sheetHeader QPushButton#ghostButton:hover {
-    background: $hover_bg;
-    border-color: $accent;
-}
-
 QFrame#sheetHeader QToolButton#dangerButton {
     background: transparent;
     border: 1px solid transparent;

@@ -82,6 +82,7 @@ _SLAB_THICKNESS = 0.6  # serif thickness over stem width: slab serifs are as thi
 _STEM_WEIGHT = 4.0  # stem width counts more than a letter width in the distance of two shapes
 _MARKED_STYLE_WEIGHT = QFont.Weight.DemiBold.value
 _EQUAL_ADVANCE = 0.001  # i as wide as m: a monospaced font
+_CFF_PROFILE_BYTES = 6  # the size of the `maxp` table of a font with CFF outlines, 32 for TrueType ones
 _SLICE_SECONDS = 0.004
 _SLICE_INTERVAL_MS = 12
 
@@ -165,13 +166,13 @@ def _font_class(family: str, is_monospace: bool, is_symbol: bool, serif_ratio: f
 
 
 def _font_kind(font: QFont) -> str:
-    """Read the tables of the font file: fvar makes it variable, CFF an OpenType with outlines, else TrueType."""
+    """Read the tables of the font file: fvar makes it variable, CFF outlines an OpenType, else TrueType."""
     raw = QRawFont.fromFont(font)
     if not raw.isValid():
         return TRUETYPE
     if not raw.fontTable("fvar").isEmpty():
         return VARIABLE
-    if not raw.fontTable("CFF ").isEmpty() or not raw.fontTable("CFF2").isEmpty():
+    if raw.fontTable("maxp").size() == _CFF_PROFILE_BYTES:  # the CFF table itself is megabytes to copy
         return OPENTYPE
     return TRUETYPE
 

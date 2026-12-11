@@ -74,8 +74,6 @@ class SpellHighlighter(QSyntaxHighlighter):
 
     def _keep_text_readable(self) -> None:
         """Recolor on screen the text whose own colors would vanish on the paper or on its highlight."""
-        paper = QColor(theme_manager.tokens["paper_bg"])
-        default_text = QColor(theme_manager.tokens["paper_text"])
         block = self.currentBlock()
         iterator = block.begin()
         while not iterator.atEnd():
@@ -86,8 +84,9 @@ class SpellHighlighter(QSyntaxHighlighter):
             has_highlight = text_format.hasProperty(QTextFormat.Property.BackgroundBrush)
             if not has_color and not has_highlight:
                 continue
-            behind = text_format.background().color() if has_highlight else paper
-            shown = text_format.foreground().color() if has_color else default_text
+            tokens = theme_manager.tokens
+            behind = text_format.background().color() if has_highlight else QColor(tokens["paper_bg"])
+            shown = text_format.foreground().color() if has_color else QColor(tokens["paper_text"])
             if contrast_ratio(shown, behind) >= _READABLE_CONTRAST:
                 continue
             readable_format = QTextCharFormat()

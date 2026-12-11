@@ -4,6 +4,7 @@ lock of the window in a thread. The window asks the process through `dictionary_
 
 import threading
 from concurrent.futures import ProcessPoolExecutor
+from concurrent.futures.process import BrokenProcessPool
 from pathlib import Path
 
 from core.text.spelling import SpellChecker, spell_checker
@@ -46,6 +47,15 @@ def dictionary_pool() -> ProcessPoolExecutor | None:
         if _pool is None and spell_checker.base_path is not None:
             _pool = spawn_single(load_dictionary, (spell_checker.base_path,))
         return _pool
+
+
+def start_dictionary_process() -> None:
+    """Start the process and its dictionary ahead of the first question, when the dictionary path is known."""
+    if (pool := dictionary_pool()) is not None:
+        try:
+            pool.submit(is_ready)
+        except (BrokenProcessPool, RuntimeError, OSError):
+            forget_pool()
 
 
 def forget_pool() -> None:

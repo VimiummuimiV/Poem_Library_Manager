@@ -9,12 +9,13 @@ from PyQt6.QtCore import QThread, pyqtSignal
 from core.storage.library_files import list_poems
 from core.storage.library_index import IndexEntry, check_spelling, read_entries
 from core.text.spelling import spell_checker
-from core.text.suggestion_search import dictionary_pool, forget_pool, is_ready, look_up
+from core.text.suggestion_search import dictionary_pool, forget_pool, look_up, start_dictionary_process
 from helpers.processes import in_chunks, spawn_pool
 
 # a multiple of the interval of free_parsed_documents
 _FILES_PER_TASK = 20
 _WORDS_PER_TASK = 4000
+READING_STATUS = "Чтение стихотворений"
 
 
 class IndexWorker(QThread):
@@ -31,9 +32,9 @@ class IndexWorker(QThread):
     def run(self):
         """Build the index entry of every DOCX file below the root, with the words the dictionary does not know."""
         files = list_poems([self._root])
-        self.status.emit("Чтение стихотворений")
+        self.status.emit(READING_STATUS)
         spell_checker.wait_until_loaded()
-        self._start_dictionary_process()
+        start_dictionary_process()  # it loads its dictionary while the files are read
         entries = self._read_in_processes(files)
         if entries is None or self.isInterruptionRequested():
             return
@@ -43,15 +44,6 @@ class IndexWorker(QThread):
         if not check_spelling(entries.values(), report, self.isInterruptionRequested):
             return
         self.index_ready.emit({path: entries[path] for path in files if path in entries})
-
-    @staticmethod
-    def _start_dictionary_process() -> None:
-        """Let the process with the dictionary load it while the files are read, when its path is already known."""
-        if (pool := dictionary_pool()) is not None:
-            try:
-                pool.submit(is_ready)
-            except (BrokenProcessPool, RuntimeError, OSError):
-                forget_pool()
 
     def _look_up_in_process(self, entries: dict[Path, IndexEntry]) -> bool:
         """Look the words of the library up in the process with the dictionary and let the checker of the window

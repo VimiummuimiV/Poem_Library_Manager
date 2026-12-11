@@ -6,9 +6,10 @@ from pathlib import Path
 from docx import Document
 from docx.enum.text import WD_ALIGN_PARAGRAPH
 from docx.oxml import OxmlElement
-from docx.oxml.ns import qn
+from docx.oxml.ns import nsmap, qn
 from docx.shared import Pt, RGBColor
 from docx.text.hyperlink import Hyperlink
+from lxml import etree
 
 from core.models import COLLECTION_CATEGORY, DEFAULT_FONT_FAMILY, DEFAULT_FONT_SIZE, Line, PoemDocument, Run, TextStyle
 from core.page_format import chosen_page_mm
@@ -36,6 +37,8 @@ _STYLE_KEY_TAGS = frozenset(
         "w:shd",
     )
 )
+# the text of a run as `Run.text` of python-docx reads it, which compiles this query anew on every call
+_RUN_CONTENT = etree.XPath("w:br | w:cr | w:noBreakHyphen | w:ptab | w:t | w:tab", namespaces=nsmap)
 STANZA_GAP = Pt(12)
 _TWIPS_PER_CM = 1440 / 2.54
 _TWIPS_PER_MM = 1440 / 25.4
@@ -129,7 +132,7 @@ def _paragraph_lines(
     for item in paragraph.iter_inner_content():
         runs = item.runs if isinstance(item, Hyperlink) else (item,)
         for run in runs:
-            text = run.text
+            text = "".join(map(str, _RUN_CONTENT(run._r)))
             if not text:
                 continue
             has_text = has_text or bool(text.strip())
