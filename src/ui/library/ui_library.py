@@ -212,6 +212,7 @@ class LibraryPage(
         self.tree.order_requested.connect(self.order_folder)
         self.tree.collection_requested.connect(self.create_collection)
         self.tree.print_requested.connect(self.print_entries)
+        self.tree.external_open_requested.connect(self.open_externally)
         self.tree.collection_export_requested.connect(self.export_collection)
         self.editor.collection_requested.connect(self.show_collection)
         self.editor.batch_requested.connect(self.run_batch_on_file)

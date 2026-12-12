@@ -2,15 +2,14 @@
 
 from pathlib import Path
 
-from PyQt6.QtCore import Qt, QUrl, pyqtSignal
-from PyQt6.QtGui import QDesktopServices
+from PyQt6.QtCore import Qt, pyqtSignal
 from PyQt6.QtWidgets import QCheckBox, QHBoxLayout, QListWidget, QSplitter, QVBoxLayout, QWidget
 
 from components.elided_label import ElidedLabel
 from components.auto_repeat import repeat_while_held
 from components.hotkeys import CONTROL, add_hotkey
 from components.icon_button import IconButton
-from components.toast import copy_text_with_toast
+from components.toast import copy_text_with_toast, open_with_toast
 from components.zoom_shortcuts import add_zoom_shortcuts
 from core.models import PoemDocument
 from core.state import collection_sources
@@ -50,7 +49,7 @@ class CollectionView(QWidget):
         copy_button = IconButton("line/clipboard-line.svg", "Скопировать весь стих с названием")
         print_button = IconButton("line/printer-line.svg", "Печать всего сборника (Ctrl+P)")
         export_button = IconButton("line/download-line.svg", "Экспортировать сборник: PDF, IDML, EPUB, FB2, HTML, TXT…")
-        word_button = IconButton("fill/external-link-fill.svg", "Открыть файл в Word")
+        word_button = IconButton("fill/external-link-fill.svg", "Открыть в программе по умолчанию")
         close_button = IconButton("fill/close-fill.svg", "Вернуться к редактору")
         self._list = QListWidget()
         self._area = SheetArea("collection_zoom")
@@ -95,7 +94,7 @@ class CollectionView(QWidget):
         self._edit_button.clicked.connect(lambda: self.edit_requested.emit(self.path))
         self._rebuild_button.clicked.connect(lambda: self.rebuild_requested.emit(self.path))
         export_button.clicked.connect(lambda: self.export_requested.emit(self.path))
-        word_button.clicked.connect(lambda: QDesktopServices.openUrl(QUrl.fromLocalFile(str(self.path))))
+        word_button.clicked.connect(lambda: open_with_toast(self, self.path))
         close_button.clicked.connect(self.close_requested)
         repeat_while_held(previous_button, next_button)
         add_zoom_shortcuts(self, self._area.step_zoom, self._area.reset_zoom, self._area.fit_width)

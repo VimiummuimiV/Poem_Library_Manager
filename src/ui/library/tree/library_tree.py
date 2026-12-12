@@ -41,6 +41,7 @@ class LibraryTree(QTreeView):
     collection_requested = pyqtSignal(object)
     collection_export_requested = pyqtSignal(object)
     print_requested = pyqtSignal(object)
+    external_open_requested = pyqtSignal(object)
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -412,6 +413,12 @@ class LibraryTree(QTreeView):
                     load_icon("line/upload-line.svg"),
                     "Экспортировать сборник…",
                     partial(self.collection_export_requested.emit, path),
+                )
+            if len(paths) == 1 and not self.library.is_folder(index):
+                menu.addAction(
+                    load_icon("fill/external-link-fill.svg"),
+                    "Открыть в программе по умолчанию",
+                    partial(self.external_open_requested.emit, path),
                 )
             print_action = menu.addAction(
                 load_icon("line/printer-line.svg"), "Печать…", partial(self.print_requested.emit, paths)

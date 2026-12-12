@@ -1,12 +1,14 @@
 """A small animated status message attached to the main window."""
 
 from enum import Enum
+from pathlib import Path
 
 from PyQt6.QtCore import QEasingCurve, QEvent, Qt, QVariantAnimation
 from PyQt6.QtGui import QColor
 from PyQt6.QtWidgets import QApplication, QFrame, QGraphicsOpacityEffect, QHBoxLayout, QLabel, QWidget
 
 from components.icon_button import load_icon
+from helpers.files import open_in_default_app
 from themes.theme import theme_manager
 
 _MINIMUM_DURATION_MS = 2200
@@ -147,6 +149,14 @@ def show_toast(
     toast = widget.window().findChild(Toast, options=Qt.FindChildOption.FindDirectChildrenOnly)
     if toast is not None:
         toast.show_message(text, kind, duration_ms)
+
+
+def open_with_toast(widget: QWidget, path: Path) -> None:
+    """Open a file in its default program, or say that it did not open."""
+    if not path.exists():
+        show_toast(widget, "Файл не найден", ToastKind.WARNING)
+    elif not open_in_default_app(path):
+        show_toast(widget, "Не удалось открыть файл: нет программы по умолчанию", ToastKind.ERROR)
 
 
 def copy_text_with_toast(widget: QWidget, text: str, message: str = "Скопировано") -> None:

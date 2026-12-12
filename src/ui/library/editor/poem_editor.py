@@ -10,7 +10,7 @@ from PyQt6.QtWidgets import QFileDialog, QHBoxLayout, QSplitter, QVBoxLayout, QW
 from components.badge_button import BadgeButton
 from components.icon_button import IconButton
 from components.hotkeys import CONTROL, add_hotkey
-from components.toast import copy_text_with_toast
+from components.toast import ToastKind, copy_text_with_toast, open_with_toast, show_toast
 from components.zoom_shortcuts import add_zoom_shortcuts
 from core.storage.collection_files import is_collection
 from core.text.poem_text import TextStatistics, text_statistics
@@ -69,6 +69,7 @@ class PoemEditor(QWidget):
         replace_button = IconButton("fill/find-replace-fill.svg", "Найти и заменить (Ctrl+H)")
         copy_button = IconButton("line/clipboard-line.svg", "Скопировать весь стих с названием")
         print_button = IconButton("line/printer-line.svg", "Печать стиха (Ctrl+P)")
+        external_button = IconButton("fill/external-link-fill.svg", "Открыть файл в программе по умолчанию")
         self._sync_button = IconButton("fill/link-m-fill.svg", "", checkable=True)
         self._copies_button = BadgeButton(
             "fill/file-copy-fill.svg", "Дубликатов: {count}. Сравнить", "duplicateBadge", "duplicate"
@@ -97,6 +98,7 @@ class PoemEditor(QWidget):
             replace_button,
             copy_button,
             print_button,
+            external_button,
             self._sync_button,
         ):
             file_layout.addWidget(button)
@@ -125,6 +127,7 @@ class PoemEditor(QWidget):
         replace_button.clicked.connect(self.toggle_replace)
         copy_button.clicked.connect(self._copy_poem)
         print_button.clicked.connect(self._print_poem)
+        external_button.clicked.connect(self._open_externally)
         self._sync_button.toggled.connect(self._on_sync_toggled)
         self._copies_button.clicked.connect(self.compare_requested)
         self.format_bar.batch_requested.connect(self.batch_requested)
@@ -299,6 +302,14 @@ class PoemEditor(QWidget):
     def _copy_poem(self) -> None:
         """Copy the poem of the sheet the cursor was in last, whatever is selected in it."""
         copy_text_with_toast(self, self.active_sheet().current_poem().plain_text, "Стих скопирован")
+
+    def _open_externally(self) -> None:
+        """Save the poem of the active sheet and open its file in the default program."""
+        path = self.active_sheet().path
+        if path is None:
+            show_toast(self, "У стиха ещё нет файла", ToastKind.WARNING)
+        elif self.commit():
+            open_with_toast(self, path)
 
     def _print_poem(self) -> None:
         """Print the poem of the sheet the cursor was in last."""

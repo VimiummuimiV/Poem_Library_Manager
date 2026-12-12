@@ -33,6 +33,7 @@ class _PrintDialog(QDialog):
     def __init__(self, documents: list[PrintDocument], parent: QWidget):
         super().__init__(parent)
         self.setWindowTitle("Печать")
+        self.setWindowFlag(Qt.WindowType.WindowMinMaxButtonsHint, True)  # minimize and maximize like a window
         self._pages = PrintPages(documents)
         self._printer = QPrinter(QPrinter.PrinterMode.HighResolution)
         self._printer.setFullPage(True)  # the margins are those of the files

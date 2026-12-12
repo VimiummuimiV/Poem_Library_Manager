@@ -26,6 +26,11 @@ def replacing(path: Path) -> Iterator[Path]:
         temporary.unlink(missing_ok=True)
 
 
+def open_in_default_app(path: Path) -> bool:
+    """Open a file in the program the system has for it; False when the system refused."""
+    return QDesktopServices.openUrl(QUrl.fromLocalFile(str(path)))
+
+
 def show_in_file_manager(folder: Path) -> None:
     """Open a folder in the system file manager."""
     QDesktopServices.openUrl(QUrl.fromLocalFile(str(folder)))
