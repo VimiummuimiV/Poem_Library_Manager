@@ -58,7 +58,7 @@ class _LaidParagraph:
     """The Qt layout of one paragraph and the block it makes for the pagination."""
 
     def __init__(self, paragraph: PrintParagraph, text_width: float):
-        self.paragraph = paragraph
+        self._paragraph = paragraph
         self.width = text_width
         text = "".join(run.text for run in paragraph.runs)
         first = paragraph.runs[0] if paragraph.runs else paragraph.mark
@@ -109,10 +109,10 @@ class _LaidParagraph:
         if self.layout.text():
             naturals = [self._line_height(line) for line in self.lines]
         else:
-            naturals = [_run_height(self.paragraph.mark)]
-        heights = [(points, line_advance(self.paragraph.line_rule, self.paragraph.line, points)) for points in naturals]
+            naturals = [_run_height(self._paragraph.mark)]
+        heights = [(points, line_advance(self._paragraph.line_rule, self._paragraph.line, points)) for points in naturals]
         natural, advance = heights[-1]
-        heights[-1] = (natural + self.paragraph.border_height, advance + self.paragraph.border_height)
+        heights[-1] = (natural + self._paragraph.border_height, advance + self._paragraph.border_height)
         return tuple(heights)
 
     def paint(self, painter: QPainter, left: float, top: float, start: int, end: int) -> None:
@@ -125,11 +125,11 @@ class _LaidParagraph:
                 line = self.lines[number]
                 line.draw(painter, QPointF(x, y - line.y()))
             y += advance
-        if self.paragraph.border_width and end == len(self.block.lines):
-            width = self.paragraph.border_width * UNITS_PER_POINT
+        if self._paragraph.border_width and end == len(self.block.lines):
+            width = self._paragraph.border_width * UNITS_PER_POINT
             rule = y - width / 2
             painter.save()
-            painter.setPen(QPen(QColor(self.paragraph.border_color or _TEXT_COLOR), width))
+            painter.setPen(QPen(QColor(self._paragraph.border_color or _TEXT_COLOR), width))
             painter.drawLine(QLineF(x, rule, x + self.width * UNITS_PER_POINT, rule))
             painter.restore()
 

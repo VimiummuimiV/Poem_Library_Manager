@@ -30,19 +30,19 @@ class _Pages(QWidget):
         theme_manager.theme_changed.connect(self.update)
 
     @property
-    def widest(self) -> float:
+    def _widest(self) -> float:
         """The widest page in points."""
         return max(width for width, _ in self._sizes)
 
-    def columns_for(self, zoom: float, room: float) -> int:
+    def _columns_for(self, zoom: float, room: float) -> int:
         """How many pages of the zoom stand side by side in the room (pixels)."""
-        cell = self.widest * zoom * _PIXELS_PER_POINT
+        cell = self._widest * zoom * _PIXELS_PER_POINT
         return max(1, min(len(self._sizes), int((room + _GAP) // (cell + _GAP))))
 
-    def set_layout(self, zoom: float, columns: int, view_width: int) -> None:
+    def _set_layout(self, zoom: float, columns: int, view_width: int) -> None:
         """Place the pages at the zoom (1 is 96 pixels to the inch) in rows of `columns`, centered in the view."""
         self._scale = zoom * _PIXELS_PER_POINT
-        cell = self.widest * self._scale
+        cell = self._widest * self._scale
         grid = columns * cell + (columns - 1) * _GAP
         width = max(view_width, round(grid + 2 * _MARGIN))
         left = (width - grid) / 2
@@ -104,7 +104,7 @@ class PrintPreview(QScrollArea):
         return self.viewport().width() - 2 * _MARGIN
 
     def _width_zoom(self) -> float:
-        return self._room() / (self._body.widest * _PIXELS_PER_POINT)
+        return self._room() / (self._body._widest * _PIXELS_PER_POINT)
 
     def _set_zoom(self, zoom: float, fit: bool) -> None:
         self._fit = fit
@@ -113,8 +113,8 @@ class PrintPreview(QScrollArea):
         self.zoom_changed.emit()
 
     def _arrange(self) -> None:
-        columns = 1 if self._fit else self._body.columns_for(self._zoom, self._room())
-        self._body.set_layout(self._zoom, columns, self.viewport().width())
+        columns = 1 if self._fit else self._body._columns_for(self._zoom, self._room())
+        self._body._set_layout(self._zoom, columns, self.viewport().width())
 
     def resizeEvent(self, event):
         """Refit the width, or refill the rows, when the view changes size."""

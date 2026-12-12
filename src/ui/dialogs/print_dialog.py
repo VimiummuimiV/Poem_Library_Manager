@@ -27,7 +27,7 @@ _POINTS_PER_INCH = 72
 _SCREEN_SHARE = 0.8
 
 
-class PrintDialog(QDialog):
+class _PrintDialog(QDialog):
     """The pages as they will be printed; the button opens the print dialog of the system."""
 
     def __init__(self, documents: list[PrintDocument], parent: QWidget):
@@ -127,6 +127,6 @@ def print_files(parent: QWidget, sources: list[Path | PoemDocument]) -> None:
         return
     if any(document.has_omitted_content for document in documents):
         show_toast(parent, "Таблицы и рисунки не печатаются", ToastKind.WARNING)
-    dialog = PrintDialog(documents, parent)
+    dialog = _PrintDialog(documents, parent)
     dialog.exec()
     dialog.deleteLater()

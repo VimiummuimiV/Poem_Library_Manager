@@ -23,7 +23,7 @@ class Block:
 
 
 @dataclass(frozen=True)
-class Piece:
+class _Piece:
     """Lines of a block that stand on one page, the first of them at `top` below the upper margin."""
 
     block: int
@@ -79,9 +79,9 @@ def _fitting_lines(block: Block, start: int, space: float) -> int:
     return count
 
 
-def paginate(blocks: list[Block], page_height: float) -> list[list[Piece]]:
+def paginate(blocks: list[Block], page_height: float) -> list[list[_Piece]]:
     """Place the blocks on pages of the given height between the margins."""
-    pages: list[list[Piece]] = [[]]
+    pages: list[list[_Piece]] = [[]]
     bottom = 0.0  # of the last line on the page
     previous = None
     for index, block in enumerate(blocks):
@@ -114,7 +114,7 @@ def paginate(blocks: list[Block], page_height: float) -> list[list[Piece]]:
                     top = 0.0
                     continue
                 count = max(1, _fitting_lines(block, start, page_height - top))
-            pages[-1].append(Piece(index, start, start + count, top))
+            pages[-1].append(_Piece(index, start, start + count, top))
             top += sum(advance for _, advance in block.lines[start:start + count])
             start += count
             if start < len(block.lines):

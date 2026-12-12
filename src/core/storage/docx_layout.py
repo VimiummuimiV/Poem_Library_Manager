@@ -24,7 +24,7 @@ _RUNS = etree.XPath("w:r | w:hyperlink/w:r | w:ins/w:r | w:smartTag/w:r", namesp
 
 
 @dataclass(frozen=True)
-class PageSetup:
+class _PageSetup:
     """Size and margins of a page in points."""
 
     width: float
@@ -79,7 +79,7 @@ class PrintParagraph:
 class PrintDocument:
     """What is printed of one file."""
 
-    page: PageSetup
+    page: _PageSetup
     paragraphs: tuple[PrintParagraph, ...]
     has_omitted_content: bool = False  # tables and pictures
 
@@ -118,7 +118,7 @@ class _Styles:
     def __init__(self, document):
         element = document.styles.element
         self._styles = {style.get(qn("w:styleId")): style for style in element.findall(qn("w:style"))}
-        self.default_paragraph = next(
+        self._default_paragraph = next(
             (
                 identifier
                 for identifier, style in self._styles.items()
@@ -145,12 +145,12 @@ class _Styles:
             self._chains[key] = layers
         return self._chains[key]
 
-    def paragraph_layers(self, properties, style: str) -> list:
+    def _paragraph_layers(self, properties, style: str) -> list:
         """The paragraph properties that count, the nearest first."""
         own = [] if properties is None else [properties]
         return own + self._chain(style, "w:pPr") + self._paragraph_defaults
 
-    def run_layers(self, properties, paragraph_style: str) -> list:
+    def _run_layers(self, properties, paragraph_style: str) -> list:
         """The run properties that count, the nearest first."""
         own = []
         if properties is not None:
@@ -160,7 +160,7 @@ class _Styles:
                 own += self._chain(character_style.get(qn("w:val")), "w:rPr")
         return own + self._chain(paragraph_style, "w:rPr") + self._run_defaults
 
-    def look(self, layers, text: str) -> PrintRun:
+    def _look(self, layers, text: str) -> PrintRun:
         """The run of the text with the resolved properties."""
         size = _attribute(layers, "w:sz", "w:val")
         points = int(size) / 2 if size else _DEFAULT_FONT_SIZE
@@ -203,16 +203,16 @@ def _paragraphs(element, styles: _Styles) -> list[PrintParagraph]:
     """The paragraph as Word shows it: more than one when a page break stands inside, none when it is hidden."""
     properties = element.find(qn("w:pPr"))
     named = None if properties is None else properties.find(qn("w:pStyle"))
-    style = styles.default_paragraph if named is None else named.get(qn("w:val"))
-    layers = styles.paragraph_layers(properties, style)
+    style = styles._default_paragraph if named is None else named.get(qn("w:val"))
+    layers = styles._paragraph_layers(properties, style)
     mark_properties = None if properties is None else properties.find(qn("w:rPr"))
-    mark_layers = styles.run_layers(mark_properties, style)
+    mark_layers = styles._run_layers(mark_properties, style)
 
     parts: list[list[PrintRun]] = [[]]
     runs = _RUNS(element)
     hidden = 0
     for run in runs:
-        run_layers = styles.run_layers(run.find(qn("w:rPr")), style)
+        run_layers = styles._run_layers(run.find(qn("w:rPr")), style)
         if _flag(run_layers, "w:vanish"):
             hidden += 1
             continue
@@ -220,7 +220,7 @@ def _paragraphs(element, styles: _Styles) -> list[PrintParagraph]:
             if number:
                 parts.append([])
             if text:
-                parts[-1].append(styles.look(run_layers, text))
+                parts[-1].append(styles._look(run_layers, text))
     if runs and hidden == len(runs):  # LibreOffice collapses a paragraph of hidden text, space included
         return []
 
@@ -243,7 +243,7 @@ def _paragraphs(element, styles: _Styles) -> list[PrintParagraph]:
             break
     paragraph = PrintParagraph(
         tuple(parts[0]),
-        styles.look(mark_layers, ""),
+        styles._look(mark_layers, ""),
         alignment=_ALIGNMENTS.get(_attribute(layers, "w:jc", "w:val"), ""),
         space_before=_points(_attribute(layers, "w:spacing", "w:before")),
         space_after=_points(_attribute(layers, "w:spacing", "w:after")),
@@ -262,7 +262,7 @@ def _paragraphs(element, styles: _Styles) -> list[PrintParagraph]:
     return result
 
 
-def _page_setup(document) -> PageSetup:
+def _page_setup(document) -> _PageSetup:
     section = document.sections[0]
     values = (
         section.page_width,
@@ -272,14 +272,14 @@ def _page_setup(document) -> PageSetup:
         section.right_margin,
         section.bottom_margin,
     )
-    return PageSetup(*(default if value is None else abs(value.pt) for value, default in zip(values, _DEFAULT_PAGE)))
+    return _PageSetup(*(default if value is None else abs(value.pt) for value, default in zip(values, _DEFAULT_PAGE)))
 
 
 @dataclass(frozen=True)
 class SheetRules:
     """How the DOCX files of the app lay a poem out; the sheets on the screen follow it."""
 
-    page: PageSetup
+    page: _PageSetup
     title: PrintParagraph
     text: PrintParagraph  # a stanza
     blank: PrintParagraph  # an empty line after the one that parts the stanzas
