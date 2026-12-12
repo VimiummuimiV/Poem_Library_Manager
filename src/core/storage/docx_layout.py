@@ -4,7 +4,6 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 
 from docx import Document
-from docx.opc.constants import RELATIONSHIP_TYPE
 from docx.oxml.ns import nsmap, qn
 from lxml import etree
 
@@ -49,8 +48,6 @@ class PrintRun:
     strike: bool = False
     color: str = ""
     highlight: str = ""
-    letter_spacing: float = 0.0
-    kerning: bool = False  # Word moves letter pairs closer only when a style asks for it
 
 
 @dataclass(frozen=True)
@@ -60,9 +57,6 @@ class PrintParagraph:
     runs: tuple[PrintRun, ...]
     mark: PrintRun  # gives an empty paragraph its height
     alignment: str = ""
-    left_indent: float = 0.0
-    right_indent: float = 0.0
-    first_indent: float = 0.0
     space_before: float = 0.0
     space_after: float = 0.0
     line_rule: str = "auto"
@@ -71,10 +65,14 @@ class PrintParagraph:
     keep_next: bool = False
     widow_control: bool = False
     break_before: bool = False
-    joined_style: str = ""
-    border_width: float = 0.0  # a rule under the paragraph
+    border_width: float = 0.0  # a rule under the paragraph, as the Title style of a collection has
     border_space: float = 0.0
     border_color: str = ""
+
+    @property
+    def border_height(self) -> float:
+        """The room the rule takes under the last line."""
+        return self.border_width + self.border_space
 
 
 @dataclass(frozen=True)
@@ -131,21 +129,6 @@ class _Styles:
         self._paragraph_defaults = element.findall(f"{qn('w:docDefaults')}/{qn('w:pPrDefault')}/{qn('w:pPr')}")
         self._run_defaults = element.findall(f"{qn('w:docDefaults')}/{qn('w:rPrDefault')}/{qn('w:rPr')}")
         self._chains: dict[tuple[str, str], list] = {}
-        self._theme_fonts = self._read_theme_fonts(document)
-
-    @staticmethod
-    def _read_theme_fonts(document) -> dict[str, str]:
-        try:
-            theme = document.part.part_related_by(RELATIONSHIP_TYPE.THEME)
-        except KeyError:
-            return {}
-        root = etree.fromstring(theme.blob)
-        fonts = {}
-        for kind in ("major", "minor"):
-            latin = root.find(f".//{qn(f'a:{kind}Font')}/{qn('a:latin')}")
-            if latin is not None:
-                fonts[kind] = latin.get("typeface", "")
-        return fonts
 
     def _chain(self, identifier: str, tag: str) -> list:
         key = (identifier, tag)
@@ -177,31 +160,18 @@ class _Styles:
                 own += self._chain(character_style.get(qn("w:val")), "w:rPr")
         return own + self._chain(paragraph_style, "w:rPr") + self._run_defaults
 
-    def _family(self, layers) -> str:
-        for layer in layers:
-            fonts = layer.find(qn("w:rFonts"))
-            if fonts is None:
-                continue
-            theme = fonts.get(qn("w:asciiTheme"))
-            if theme:
-                return self._theme_fonts.get(theme[:5], "")
-            if fonts.get(qn("w:ascii")):
-                return fonts.get(qn("w:ascii"))
-        return ""
-
     def look(self, layers, text: str) -> PrintRun:
         """The run of the text with the resolved properties."""
         size = _attribute(layers, "w:sz", "w:val")
         points = int(size) / 2 if size else _DEFAULT_FONT_SIZE
-        kern_from = int(_attribute(layers, "w:kern", "w:val", "0")) / 2
         color = _attribute(layers, "w:color", "w:val", "auto")
         fill = _attribute(layers, "w:shd", "w:fill", "auto")
         highlight = f"#{fill}" if fill != "auto" else ""
         if not highlight and _attribute(layers, "w:highlight", "w:val", "none") != "none":
             highlight = _HIGHLIGHT_COLOR
         return PrintRun(
-            text.upper() if _flag(layers, "w:caps") else text,
-            self._family(layers),
+            text,
+            _attribute(layers, "w:rFonts", "w:ascii"),
             points,
             bold=_flag(layers, "w:b"),
             italic=_flag(layers, "w:i"),
@@ -209,8 +179,6 @@ class _Styles:
             strike=_flag(layers, "w:strike") or _flag(layers, "w:dstrike"),
             color="" if color == "auto" else f"#{color}",
             highlight=highlight,
-            letter_spacing=_points(_attribute(layers, "w:spacing", "w:val")),
-            kerning=0 < kern_from <= points,
         )
 
 
@@ -261,26 +229,22 @@ def _paragraphs(element, styles: _Styles) -> list[PrintParagraph]:
     line = 1.0
     if line_value:
         line = int(line_value) / (_LINE_UNITS if line_rule == "auto" else _TWIPS_PER_POINT)
-    hanging = _attribute(layers, "w:ind", "w:hanging")
-    first_indent = -_points(hanging) if hanging else _points(_attribute(layers, "w:ind", "w:firstLine"))
     border = {}
     for layer in layers:
         bottom = layer.find(f"{qn('w:pBdr')}/{qn('w:bottom')}")
-        if bottom is not None and bottom.get(qn("w:val")) not in _OFF_VALUES + ("nil",):
-            color = bottom.get(qn("w:color"), "auto")
-            border = {
-                "border_width": int(bottom.get(qn("w:sz"), "4")) / 8,
-                "border_space": float(bottom.get(qn("w:space"), "0")),
-                "border_color": "" if color == "auto" else f"#{color}",
-            }
+        if bottom is not None:
+            if bottom.get(qn("w:val")) not in _OFF_VALUES + ("nil",):
+                color = bottom.get(qn("w:color"), "auto")
+                border = {
+                    "border_width": int(bottom.get(qn("w:sz"), "4")) / 8,
+                    "border_space": float(bottom.get(qn("w:space"), "0")),
+                    "border_color": "" if color == "auto" else f"#{color}",
+                }
             break
     paragraph = PrintParagraph(
         tuple(parts[0]),
         styles.look(mark_layers, ""),
         alignment=_ALIGNMENTS.get(_attribute(layers, "w:jc", "w:val"), ""),
-        left_indent=_points(_attribute(layers, "w:ind", "w:left") or _attribute(layers, "w:ind", "w:start")),
-        right_indent=_points(_attribute(layers, "w:ind", "w:right") or _attribute(layers, "w:ind", "w:end")),
-        first_indent=first_indent,
         space_before=_points(_attribute(layers, "w:spacing", "w:before")),
         space_after=_points(_attribute(layers, "w:spacing", "w:after")),
         line_rule=line_rule,
@@ -289,7 +253,6 @@ def _paragraphs(element, styles: _Styles) -> list[PrintParagraph]:
         keep_next=_flag(layers, "w:keepNext"),
         widow_control=_flag(layers, "w:widowControl"),
         break_before=_flag(layers, "w:pageBreakBefore"),
-        joined_style=style if _flag(layers, "w:contextualSpacing") else "",
         **border,
     )
     result = [paragraph]

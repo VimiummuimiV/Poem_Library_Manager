@@ -4,7 +4,6 @@ from PyQt6.QtCore import QLineF, QPointF, Qt
 from PyQt6.QtGui import (
     QColor,
     QFont,
-    QFontMetricsF,
     QPainter,
     QPen,
     QTextCharFormat,
@@ -15,9 +14,8 @@ from PyQt6.QtGui import (
 
 from core.pagination import Block, line_advance, paginate
 from core.storage.docx_layout import PrintDocument, PrintParagraph, PrintRun
+from helpers.fonts import UNITS_PER_POINT, font_height
 
-# the text is laid out in twentieths of a point (twips): pixel fonts of that size measure the same on every device
-UNITS_PER_POINT = 20
 _TAB_POINTS = 36  # the default tab stop of Word
 _UNBOUNDED_WIDTH = 1_000_000
 _TEXT_COLOR = "#000000"
@@ -37,15 +35,13 @@ def _font(run: PrintRun) -> QFont:
     font.setItalic(run.italic)
     font.setUnderline(run.underline)
     font.setStrikeOut(run.strike)
-    font.setKerning(run.kerning)
+    font.setKerning(False)  # Word does not kern
     font.setHintingPreference(QFont.HintingPreference.PreferNoHinting)
-    if run.letter_spacing:
-        font.setLetterSpacing(QFont.SpacingType.AbsoluteSpacing, run.letter_spacing * UNITS_PER_POINT)
     return font
 
 
-def _height(metrics: QFontMetricsF) -> float:
-    return metrics.ascent() + metrics.descent() + max(metrics.leading(), 0)
+def _run_height(run: PrintRun) -> float:
+    return font_height(run.family, run.size, run.bold, run.italic)
 
 
 def _format(run: PrintRun) -> QTextCharFormat:
@@ -63,7 +59,7 @@ class _LaidParagraph:
 
     def __init__(self, paragraph: PrintParagraph, text_width: float):
         self.paragraph = paragraph
-        self.width = text_width - paragraph.left_indent - paragraph.right_indent
+        self.width = text_width
         text = "".join(run.text for run in paragraph.runs)
         first = paragraph.runs[0] if paragraph.runs else paragraph.mark
         self.layout = QTextLayout(text, _font(first))
@@ -80,9 +76,7 @@ class _LaidParagraph:
             start += span.length
         self.layout.setFormats(formats)
         # where each run stands and how tall its font is
-        self._spans = [
-            (span.start, span.start + span.length, _height(QFontMetricsF(span.format.font()))) for span in formats
-        ]
+        self._spans = [(span.start, span.start + span.length, _run_height(run)) for span, run in zip(formats, paragraph.runs)]
         self.lines: list[QTextLine] = []
         self._break_lines()
         self.block = Block(
@@ -93,7 +87,6 @@ class _LaidParagraph:
             keep_next=paragraph.keep_next,
             widow_control=paragraph.widow_control,
             break_before=paragraph.break_before,
-            joined_style=paragraph.joined_style,
         )
 
     def _break_lines(self) -> None:
@@ -102,9 +95,7 @@ class _LaidParagraph:
             line = self.layout.createLine()
             if not line.isValid():
                 break
-            indent = 0.0 if self.lines else self.paragraph.first_indent
-            line.setLineWidth(max(1.0, self.width - indent) * UNITS_PER_POINT)
-            line.setPosition(QPointF(indent * UNITS_PER_POINT, 0))
+            line.setLineWidth(self.width * UNITS_PER_POINT)
             self.lines.append(line)
         self.layout.endLayout()
 
@@ -112,26 +103,21 @@ class _LaidParagraph:
         """The tallest font of the line; Word counts the space it wraps at too, which Qt leaves out."""
         start, end = line.textStart(), line.textStart() + line.textLength()
         tallest = max((height for first, last, height in self._spans if first < end and last > start), default=0.0)
-        return max(tallest, line.ascent() + line.descent() + max(line.leading(), 0))
+        return max(tallest, (line.ascent() + line.descent() + max(line.leading(), 0)) / UNITS_PER_POINT)
 
     def _heights(self) -> tuple[tuple[float, float], ...]:
         if self.layout.text():
             naturals = [self._line_height(line) for line in self.lines]
         else:
-            naturals = [_height(QFontMetricsF(_font(self.paragraph.mark)))]
-        heights = [
-            (points, line_advance(self.paragraph.line_rule, self.paragraph.line, points))
-            for points in (natural / UNITS_PER_POINT for natural in naturals)
-        ]
-        if self.paragraph.border_width:
-            natural, advance = heights[-1]
-            border = self.paragraph.border_space + self.paragraph.border_width
-            heights[-1] = (natural + border, advance + border)
+            naturals = [_run_height(self.paragraph.mark)]
+        heights = [(points, line_advance(self.paragraph.line_rule, self.paragraph.line, points)) for points in naturals]
+        natural, advance = heights[-1]
+        heights[-1] = (natural + self.paragraph.border_height, advance + self.paragraph.border_height)
         return tuple(heights)
 
     def paint(self, painter: QPainter, left: float, top: float, start: int, end: int) -> None:
         """Draw the lines of one page, the first of them at the given point of the page (in points)."""
-        x = (left + self.paragraph.left_indent) * UNITS_PER_POINT
+        x = left * UNITS_PER_POINT
         y = top * UNITS_PER_POINT
         for number in range(start, end):
             advance = self.block.lines[number][1] * UNITS_PER_POINT
@@ -166,19 +152,6 @@ class PrintPages:
         """Width and height of a page in points."""
         page = self._pages[index][0]
         return page.width, page.height
-
-    def lines_of(self, index: int) -> list[tuple[float, str]]:
-        """The top (from the upper edge of the paper, in points) and the text of every line of a page."""
-        page, laid, pieces = self._pages[index]
-        result = []
-        for piece in pieces:
-            paragraph, top = laid[piece.block], page.top + piece.top
-            for number in range(piece.start, piece.end):
-                line = paragraph.lines[number]
-                text = paragraph.layout.text()[line.textStart():line.textStart() + line.textLength()]
-                result.append((top, text.strip()))
-                top += paragraph.block.lines[number][1]
-        return result
 
     def paint(self, painter: QPainter, index: int) -> None:
         """Draw one page on a painter whose units are UNITS_PER_POINT of the paper, from its corner."""

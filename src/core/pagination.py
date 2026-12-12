@@ -20,8 +20,6 @@ class Block:
     keep_next: bool = False
     widow_control: bool = False
     break_before: bool = False
-    # paragraphs of the same style with "no space between" have a non-empty key
-    joined_style: str = ""
 
 
 @dataclass(frozen=True)
@@ -48,8 +46,6 @@ def _gap(previous: Block | None, block: Block) -> float:
     """Word takes the larger of the two spaces between paragraphs, not their sum."""
     if previous is None:
         return block.space_before
-    if block.joined_style and block.joined_style == previous.joined_style:
-        return 0.0
     return max(previous.space_after, block.space_before)
 
 

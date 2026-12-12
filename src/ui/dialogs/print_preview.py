@@ -4,8 +4,9 @@ from PyQt6.QtCore import QRectF, pyqtSignal
 from PyQt6.QtGui import QColor, QPainter
 from PyQt6.QtWidgets import QScrollArea, QWidget
 
+from helpers.fonts import UNITS_PER_POINT
 from themes.theme import theme_manager
-from ui.dialogs.print_pages import UNITS_PER_POINT, PrintPages
+from ui.dialogs.print_pages import PrintPages
 
 _PIXELS_PER_POINT = 96 / 72
 _GAP = 24

@@ -1,13 +1,11 @@
 """The layout of the text of a sheet: the lines stand on pages exactly where Word puts them in the saved file."""
 
 from bisect import bisect_right
-from functools import lru_cache
 
 from PyQt6.QtCore import QPointF, QRectF, QSizeF, Qt
 from PyQt6.QtGui import (
     QAbstractTextDocumentLayout,
     QFont,
-    QFontMetricsF,
     QPainter,
     QPalette,
     QTextBlock,
@@ -19,24 +17,12 @@ from PyQt6.QtGui import (
 
 from core.pagination import Block, line_advance, paginate
 from core.storage.docx_layout import PrintParagraph, SheetRules
+from helpers.fonts import font_height
 
 _PIXELS_PER_POINT = 96 / 72
-_MEASURE_SCALE = 20  # pixels to the point, as in the printed pages
 _TAB_PIXELS = 48  # the default tab stop of Word
 _CURSOR_WIDTH = 1
 _PREEDIT_CURSOR = -2  # Qt codes the cursor inside the text of an input method from here down
-
-
-@lru_cache(maxsize=256)
-def _font_height(family: str, points: float, bold: bool, italic: bool) -> float:
-    """Height of a font in points, measured at 20 pixels to the point as the printed pages do (no rounding to pixels)."""
-    font = QFont()
-    font.setFamilies([family])
-    font.setPixelSize(max(1, round(points * _MEASURE_SCALE)))
-    font.setBold(bold)
-    font.setItalic(italic)
-    metrics = QFontMetricsF(font)
-    return (metrics.ascent() + metrics.descent() + max(metrics.leading(), 0)) / _MEASURE_SCALE
 
 
 def _natural_height(block: QTextBlock, line: QTextLine) -> float:
@@ -58,7 +44,7 @@ def _natural_height(block: QTextBlock, line: QTextLine) -> float:
 
 def _format_height(font: QFont) -> float:
     points = font.pointSizeF() if font.pointSizeF() > 0 else font.pixelSize() / _PIXELS_PER_POINT
-    return _font_height(font.family(), points, font.bold(), font.italic())
+    return font_height(font.family(), points, font.bold(), font.italic())
 
 
 def _measured(paragraph: PrintParagraph, block: QTextBlock, line: QTextLine) -> tuple[float, float]:

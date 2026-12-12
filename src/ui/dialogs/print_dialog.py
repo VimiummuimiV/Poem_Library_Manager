@@ -16,7 +16,8 @@ from components.zoom_shortcuts import add_zoom_shortcuts
 from core.models import PoemDocument
 from core.storage.docx_files import free_parsed_documents
 from core.storage.docx_layout import PrintDocument, read_print_document
-from ui.dialogs.print_pages import UNITS_PER_POINT, PrintPages
+from helpers.fonts import UNITS_PER_POINT
+from ui.dialogs.print_pages import PrintPages
 from ui.dialogs.print_preview import PrintPreview
 
 _PRINT_TITLE = "Подготовка к печати"
