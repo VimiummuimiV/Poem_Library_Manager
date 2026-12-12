@@ -4,7 +4,7 @@ from pathlib import Path
 
 from PyQt6.QtCore import QThread, pyqtSignal
 
-from core.storage.batch_edit import create_backup_folder
+from core.storage.batch_edit import create_backup_folder, keep_only_backup
 from core.storage.docx_files import free_parsed_documents
 from core.storage.margin_files import apply_margins
 
@@ -37,5 +37,7 @@ class MarginsWorker(QThread):
                 self.errors.append(f"{path.name}: {error}")
             free_parsed_documents(number)
             self.progress.emit(number)
-        if not self.changed:
-            backup_folder.rmdir()  # nothing was copied into it
+        if self.changed:
+            keep_only_backup(backup_folder)
+        else:
+            backup_folder.rmdir()  # nothing was copied into it, the older backup stays

@@ -13,13 +13,14 @@ from PyQt6.QtWidgets import QApplication, QFrame, QMessageBox, QTextEdit, QVBoxL
 from components.toast import ToastKind
 from core.models import Line, PoemDocument
 from core.page_format import chosen_page_mm
-from core.storage.docx_files import MARGIN_SETTINGS
+from core.storage.docx_layout import sheet_rules
 from core.storage.library_files import NEW_POEM_NAME, rename_entry
 from core.storage.library_index import moved_path
 from core.storage.numbering import split_number, stem_keeping_number
 from core.storage.poem_files import is_text_file, read_poem, write_poem
 from core.text.poem_text import count_selected_lines, detect_language, display_title, file_stem
 from settings.config import config
+from themes.theme import theme_manager
 from ui.library.rich_text import load_lines, read_lines
 from ui.library.sheet.sheet_header import SheetHeader
 from ui.library.sheet.sheet_marks import Misspelling, SheetMarksMixin
@@ -28,7 +29,6 @@ from ui.library.sheet.sheet_text import SheetTextEdit
 from ui.library.sheet.sheet_title import SheetTitleEdit
 
 _ERROR_CHECK_DELAY_MS = 400
-_PIXELS_PER_CM = 96 / 2.54
 _PIXELS_PER_MM = 96 / 25.4
 _AUTOSAVE_DELAY_MS = 2000
 _COPY_NUMBER = re.compile(r" \(\d+\)$")
@@ -43,13 +43,6 @@ def page_pixels() -> tuple[int, int]:
     """Width and height in pixels of the page size of the settings."""
     width, height = chosen_page_mm()
     return round(width * _PIXELS_PER_MM), round(height * _PIXELS_PER_MM)
-
-
-def _paper_margins() -> tuple[int, int, int, int]:
-    """The page margins of the settings in pixels: left, top, right, bottom."""
-    return tuple(
-        round(config.get(MARGIN_SETTINGS[side]) * _PIXELS_PER_CM) for side in ("left", "top", "right", "bottom")
-    )
 
 
 class PoemSheet(SheetMarksMixin, QFrame):
@@ -113,10 +106,12 @@ class PoemSheet(SheetMarksMixin, QFrame):
         main_layout.addWidget(self._paper)
         main_layout.addStretch()
         width, height = page_pixels()
-        self._paper.set_page(width, height, _paper_margins())
+        self._paper.set_page(width, height, sheet_rules())
         self.clear()
 
         self.title_edit.textChanged.connect(self._on_title_edited)
+        theme_manager.theme_changed.connect(self._on_theme_changed)
+        self.title_edit.textChanged.connect(self._on_title_changed)
         self.title_edit.returnPressed.connect(self.save_with_rename)
         self.title_edit.tab_pressed.connect(self.body_edit.setFocus)
         self.title_edit.editingFinished.connect(self._on_title_finished)
@@ -190,10 +185,23 @@ class PoemSheet(SheetMarksMixin, QFrame):
             self.title_edit.setText(title)
 
     def _show_title(self, poem: PoemDocument) -> None:
+        self._apply_title_font(poem)
+        self.title_edit.setText(poem.title)
+
+    def _apply_title_font(self, poem: PoemDocument) -> None:
         font = self.title_edit.font()
         font.setFamily(poem.title_font_family)
+        font.setKerning(False)  # Word does not kern, and neither do the pages
         self.title_edit.setFont(font)
-        self.title_edit.setText(poem.title)
+
+    def _on_title_changed(self) -> None:
+        """A long title wraps on the page and takes more room."""
+        self.fit_height()
+
+    def _on_theme_changed(self) -> None:
+        """A new stylesheet drops the family of the title: set it again and place the title."""
+        self._apply_title_font(self._poem)
+        self.fit_height()
 
     def clear(self) -> None:
         """Show an empty sheet."""
@@ -261,6 +269,14 @@ class PoemSheet(SheetMarksMixin, QFrame):
     def current_poem(self) -> PoemDocument:
         """Return the poem as it is on the sheet."""
         return replace(self._poem, title=self.title_edit.text(), lines=read_lines(self.body_edit))
+
+    def print_source(self) -> Path | PoemDocument | None:
+        """Save and return what to print: the DOCX file as it is, else the poem; None when saving failed."""
+        if not self.commit():
+            return None
+        if self.path is None or is_text_file(self.path):
+            return self.current_poem()
+        return self.path
 
     def commit(self) -> bool:
         """Save unsaved changes and sync the file name; returns False when writing failed."""
@@ -346,7 +362,7 @@ class PoemSheet(SheetMarksMixin, QFrame):
     def apply_page_setup(self) -> None:
         """Lay the sheet out on pages of the size and with the margins of the settings."""
         width, height = page_pixels()
-        self._paper.set_page(width, height, _paper_margins())
+        self._paper.set_page(width, height, sheet_rules())
         self.fit_height()
 
     def fit_height(self) -> None:

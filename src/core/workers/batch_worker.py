@@ -6,7 +6,7 @@ from pathlib import Path
 from PyQt6.QtCore import QThread, pyqtSignal
 
 from core.models import PoemDocument
-from core.storage.batch_edit import FileChange, create_backup_folder, edit_file
+from core.storage.batch_edit import FileChange, create_backup_folder, edit_file, keep_only_backup
 from core.storage.docx_files import free_parsed_documents
 from core.text.spelling import spell_checker
 
@@ -42,7 +42,7 @@ class BatchWorker(QThread):
             return
         for number, path in enumerate(self._paths, 1):
             if self.isInterruptionRequested():
-                return
+                break
             try:
                 change = edit_file(path, self._change, self._rename, self._root, self.backup_folder)
                 if change is not None:
@@ -51,3 +51,7 @@ class BatchWorker(QThread):
                 self.errors.append(f"{path.name}: {error}")
             free_parsed_documents(number)
             self.progress.emit(number)
+        if any(self.backup_folder.iterdir()):
+            keep_only_backup(self.backup_folder)
+        else:
+            self.backup_folder.rmdir()  # nothing was copied into it, the older backup stays

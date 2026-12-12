@@ -1,10 +1,9 @@
 """The text of a poem sheet: laid out in pages, checks spelling and fixes typing as you go."""
 
-import math
 import re
 from collections.abc import Callable
 
-from PyQt6.QtCore import QRect, QSizeF, Qt, pyqtSignal
+from PyQt6.QtCore import QRect, QRectF, Qt, pyqtSignal
 from PyQt6.QtGui import QColor, QFont, QPainter, QTextBlock, QTextCharFormat, QTextCursor
 from PyQt6.QtWidgets import QMenu, QTextEdit
 
@@ -18,11 +17,13 @@ from core.text.indentation import indent_edits, outdent_edits
 from core.text.poem_text import detect_language
 from core.text.punctuation import ELLIPSIS, comma_edits, typographic_quote
 from core.text.rich_edit import Edit, apply_to_text
+from core.storage.docx_layout import SheetRules
 from core.text.spelling import WORD_SEPARATORS, spell_checker
 from settings.config import config
 from themes.theme import theme_manager
 from ui.library.sheet.diacritic_inputs import DiacriticCycle, apply_diacritic, is_diacritic_key, may_correct
 from ui.library.rich_text import replace_range
+from ui.library.sheet.page_layout import PagedTextLayout
 from ui.library.sheet.rounded_marks import paint_rounded, text_span_rects
 from ui.library.sheet.spell_highlighter import SpellHighlighter
 from ui.library.sheet.spelling_menu import add_edit_actions, add_spelling_actions
@@ -45,30 +46,33 @@ class SheetTextEdit(QTextEdit):
         self.setAcceptRichText(False)
         self.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-        self._cell_height = 0  # a page and the gap under it; 0 until the page layout is set
-        self._frame_margins = (0, 0, 0, 0)  # left, top, right, bottom of the text frame
-        self._pages = 1
+        self._layout = PagedTextLayout(self.document())
+        self.document().setDocumentLayout(self._layout)
         self._hint = ""
         self._mark_cursors: list[tuple[QTextCursor, QColor]] = []  # the places and colors Qt is told not to paint
         self._diacritic_cycle = DiacriticCycle()
         self.corrections_allowed = False  # a read-only text that still replaces letters, set by the sheet
         self._suggestions = SuggestionLoader(self)
         self.highlighter = SpellHighlighter(self)
-        self.document().documentLayout().documentSizeChanged.connect(self._fit_height)
+        self._layout.documentSizeChanged.connect(lambda _size: self.height_changed.emit())
 
     @property
     def page_count(self) -> int:
         """How many pages the text takes."""
-        if not self._cell_height:
-            return 1
-        return max(1, math.ceil(self.document().size().height() / self._cell_height))
+        return self._layout.pageCount()
 
-    def set_page_layout(self, page_height: int, gap: int, margins: tuple[int, int, int, int]) -> None:
-        """Lay the text out in pages: the page margins are left, top, right, bottom; the gap lies under every page."""
-        left, top, right, bottom = margins
-        self._cell_height = page_height + gap
-        self._frame_margins = (left, top, right, bottom + gap)
-        self._apply_page_layout()
+    @property
+    def title_rect(self) -> QRectF:
+        """Where the title belongs on the first page; empty without a title."""
+        return self._layout.title_rect
+
+    def set_page_layout(self, rules: SheetRules, cell_height: int) -> None:
+        """Lay the text out in the pages of the rules, a page with the gap under it being cell_height pixels."""
+        self._layout.set_page(rules, cell_height)
+
+    def set_title(self, title: tuple[str, QFont] | None) -> None:
+        """Leave room over the text for a title of this text and font, None for none."""
+        self._layout.set_title(title)
 
     def set_hint(self, text: str) -> None:
         """Show a hint at the first line while the text is empty (the placeholder of Qt ignores the page margins)."""
@@ -96,10 +100,10 @@ class SheetTextEdit(QTextEdit):
         super().paintEvent(event)
         if not self._hint or not self.document().isEmpty():
             return
-        left, top, right, _ = self._frame_margins
+        first = self._layout.blockBoundingRect(self.document().begin()).toRect()
         painter = QPainter(self.viewport())
         painter.setPen(QColor(theme_manager.tokens["paper_muted"]))
-        area = QRect(left, top, self.viewport().width() - left - right, self.viewport().height() - top)
+        area = QRect(first.left(), first.top(), first.width(), self.viewport().height() - first.top())
         painter.drawText(area, Qt.TextFlag.TextWordWrap, self._hint)
 
     def _paint_backgrounds(self, clip: QRect) -> None:
@@ -127,16 +131,6 @@ class SheetTextEdit(QTextEdit):
         if cursor.hasSelection():
             rects = text_span_rects(self, cursor.selectionStart(), cursor.selectionEnd())
             paint_rounded(painter, rects, QColor(tokens["selection_bg"]))
-
-    def clear(self) -> None:
-        """Clear the text; Qt gives the document its default margins back, so the page layout is set again."""
-        super().clear()
-        self._apply_page_layout()
-
-    def resizeEvent(self, event):
-        """A new width makes Qt lay the text out as one endless page again, so the pages are set again."""
-        super().resizeEvent(event)
-        self._apply_page_layout()
 
     def toggle_bold(self) -> None:
         """Switch bold for the selection or the text typed next."""
@@ -373,31 +367,3 @@ class SheetTextEdit(QTextEdit):
         if correction:
             start, end, replacement = correction
             self._replace_word(block.position() + start, block.position() + end, replacement)
-
-    def _apply_page_layout(self) -> None:
-        if not self._cell_height:
-            return
-        document = self.document()
-        frame = document.rootFrame()
-        frame_format = frame.frameFormat()
-        left, top, right, bottom = self._frame_margins
-        current = (
-            frame_format.leftMargin(),
-            frame_format.topMargin(),
-            frame_format.rightMargin(),
-            frame_format.bottomMargin(),
-        )
-        if current != self._frame_margins:
-            frame_format.setLeftMargin(left)
-            frame_format.setTopMargin(top)
-            frame_format.setRightMargin(right)
-            frame_format.setBottomMargin(bottom)
-            frame.setFrameFormat(frame_format)
-        page = QSizeF(self.viewport().width(), self._cell_height)
-        if document.pageSize() != page:
-            document.setPageSize(page)
-
-    def _fit_height(self, _size) -> None:
-        if self.page_count != self._pages:
-            self._pages = self.page_count
-            self.height_changed.emit()

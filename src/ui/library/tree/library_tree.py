@@ -40,6 +40,7 @@ class LibraryTree(QTreeView):
     order_requested = pyqtSignal(object)
     collection_requested = pyqtSignal(object)
     collection_export_requested = pyqtSignal(object)
+    print_requested = pyqtSignal(object)
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -412,6 +413,10 @@ class LibraryTree(QTreeView):
                     "Экспортировать сборник…",
                     partial(self.collection_export_requested.emit, path),
                 )
+            print_action = menu.addAction(
+                load_icon("line/printer-line.svg"), "Печать…", partial(self.print_requested.emit, paths)
+            )
+            print_action.setEnabled(has_poems or (len(paths) == 1 and is_collection(path)))
             menu.addSeparator()
             batch_action = menu.addAction(
                 load_icon("fill/magic-fill.svg"),

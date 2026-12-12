@@ -202,7 +202,7 @@ class ReviewPage(QWidget):
         self._touched = False
         self._summary.setText(
             f"Изменено файлов: {len(review.changes)} из {review.total} за {review.elapsed}. "
-            "Копии оригиналов хранятся в папке backups."
+            "Копии оригиналов хранятся в папке backups, пока не будет следующего изменения."
         )
         self._errors_button.setVisible(bool(review.errors))
         self._errors_button.setToolTip(f"Ошибки обработки: {len(review.errors)}")

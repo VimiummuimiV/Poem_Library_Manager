@@ -42,6 +42,7 @@ from ui.library.library_batch import LibraryBatchMixin
 from ui.library.library_compare import LibraryCompareMixin
 from ui.library.library_indexing import LibraryIndexingMixin
 from ui.library.library_order import LibraryOrderMixin
+from ui.library.library_print import LibraryPrintMixin
 from ui.library.library_session import LibrarySessionMixin
 from ui.library.tree.library_tree import LibraryTree
 from ui.library.editor.poem_editor import PoemEditor
@@ -58,6 +59,7 @@ class LibraryPage(
     LibraryCompareMixin,
     LibraryBatchMixin,
     LibraryOrderMixin,
+    LibraryPrintMixin,
     LibraryArchiveMixin,
     LibrarySessionMixin,
     QWidget,
@@ -209,6 +211,7 @@ class LibraryPage(
         self.tree.number_taken.connect(self.take_number)
         self.tree.order_requested.connect(self.order_folder)
         self.tree.collection_requested.connect(self.create_collection)
+        self.tree.print_requested.connect(self.print_entries)
         self.tree.collection_export_requested.connect(self.export_collection)
         self.editor.collection_requested.connect(self.show_collection)
         self.editor.batch_requested.connect(self.run_batch_on_file)

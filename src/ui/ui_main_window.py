@@ -23,6 +23,7 @@ from components.toast import Toast, ToastKind
 from core.state.ui_state import ui_state
 from core.text.suggestion_search import shutdown_dictionary_pool
 from core.workers.dictionary_worker import DictionaryWorker
+from settings.config import config
 from themes.theme import theme_manager
 from ui.analysis.ui_analysis import AnalysisPage
 from ui.dialogs.guide.guide_dialog import show_guide
@@ -110,6 +111,10 @@ class MainWindow(QMainWindow):
         sidebar_layout.addWidget(read_button)
         page_button = _sidebar_button("fill/page-margin-fill.svg", "Формат и поля страницы: для листов и всех DOCX")
         sidebar_layout.addWidget(page_button)
+        self._paper_button = _sidebar_button(
+            "fill/page-contrast-fill.svg", "Тёмный лист (в тёмной теме): листы везде, кроме печати", checkable=True
+        )
+        sidebar_layout.addWidget(self._paper_button)
         theme_button = _sidebar_button("fill/contrast-2-fill.svg", "Тема: светлая / тёмная")
         sidebar_layout.addWidget(theme_button)
 
@@ -133,6 +138,9 @@ class MainWindow(QMainWindow):
         self._search_panel.result_chosen.connect(self._open_search_result)
         group.idClicked.connect(self._show_page)
         theme_button.clicked.connect(theme_manager.toggle)
+        self._paper_button.toggled.connect(self._on_paper_toggled)
+        theme_manager.theme_changed.connect(self._update_paper_button)
+        self._update_paper_button()
         page_button.clicked.connect(self._show_page_settings)
         read_button.clicked.connect(self._start_reading)
         QShortcut(QKeySequence(Qt.Key.Key_F11), self, self._toggle_reading)
@@ -197,6 +205,15 @@ class MainWindow(QMainWindow):
         super().resizeEvent(event)
         if not self._is_loading and self._search_panel.isVisible():
             self._search_panel.reposition()
+
+    def _on_paper_toggled(self, checked: bool) -> None:
+        if theme_manager.name == "dark" and checked != config.get("dark_paper"):
+            theme_manager.set_dark_paper(checked)
+
+    def _update_paper_button(self) -> None:
+        is_dark = theme_manager.name == "dark"
+        self._paper_button.setEnabled(is_dark)
+        self._paper_button.setChecked(is_dark and config.get("dark_paper"))
 
     def _show_update_available(self, available: bool) -> None:
         self._update_button.setToolTip("Доступно обновление" if available else "Проверить обновления")

@@ -17,7 +17,7 @@ from core.text.poem_text import TextStatistics, text_statistics
 from core.text.spelling import spell_checker
 from helpers.lifetime import is_alive
 from settings.config import config
-from themes.theme import theme_manager
+from ui.dialogs.print_dialog import print_files
 from ui.library.editor.compare_panel import ComparePanel
 from ui.library.editor.find_bar import FindBar
 from ui.library.editor.format_bar import FormatBar
@@ -68,8 +68,8 @@ class PoemEditor(QWidget):
         find_button = IconButton("fill/search-fill.svg", "Найти в стихе (Ctrl+F)")
         replace_button = IconButton("fill/find-replace-fill.svg", "Найти и заменить (Ctrl+H)")
         copy_button = IconButton("line/clipboard-line.svg", "Скопировать весь стих с названием")
+        print_button = IconButton("line/printer-line.svg", "Печать стиха (Ctrl+P)")
         self._sync_button = IconButton("fill/link-m-fill.svg", "", checkable=True)
-        self._paper_button = IconButton("fill/contrast-2-fill.svg", "Тёмный лист (в тёмной теме)", checkable=True)
         self._copies_button = BadgeButton(
             "fill/file-copy-fill.svg", "Дубликатов: {count}. Сравнить", "duplicateBadge", "duplicate"
         )
@@ -96,8 +96,8 @@ class PoemEditor(QWidget):
             find_button,
             replace_button,
             copy_button,
+            print_button,
             self._sync_button,
-            self._paper_button,
         ):
             file_layout.addWidget(button)
         file_layout.addStretch()
@@ -118,13 +118,13 @@ class PoemEditor(QWidget):
         self.sheet.show_blank()
         self._sync_button.setChecked(config.get("sync_file_name"))
         self._update_sync_tooltip()
-        self._update_paper_button()
 
         new_button.clicked.connect(self.close_document)
         open_button.clicked.connect(self._choose_file)
         find_button.clicked.connect(self.toggle_find)
         replace_button.clicked.connect(self.toggle_replace)
         copy_button.clicked.connect(self._copy_poem)
+        print_button.clicked.connect(self._print_poem)
         self._sync_button.toggled.connect(self._on_sync_toggled)
         self._copies_button.clicked.connect(self.compare_requested)
         self.format_bar.batch_requested.connect(self.batch_requested)
@@ -134,8 +134,6 @@ class PoemEditor(QWidget):
         self.area.error_badge.clicked.connect(lambda: self.toggle_spelling(self.sheet))
         self.spelling.reveal_requested.connect(self._reveal)
         self.spelling.dictionary_changed.connect(self.refresh_spelling)
-        self._paper_button.toggled.connect(self._on_paper_toggled)
-        theme_manager.theme_changed.connect(self._update_paper_button)
         add_zoom_shortcuts(self, self._step_zoom, self._reset_zoom, self.area.fit_width)
         for key, action in (
             (Qt.Key.Key_S, self._save_active),
@@ -143,6 +141,7 @@ class PoemEditor(QWidget):
             (Qt.Key.Key_N, self.close_document),
             (Qt.Key.Key_F, self.toggle_find),
             (Qt.Key.Key_H, self.toggle_replace),
+            (Qt.Key.Key_P, self._print_poem),
         ):
             add_hotkey(self, CONTROL, key, action, window_wide=True)
         QShortcut(QKeySequence(Qt.Key.Key_F7), self, self.toggle_spelling)
@@ -301,6 +300,12 @@ class PoemEditor(QWidget):
         """Copy the poem of the sheet the cursor was in last, whatever is selected in it."""
         copy_text_with_toast(self, self.active_sheet().current_poem().plain_text, "Стих скопирован")
 
+    def _print_poem(self) -> None:
+        """Print the poem of the sheet the cursor was in last."""
+        source = self.active_sheet().print_source()
+        if source is not None:
+            print_files(self, [source])
+
     def refresh_spelling(self) -> None:
         """Underline again, after the dictionary loaded or the check was switched."""
         for sheet in self.sheets():
@@ -312,15 +317,6 @@ class PoemEditor(QWidget):
 
     def _reset_zoom(self) -> None:
         self.area.reset_zoom()
-
-    def _on_paper_toggled(self, checked: bool) -> None:
-        if theme_manager.name == "dark" and checked != config.get("dark_paper"):
-            theme_manager.set_dark_paper(checked)
-
-    def _update_paper_button(self) -> None:
-        is_dark = theme_manager.name == "dark"
-        self._paper_button.setEnabled(is_dark)
-        self._paper_button.setChecked(is_dark and config.get("dark_paper"))
 
     def _connect_sheet(self, sheet: PoemSheet) -> None:
         sheet.saved.connect(self.saved)

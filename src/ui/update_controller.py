@@ -113,6 +113,8 @@ class UpdateController(QObject):
         if error:
             QMessageBox.warning(self._window, _TITLE, f"Не удалось скачать обновление: {error}")
             return
-        # the files are replaced by the next start, which this one begins
+        # closing saves the open poem and the session; the files are replaced by the next start, which this one begins
+        if not self._window.close():
+            return
         relaunch_application()
         QApplication.quit()

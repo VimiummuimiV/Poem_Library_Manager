@@ -9,12 +9,13 @@ from PyQt6.QtCore import Qt, pyqtSignal
 from PyQt6.QtWidgets import QFrame, QHBoxLayout, QLabel, QVBoxLayout
 
 from components.auto_repeat import repeat_while_held
-from components.hotkeys import NO_MODIFIER, add_hotkey
+from components.hotkeys import CONTROL, NO_MODIFIER, add_hotkey
 from components.icon_button import IconButton
 from components.scroll_edge_button import ScrollEdgeButton
 from components.toast import copy_text_with_toast
 from components.zoom_shortcuts import add_zoom_shortcuts
 from core.models import Line, PoemDocument, Run
+from ui.dialogs.print_dialog import print_files
 from ui.library.sheet.poem_sheet import PoemSheet
 from ui.library.sheet.sheet_area import SheetArea
 
@@ -43,6 +44,7 @@ class ReadView(QFrame):
         self._previous_button = IconButton("fill/arrow-left-fill.svg", "Предыдущий стих (←)")
         self._next_button = IconButton("fill/arrow-right-fill.svg", "Следующий стих (→)")
         copy_button = IconButton("line/clipboard-line.svg", "Скопировать весь стих с названием")
+        print_button = IconButton("line/printer-line.svg", "Печать стиха (Ctrl+P)")
         self._position_label = QLabel()
         self._position_label.setObjectName("mutedLabel")
         self._sheet = PoemSheet()
@@ -58,6 +60,7 @@ class ReadView(QFrame):
             self._previous_button,
             self._next_button,
             copy_button,
+            print_button,
             self._position_label,
         ):
             bar_layout.addWidget(widget)
@@ -69,6 +72,8 @@ class ReadView(QFrame):
 
         self._close_button.clicked.connect(self.leave)
         copy_button.clicked.connect(self._copy_poem)
+        print_button.clicked.connect(self._print_poem)
+        add_hotkey(self, CONTROL, Qt.Key.Key_P, self._print_poem, window_wide=True)
         self._previous_button.clicked.connect(lambda: self._turn(-1))
         self._next_button.clicked.connect(lambda: self._turn(1))
         repeat_while_held(self._previous_button, self._next_button)
@@ -102,6 +107,12 @@ class ReadView(QFrame):
     def apply_page_setup(self) -> None:
         """Show the page size and margins of the settings on the sheet."""
         self._sheet.apply_page_setup()
+
+    def _print_poem(self) -> None:
+        # a sheet without a file holds only a message about an empty library or an unreadable file
+        source = self._sheet.print_source() if self._sheet.path else PoemDocument("")
+        if source is not None:
+            print_files(self, [source])
 
     def _copy_poem(self) -> None:
         # a sheet without a file holds only a message about an empty library or an unreadable file

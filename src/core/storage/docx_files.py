@@ -336,12 +336,18 @@ def save_document(document, path: Path) -> None:
         document.save(str(temporary))
 
 
-def write_docx(path: Path, poem: PoemDocument) -> None:
-    """Write a poem to a DOCX file."""
+def build_document(poem: PoemDocument):
+    """Return the DOCX document of a poem, not saved yet."""
     document = new_document(poem.font_family, poem.font_size, poem.title_font_family)
     if poem.title.strip():
         document.add_paragraph(poem.title.strip(), style=TITLE_STYLE)
     write_body(document, poem.lines)
+    return document
+
+
+def write_docx(path: Path, poem: PoemDocument) -> None:
+    """Write a poem to a DOCX file."""
+    document = build_document(poem)
     save_document(document, path)
     # Drop the reference so free_parsed_documents can reclaim the lxml tree.
     del document

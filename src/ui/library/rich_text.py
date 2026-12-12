@@ -56,6 +56,8 @@ def load_lines(edit: QTextEdit, poem: PoemDocument) -> None:
     """Show the lines of a poem with their formatting; the undo history starts empty."""
     font = QFont(poem.font_family)
     font.setPointSizeF(poem.font_size)
+    font.setKerning(False)  # Word does not kern: with the same widths the lines wrap as in the file
+    font.setHintingPreference(QFont.HintingPreference.PreferNoHinting)
     edit.clear()
     edit.setFont(font)
     edit.document().setDefaultFont(font)

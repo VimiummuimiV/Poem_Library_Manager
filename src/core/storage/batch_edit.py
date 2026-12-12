@@ -19,6 +19,13 @@ def create_backup_folder() -> Path:
     return folder
 
 
+def keep_only_backup(folder: Path) -> None:
+    """Make the backup of the last change the only one: older folders of backups are removed."""
+    for old in folder.parent.iterdir():
+        if old != folder and old.is_dir():
+            shutil.rmtree(old, ignore_errors=True)
+
+
 class FileChange(NamedTuple):
     """What a batch change did to one file: its paths, the poem written and the copy of the original."""
 

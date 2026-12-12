@@ -14,9 +14,9 @@ QFrame#sheetPaper QLineEdit#sheetTitle {
     border-bottom: 1px solid transparent;
     border-radius: 0;
     color: $paper_text;
-    font-size: 20pt;
+    font-size: 16pt;
     font-weight: bold;
-    padding: 4px 0;
+    padding: 0;
     selection-background-color: transparent;
     selection-color: $selection_text;
 }

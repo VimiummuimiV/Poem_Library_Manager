@@ -8,6 +8,7 @@ from PyQt6.QtWidgets import QCheckBox, QHBoxLayout, QListWidget, QSplitter, QVBo
 
 from components.elided_label import ElidedLabel
 from components.auto_repeat import repeat_while_held
+from components.hotkeys import CONTROL, add_hotkey
 from components.icon_button import IconButton
 from components.toast import copy_text_with_toast
 from components.zoom_shortcuts import add_zoom_shortcuts
@@ -15,6 +16,7 @@ from core.models import PoemDocument
 from core.state import collection_sources
 from core.state.ui_state import ui_state
 from core.storage.collection_files import read_collection
+from ui.dialogs.print_dialog import print_files
 from ui.library.sheet.poem_sheet import PoemSheet
 from ui.library.sheet.sheet_area import SheetArea
 
@@ -46,6 +48,7 @@ class CollectionView(QWidget):
             "line/refresh-line.svg", "Пересобрать из тех же файлов, с их нынешним текстом"
         )
         copy_button = IconButton("line/clipboard-line.svg", "Скопировать весь стих с названием")
+        print_button = IconButton("line/printer-line.svg", "Печать всего сборника (Ctrl+P)")
         export_button = IconButton("line/download-line.svg", "Экспортировать сборник: PDF, IDML, EPUB, FB2, HTML, TXT…")
         word_button = IconButton("fill/external-link-fill.svg", "Открыть файл в Word")
         close_button = IconButton("fill/close-fill.svg", "Вернуться к редактору")
@@ -64,6 +67,7 @@ class CollectionView(QWidget):
             self._source_button,
             self._edit_button,
             self._rebuild_button,
+            print_button,
             export_button,
             word_button,
             close_button,
@@ -85,6 +89,8 @@ class CollectionView(QWidget):
         previous_button.clicked.connect(lambda: self._step(-1))
         next_button.clicked.connect(lambda: self._step(1))
         copy_button.clicked.connect(self._copy_poem)
+        print_button.clicked.connect(self._print_collection)
+        add_hotkey(self, CONTROL, Qt.Key.Key_P, self._print_collection, window_wide=True)
         self._source_button.clicked.connect(self._open_source)
         self._edit_button.clicked.connect(lambda: self.edit_requested.emit(self.path))
         self._rebuild_button.clicked.connect(lambda: self.rebuild_requested.emit(self.path))
@@ -134,6 +140,10 @@ class CollectionView(QWidget):
 
     def _copy_poem(self) -> None:
         copy_text_with_toast(self, self._sheet.current_poem().plain_text, "Стих скопирован")
+
+    def _print_collection(self) -> None:
+        """Print the file of the collection as it is laid out, contents included."""
+        print_files(self, [self.path])
 
     def _step(self, step: int) -> None:
         row = self._list.currentRow() + step
