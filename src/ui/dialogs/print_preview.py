@@ -1,6 +1,6 @@
 """The pages of a print as they will come out: white sheets with black text on the desk, whatever the theme."""
 
-from PyQt6.QtCore import QRectF, pyqtSignal
+from PyQt6.QtCore import QRectF, QSize, pyqtSignal
 from PyQt6.QtGui import QColor, QPainter
 from PyQt6.QtWidgets import QScrollArea, QWidget
 
@@ -39,12 +39,12 @@ class _Pages(QWidget):
         cell = self._widest * zoom * _PIXELS_PER_POINT
         return max(1, min(len(self._sizes), int((room + _GAP) // (cell + _GAP))))
 
-    def _set_layout(self, zoom: float, columns: int, view_width: int) -> None:
-        """Place the pages at the zoom (1 is 96 pixels to the inch) in rows of `columns`, centered in the view."""
+    def _set_layout(self, zoom: float, columns: int, view_size: QSize) -> None:
+        """Place the pages at the zoom (1 is 96 pixels to the inch) in rows of `columns`, centered in the view (the desk fills it)."""
         self._scale = zoom * _PIXELS_PER_POINT
         cell = self._widest * self._scale
         grid = columns * cell + (columns - 1) * _GAP
-        width = max(view_width, round(grid + 2 * _MARGIN))
+        width = max(view_size.width(), round(grid + 2 * _MARGIN))
         left = (width - grid) / 2
         self._rects = []
         top = float(_MARGIN)
@@ -54,7 +54,7 @@ class _Pages(QWidget):
                 x = left + column * (cell + _GAP) + (cell - page_width * self._scale) / 2
                 self._rects.append(QRectF(x, top, page_width * self._scale, page_height * self._scale))
             top += max(h for _, h in row) * self._scale + _GAP
-        self.setFixedSize(width, round(top - _GAP + _MARGIN))
+        self.setFixedSize(width, max(view_size.height(), round(top - _GAP + _MARGIN)))
         self.update()
 
     def paintEvent(self, event):
@@ -114,7 +114,7 @@ class PrintPreview(QScrollArea):
 
     def _arrange(self) -> None:
         columns = 1 if self._fit else self._body._columns_for(self._zoom, self._room())
-        self._body._set_layout(self._zoom, columns, self.viewport().width())
+        self._body._set_layout(self._zoom, columns, self.viewport().size())
 
     def resizeEvent(self, event):
         """Refit the width, or refill the rows, when the view changes size."""
