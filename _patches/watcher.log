@@ -7,3 +7,6 @@
 [2026-12-10 19:50:10] A patch ZIP is deleted only after successful extraction.
 [2026-12-10 19:50:10] Press Ctrl+C to stop the watcher.
 [2026-12-10 19:50:10] Log file: D:\Dev\Poem_Library_Manager\_patches\watcher.log
+[2026-12-12 17:06:14] Archive detected: Poem_Library_Manager_print_grid.zip
+[2026-12-12 17:06:16] Successfully extracted: Poem_Library_Manager_print_grid.zip
+[2026-12-12 17:06:16] Source ZIP deleted: Poem_Library_Manager_print_grid.zip
