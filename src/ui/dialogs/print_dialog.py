@@ -42,7 +42,7 @@ class _PrintDialog(QDialog):
         print_button = IconButton("line/printer-line.svg", "Печатать… (Ctrl+P)")
         smaller_button = IconButton("fill/subtract-fill.svg", "Уменьшить (Ctrl −)")
         larger_button = IconButton("fill/add-fill.svg", "Увеличить (Ctrl +)")
-        fit_button = IconButton("fill/expand-width-fill.svg", "По ширине окна (Ctrl 9)")
+        fit_button = IconButton("fill/expand-width-fill.svg", "По ширине окна (Ctrl 9, Ctrl 0)")
         pages_label = QLabel(f"Страниц: {len(self._pages)}")
         pages_label.setObjectName("mutedLabel")
         self._preview = PrintPreview(self._pages)

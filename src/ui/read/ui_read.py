@@ -2,15 +2,15 @@
 and words can be replaced.
 """
 
-from functools import partial
 from pathlib import Path
 
 from PyQt6.QtCore import Qt, pyqtSignal
 from PyQt6.QtWidgets import QFrame, QHBoxLayout, QLabel, QVBoxLayout
 
 from components.auto_repeat import repeat_while_held
-from components.hotkeys import CONTROL, NO_MODIFIER, add_hotkey
+from components.hotkeys import CONTROL, add_hotkey
 from components.icon_button import IconButton
+from components.reading_shortcuts import LEAVE_KEYS, NEXT_KEYS, PREVIOUS_KEYS, add_reading_shortcuts
 from components.scroll_edge_button import ScrollEdgeButton
 from components.toast import copy_text_with_toast
 from components.zoom_shortcuts import add_zoom_shortcuts
@@ -19,7 +19,6 @@ from ui.dialogs.print_dialog import print_files
 from ui.library.sheet.poem_sheet import PoemSheet
 from ui.library.sheet.sheet_area import SheetArea
 
-_SCROLL_LINES = 3
 _UNREADABLE = "Не удалось прочитать файл"
 _NO_POEMS = "В библиотеке нет стихов"
 
@@ -40,9 +39,9 @@ class ReadView(QFrame):
         self._position = 0
         self._touched = False
 
-        self._close_button = IconButton("fill/close-fill.svg", "Выйти из режима чтения (Esc)")
-        self._previous_button = IconButton("fill/arrow-left-fill.svg", "Предыдущий стих (←)")
-        self._next_button = IconButton("fill/arrow-right-fill.svg", "Следующий стих (→)")
+        self._close_button = IconButton("fill/close-fill.svg", f"Выйти из режима чтения ({LEAVE_KEYS}, F11)")
+        self._previous_button = IconButton("fill/arrow-left-fill.svg", f"Предыдущий стих ({PREVIOUS_KEYS})")
+        self._next_button = IconButton("fill/arrow-right-fill.svg", f"Следующий стих ({NEXT_KEYS})")
         copy_button = IconButton("line/clipboard-line.svg", "Скопировать весь стих с названием")
         print_button = IconButton("line/printer-line.svg", "Печать стиха (Ctrl+P)")
         self._position_label = QLabel()
@@ -80,14 +79,7 @@ class ReadView(QFrame):
         add_zoom_shortcuts(
             self, self._area.step_zoom, self._area.reset_zoom, self._area.fit_width, self._area.toggle_flow
         )
-        for key in (Qt.Key.Key_Escape, Qt.Key.Key_Q):
-            add_hotkey(self, NO_MODIFIER, key, self.leave)
-        for key in (Qt.Key.Key_Left, Qt.Key.Key_H):
-            add_hotkey(self, NO_MODIFIER, key, partial(self._turn, -1), repeat=True)
-        for key in (Qt.Key.Key_Right, Qt.Key.Key_L):
-            add_hotkey(self, NO_MODIFIER, key, partial(self._turn, 1), repeat=True)
-        add_hotkey(self, NO_MODIFIER, Qt.Key.Key_J, partial(self._scroll, 1), repeat=True)
-        add_hotkey(self, NO_MODIFIER, Qt.Key.Key_K, partial(self._scroll, -1), repeat=True)
+        add_reading_shortcuts(self, self.leave, self._turn, self._area.scroll_lines)
 
     def start(self, paths: list[Path], current: Path | None, root: Path) -> None:
         """Begin reading the poems of the library folder `root`; the one at `current` comes first, else the first."""
@@ -96,7 +88,7 @@ class ReadView(QFrame):
         self._touched = False
         self._sheet.root = root
         self._show_poem()
-        self._area.setFocus()
+        self._area.focus_desk()
 
     def leave(self) -> None:
         """Save the corrections and ask the window to close the reading mode, telling it which poem was read last."""
@@ -120,10 +112,6 @@ class ReadView(QFrame):
         # a sheet without a file holds only a message about an empty library or an unreadable file
         text = self._sheet.current_poem().plain_text if self._sheet.path else ""
         copy_text_with_toast(self, text, "Стих скопирован")
-
-    def _scroll(self, direction: int) -> None:
-        scroll_bar = self._area.scroll_bars()[1]
-        scroll_bar.setValue(scroll_bar.value() + direction * _SCROLL_LINES * scroll_bar.singleStep())
 
     def _turn(self, direction: int) -> None:
         position = self._position + direction

@@ -31,6 +31,7 @@ _DEFAULT_ZOOM = 100
 _ZOOM_STEP = 10
 _SLIDER_WIDTH = 140
 _CURSOR_MARGIN = 40
+_SCROLL_LINES = 3
 _PAN = "pan"
 _ZOOM = "zoom"
 _DRAG_MODIFIERS = Qt.KeyboardModifier.ShiftModifier | Qt.KeyboardModifier.ControlModifier
@@ -222,6 +223,15 @@ class SheetArea(QWidget):
     def scroll_bars(self) -> tuple[QScrollBar, QScrollBar]:
         """The horizontal and the vertical scroll bar of the desk, for keeping two desks side by side at the same place."""
         return self._view.horizontalScrollBar(), self._view.verticalScrollBar()
+
+    def focus_desk(self) -> None:
+        """Give the keyboard to the desk, so that the arrows and Page Up / Down scroll it."""
+        self._view.setFocus()
+
+    def scroll_lines(self, direction: int) -> None:
+        """Scroll a few lines down (1) or up (-1)."""
+        scroll_bar = self._view.verticalScrollBar()
+        scroll_bar.setValue(scroll_bar.value() + direction * _SCROLL_LINES * scroll_bar.singleStep())
 
     def link_zoom(self, other: "SheetArea") -> None:
         """Keep the zoom of this desk and another one the same, whichever is zoomed."""

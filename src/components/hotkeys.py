@@ -8,7 +8,15 @@ from functools import cache, partial
 
 from PyQt6.QtCore import QEvent, QObject, Qt
 from PyQt6.QtGui import QGuiApplication, QKeyEvent
-from PyQt6.QtWidgets import QApplication, QWidget
+from PyQt6.QtWidgets import (
+    QApplication,
+    QGraphicsProxyWidget,
+    QGraphicsView,
+    QLineEdit,
+    QPlainTextEdit,
+    QTextEdit,
+    QWidget,
+)
 
 from components.auto_repeat import HeldRepeater
 
@@ -52,6 +60,16 @@ def event_matches_modifier_key(event: QKeyEvent, key: Qt.Key, modifiers: Qt.Keyb
     return event_modifiers(event) == modifiers and physical_key(event) == key
 
 
+def is_typing() -> bool:
+    """True while the keyboard is in an input that takes typing, on a sheet of a desk too."""
+    focus = QApplication.focusWidget()
+    if isinstance(focus, QGraphicsView) and focus.scene() is not None:
+        item = focus.scene().focusItem()  # Qt names the view, not the input of a proxy widget on it
+        if isinstance(item, QGraphicsProxyWidget):
+            focus = item.widget().focusWidget()
+    return isinstance(focus, (QLineEdit, QTextEdit, QPlainTextEdit)) and not focus.isReadOnly()
+
+
 @dataclass(eq=False)
 class _Hotkey:
     owner: weakref.ref
@@ -60,11 +78,12 @@ class _Hotkey:
     action: Callable[[], None]
     repeat: bool
     window_wide: bool
+    outside_text: bool
 
     def is_active(self) -> bool:
         """True while the owner is shown and has the focus (or its window is active, for a window-wide key)."""
         owner = self.owner()
-        if not owner.isVisible():
+        if not owner.isVisible() or (self.outside_text and is_typing()):
             return False
         if self.window_wide:
             return QApplication.activeWindow() is owner.window()
@@ -145,9 +164,11 @@ def add_hotkey(
     action: Callable[[], None],
     repeat: bool = False,
     window_wide: bool = False,
+    outside_text: bool = False,
 ) -> None:
     """Run action on a key combination while owner or a child has the focus, or while its window is active when
-    `window_wide`; with `repeat` a held key repeats the action like a held button.
+    `window_wide`; with `repeat` a held key repeats the action like a held button, with `outside_text` the key is left
+    to an input that takes typing.
     """
-    hotkey = _Hotkey(weakref.ref(owner), key.value, modifiers, action, repeat, window_wide)
+    hotkey = _Hotkey(weakref.ref(owner), key.value, modifiers, action, repeat, window_wide, outside_text)
     _dispatcher().add(hotkey, owner)

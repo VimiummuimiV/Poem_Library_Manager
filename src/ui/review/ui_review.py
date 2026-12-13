@@ -7,6 +7,7 @@ from pathlib import Path
 from PyQt6.QtCore import QSignalBlocker, Qt, QTimer, pyqtSignal
 from PyQt6.QtGui import QColor, QTextCursor
 from PyQt6.QtWidgets import (
+    QAbstractItemView,
     QComboBox,
     QHBoxLayout,
     QLabel,
@@ -18,9 +19,11 @@ from PyQt6.QtWidgets import (
     QWidget,
 )
 
+from components.auto_scroll import AutoScroller
 from components.icon_button import IconButton
 from components.auto_repeat import repeat_while_held
-from components.hotkeys import CONTROL, NO_MODIFIER, add_hotkey, event_matches_modifier_key
+from components.hotkeys import CONTROL, add_hotkey, is_typing
+from components.reading_shortcuts import LEAVE_KEYS, NEXT_KEYS, PREVIOUS_KEYS, add_reading_shortcuts
 from components.scroll_link import ScrollLink
 from components.toast import ToastKind
 from components.zoom_shortcuts import add_zoom_shortcuts
@@ -35,7 +38,7 @@ from ui.library.sheet.sheet_area import SheetArea
 
 _LIST_WIDTH = 290
 _REFRESH_DELAY_MS = 300
-# As in vim; Ctrl+J / Ctrl+K work while the cursor is in text, where a bare letter types.
+# As in the reading mode; with Ctrl the letters of turning and scrolling work in the text too, where a bare one types.
 _NEXT_CHANGE_KEY = "Ctrl+N"
 _PREVIOUS_CHANGE_KEY = "Ctrl+P"
 _FILTERS = (
@@ -99,6 +102,8 @@ class ReviewPage(QWidget):
         self._files.setRootIsDecorated(False)
         self._files.setUniformRowHeights(True)
         self._files.setColumnWidth(0, 210)
+        self._files.setVerticalScrollMode(QAbstractItemView.ScrollMode.ScrollPerPixel)
+        AutoScroller(self._files)
         folder_button = IconButton("fill/folder-open-fill.svg", "Папка с копиями оригиналов")
         self._errors_button = IconButton("line/error-warning-line.svg", "Ошибки обработки")
         self._errors_button.hide()
@@ -106,7 +111,13 @@ class ReviewPage(QWidget):
             "fill/history-fill.svg",
             "Вернуть исходный вариант изменения под курсором (Ctrl+R); любой текст справа можно править",
         )
-        library_button = IconButton("fill/book-2-fill.svg", "Открыть этот стих в библиотеке")
+        library_button = IconButton("fill/book-2-fill.svg", f"Открыть этот стих в библиотеке ({LEAVE_KEYS})")
+        self._previous_file_button = IconButton(
+            "fill/arrow-left-fill.svg", f"Предыдущий файл ({PREVIOUS_KEYS}, Ctrl+H)"
+        )
+        self._next_file_button = IconButton("fill/arrow-right-fill.svg", f"Следующий файл ({NEXT_KEYS}, Ctrl+L)")
+        self._previous_file_button.setEnabled(False)
+        self._next_file_button.setEnabled(False)
         previous_button = IconButton("fill/arrow-up-s-fill.svg", f"Предыдущее изменение ({_PREVIOUS_CHANGE_KEY})")
         next_button = IconButton("fill/arrow-down-s-fill.svg", f"Следующее изменение ({_NEXT_CHANGE_KEY})")
         self._position_label = QLabel()
@@ -125,8 +136,11 @@ class ReviewPage(QWidget):
         desks.addWidget(self._before_area)
         desks.addWidget(self._after_area)
         toolbar = QHBoxLayout()
-        toolbar.addWidget(revert_button)
         toolbar.addWidget(library_button)
+        toolbar.addWidget(self._previous_file_button)
+        toolbar.addWidget(self._next_file_button)
+        toolbar.addSpacing(16)
+        toolbar.addWidget(revert_button)
         toolbar.addSpacing(16)
         toolbar.addWidget(previous_button)
         toolbar.addWidget(next_button)
@@ -174,9 +188,11 @@ class ReviewPage(QWidget):
         self._errors_button.clicked.connect(self._show_errors)
         revert_button.clicked.connect(self.revert_change)
         library_button.clicked.connect(self._open_in_library)
+        self._previous_file_button.clicked.connect(partial(self._step, -1))
+        self._next_file_button.clicked.connect(partial(self._step, 1))
         next_button.clicked.connect(partial(self._step_change, 1))
         previous_button.clicked.connect(partial(self._step_change, -1))
-        repeat_while_held(previous_button, next_button)
+        repeat_while_held(self._previous_file_button, self._next_file_button, previous_button, next_button)
         add_zoom_shortcuts(
             self,
             self._after_area.step_zoom,
@@ -184,23 +200,17 @@ class ReviewPage(QWidget):
             self._after_area.fit_width,
             self._after_area.toggle_flow,
         )
+        add_reading_shortcuts(self, self._leave, self._step, self._scroll)
         for key, action in (
-            (Qt.Key.Key_J, partial(self._step, 1)),
-            (Qt.Key.Key_K, partial(self._step, -1)),
+            (Qt.Key.Key_H, partial(self._step, -1)),
+            (Qt.Key.Key_L, partial(self._step, 1)),
+            (Qt.Key.Key_J, partial(self._scroll, 1)),
+            (Qt.Key.Key_K, partial(self._scroll, -1)),
             (Qt.Key.Key_N, partial(self._step_change, 1)),
             (Qt.Key.Key_P, partial(self._step_change, -1)),
         ):
             add_hotkey(self, CONTROL, key, action, repeat=True)
         add_hotkey(self, CONTROL, Qt.Key.Key_R, self.revert_change)
-
-    def keyPressEvent(self, event) -> None:
-        """J and K step through the files where nothing is typed (the editable text keeps the letters)."""
-        if event_matches_modifier_key(event, Qt.Key.Key_J, NO_MODIFIER):
-            self._step(1)
-        elif event_matches_modifier_key(event, Qt.Key.Key_K, NO_MODIFIER):
-            self._step(-1)
-        else:
-            super().keyPressEvent(event)
 
     def show_review(self, review: BatchReview) -> None:
         """Show the result of a batch change, starting with its first file."""
@@ -247,8 +257,10 @@ class ReviewPage(QWidget):
         )
 
     def showEvent(self, event):
-        """Fit the sheets to the width the first time the workspace is shown."""
+        """Give the keyboard to the left desk; fit the sheets to the width the first time."""
         super().showEvent(event)
+        if not event.spontaneous():
+            self._before_area.focus_desk()
         if not self._is_fitted:
             self._is_fitted = True
             run_after_delay(self, 0, self._fit_width)
@@ -300,13 +312,27 @@ class ReviewPage(QWidget):
         self._show_change(self._shown[self._files.indexOfTopLevelItem(item)])
 
     def _step(self, direction: int) -> None:
-        count = self._files.topLevelItemCount()
-        if count:
-            row = self._files.indexOfTopLevelItem(self._files.currentItem())
-            self._files.setCurrentItem(self._files.topLevelItem((row + direction) % count))
+        row = self._files.indexOfTopLevelItem(self._files.currentItem()) + direction
+        if 0 <= row < self._files.topLevelItemCount():
+            self._files.setCurrentItem(self._files.topLevelItem(row))
+
+    def _scroll(self, direction: int) -> None:
+        # the linked desk follows; the longer one leads, so that its end can be reached
+        areas = (self._before_area, self._after_area)
+        max(areas, key=lambda area: area.scroll_bars()[1].maximum()).scroll_lines(direction)
+
+    def _leave(self) -> None:
+        """Esc in the text goes back to the keys of reading; else the poem opens in the library."""
+        if is_typing():
+            self._before_area.focus_desk()
+        else:
+            self._open_in_library()
 
     def _show_change(self, change: FileChange) -> None:
         self._current = change
+        row = self._shown.index(change)
+        self._previous_file_button.setEnabled(row > 0)
+        self._next_file_button.setEnabled(row < len(self._shown) - 1)
         for sheet in (self._before, self._after):
             sheet.root = self._review.root
         try:
