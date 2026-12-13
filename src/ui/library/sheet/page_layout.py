@@ -1,8 +1,6 @@
 """The layout of the text of a sheet: the lines stand on pages exactly where Word puts them in the saved file."""
 
-from bisect import bisect_right
-
-from PyQt6.QtCore import QPointF, QRectF, QSizeF, Qt
+from PyQt6.QtCore import QPoint, QPointF, QRectF, QSizeF, Qt
 from PyQt6.QtGui import (
     QAbstractTextDocumentLayout,
     QFont,
@@ -74,11 +72,15 @@ class PagedTextLayout(QAbstractTextDocumentLayout):
     def __init__(self, document: QTextDocument):
         super().__init__(document)
         self._rules: SheetRules | None = None  # until the page is set, nothing is laid out
+        self._cell_width = 0  # a page and the gap beside it, in pixels
         self._cell_height = 0  # a page and the gap under it, in pixels
+        self._columns = 1  # pages in a row; the pages fill a row, then the next one, as in Word's pages view
         self._title: tuple[str, QFont] | None = None
         self._title_rect = QRectF()
-        self._bottoms: list[float] = []  # of every block, for painting and hit tests
+        self._bottoms: list[float] = []  # of every block
+        self._page_pieces: list[list[tuple[int, int, int]]] = []  # per page: block number, first line, end line
         self._pages = 1
+        self._size = QSizeF()
 
     @property
     def title_rect(self) -> QRectF:
@@ -94,14 +96,49 @@ class PagedTextLayout(QAbstractTextDocumentLayout):
         page = self._rules.page
         return (page.width - page.left - page.right) * _PIXELS_PER_POINT
 
-    def set_page(self, rules: SheetRules, cell_height: int) -> None:
-        """Lay everything out on the pages of the rules, a page and its gap being cell_height pixels."""
-        self._rules, self._cell_height = rules, cell_height
+    def set_page(self, rules: SheetRules, cell_width: int, cell_height: int) -> None:
+        """Lay everything out on the pages of the rules, a page and its gaps being cell_width by cell_height pixels."""
+        self._rules, self._cell_width, self._cell_height = rules, cell_width, cell_height
         block = self.document().begin()
         while block.isValid():
             self._break_block(block)
             block = block.next()
         self._place()
+
+    def set_columns(self, columns: int) -> None:
+        """Put this many pages in a row."""
+        if columns != self._columns:
+            self._columns = columns
+            self._place()
+
+    def page_origin(self, number: int) -> QPoint:
+        """The top left corner of a page."""
+        row, column = divmod(number, self._columns)
+        return QPoint(column * self._cell_width, row * self._cell_height)
+
+    @property
+    def grid(self) -> tuple[int, int]:
+        """The columns and the rows the pages take."""
+        columns = min(self._columns, self._pages)
+        return columns, -(-self._pages // columns)
+
+    def blocks_in(self, clip: QRectF) -> list[QTextBlock]:
+        """The blocks that stand on the pages meeting the clip; all of them for an invalid clip."""
+        if not self._page_pieces:
+            return []
+        if clip.isValid():
+            first_row, last_row = max(int(clip.top() // self._cell_height), 0), int(clip.bottom() // self._cell_height)
+            first_column = max(int(clip.left() // self._cell_width), 0)
+            last_column = min(int(clip.right() // self._cell_width), self._columns - 1)
+            pages = [
+                row * self._columns + column
+                for row in range(first_row, last_row + 1)
+                for column in range(first_column, last_column + 1)
+            ]
+        else:
+            pages = range(self._pages)
+        numbers = {piece[0] for page in pages if page < self._pages for piece in self._page_pieces[page]}
+        return [self.document().findBlockByNumber(number) for number in sorted(numbers)]
 
     def set_title(self, title: tuple[str, QFont] | None) -> None:
         """Reserve the room of a title over the text, None for none."""
@@ -171,27 +208,33 @@ class PagedTextLayout(QAbstractTextDocumentLayout):
         pages = paginate(blocks, page.height - page.top - page.bottom)
         self._title_rect = QRectF()
         self._bottoms = [0.0] * (len(blocks) - len(title))
+        self._page_pieces = [[] for _ in pages]
         for page_number, pieces in enumerate(pages):
-            upper = page_number * self._cell_height + page.top * _PIXELS_PER_POINT
+            origin = self.page_origin(page_number)
+            upper = origin.y() + page.top * _PIXELS_PER_POINT
+            left = origin.x() + self._text_left
             for piece in pieces:
                 top = upper + piece.top * _PIXELS_PER_POINT
                 advances = [advance * _PIXELS_PER_POINT for _, advance in blocks[piece.block].lines]
                 if piece.block < len(title):
                     height = sum(advances[piece.start:piece.end])
-                    self._title_rect = QRectF(self._text_left, top, self._text_width, height)
+                    self._title_rect = QRectF(left, top, self._text_width, height)
                     continue
                 number = piece.block - len(title)
                 layout = self.document().findBlockByNumber(number).layout()
                 if piece.start == 0:
-                    layout.setPosition(QPointF(self._text_left, top))
+                    layout.setPosition(QPointF(left, top))
                 for index in range(piece.start, piece.end):
-                    layout.lineAt(index).setPosition(QPointF(0, top - layout.position().y()))
+                    shift = QPointF(left, top) - layout.position()  # the lines stay where their page is
+                    layout.lineAt(index).setPosition(shift)
                     top += advances[index]
                 self._bottoms[number] = top
-        resized = len(pages) != self._pages
+                self._page_pieces[page_number].append((number, piece.start, piece.end))
         self._pages = len(pages)
-        if resized:
-            self.documentSizeChanged.emit(self.documentSize())
+        size = self.documentSize()
+        if size != self._size:
+            self._size = size
+            self.documentSizeChanged.emit(size)
         self.update.emit(QRectF(QPointF(), self.documentSize()))
 
     def pageCount(self) -> int:
@@ -202,7 +245,9 @@ class PagedTextLayout(QAbstractTextDocumentLayout):
         """All pages with the gaps under them."""
         if self._rules is None:
             return QSizeF()
-        return QSizeF(self._rules.page.width * _PIXELS_PER_POINT, self._pages * self._cell_height)
+        columns, rows = self.grid
+        width = (columns - 1) * self._cell_width + self._rules.page.width * _PIXELS_PER_POINT
+        return QSizeF(width, rows * self._cell_height)
 
     def frameBoundingRect(self, frame) -> QRectF:
         """The whole document; a poem has no frames."""
@@ -214,19 +259,26 @@ class PagedTextLayout(QAbstractTextDocumentLayout):
         if not block.isValid() or number >= len(self._bottoms):
             return QRectF()
         position = block.layout().position()
-        return QRectF(position.x(), position.y(), self._text_width, self._bottoms[number] - position.y())
+        return QRectF(position.x(), position.y(), self._text_width, max(self._bottoms[number] - position.y(), 0.0))
 
     def hitTest(self, point: QPointF, accuracy: Qt.HitTestAccuracy) -> int:
         """The place of the text at a point; -1 for an exact test outside the text."""
         exact = accuracy == Qt.HitTestAccuracy.ExactHit
-        if not self._bottoms:
+        pieces = self._page_pieces[self._page_at(point)] if self._page_pieces else []
+        if not pieces:
             return -1 if exact else 0
-        number = min(bisect_right(self._bottoms, point.y()), len(self._bottoms) - 1)
+        piece = pieces[0]
+        for candidate in pieces:  # the last piece that starts above the point
+            layout = self.document().findBlockByNumber(candidate[0]).layout()
+            if layout.position().y() + layout.lineAt(candidate[1]).y() > point.y():
+                break
+            piece = candidate
+        number, first, end = piece
         block = self.document().findBlockByNumber(number)
         layout = block.layout()
         local = point - layout.position()
-        line = layout.lineAt(0)
-        for index in range(1, layout.lineCount()):
+        line = layout.lineAt(first)
+        for index in range(first + 1, end):
             if layout.lineAt(index).y() > local.y():
                 break
             line = layout.lineAt(index)
@@ -234,18 +286,16 @@ class PagedTextLayout(QAbstractTextDocumentLayout):
             return -1
         return block.position() + line.xToCursor(local.x())
 
+    def _page_at(self, point: QPointF) -> int:
+        column = min(max(int(point.x() // self._cell_width), 0), self._columns - 1)
+        return min(max(int(point.y() // self._cell_height), 0) * self._columns + column, self._pages - 1)
+
     def draw(self, painter: QPainter, context: QAbstractTextDocumentLayout.PaintContext) -> None:
-        """Draw the blocks that meet the clip, their selections and the cursor."""
-        if not self._bottoms:
-            return
+        """Draw the blocks on the pages that meet the clip, their selections and the cursor."""
         painter.setPen(context.palette.color(QPalette.ColorRole.Text))
         clip = context.clip
-        first = bisect_right(self._bottoms, clip.top()) if clip.isValid() else 0
-        block = self.document().findBlockByNumber(first)
-        while block.isValid():
+        for block in self.blocks_in(clip):
             layout = block.layout()
-            if clip.isValid() and layout.position().y() > clip.bottom():
-                break
             start, length = block.position(), block.length()
             ranges = []
             for selection in context.selections:
@@ -262,4 +312,3 @@ class PagedTextLayout(QAbstractTextDocumentLayout):
             elif cursor <= _PREEDIT_CURSOR and layout.preeditAreaText():
                 inside = layout.preeditAreaPosition() - (cursor - _PREEDIT_CURSOR)
                 layout.drawCursor(painter, QPointF(), inside, _CURSOR_WIDTH)
-            block = block.next()

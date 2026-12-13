@@ -3,7 +3,7 @@
 import re
 from collections.abc import Callable
 
-from PyQt6.QtCore import QRect, QRectF, Qt, pyqtSignal
+from PyQt6.QtCore import QPoint, QRect, QRectF, Qt, pyqtSignal
 from PyQt6.QtGui import QColor, QFont, QPainter, QTextBlock, QTextCharFormat, QTextCursor
 from PyQt6.QtWidgets import QMenu, QTextEdit
 
@@ -66,9 +66,22 @@ class SheetTextEdit(QTextEdit):
         """Where the title belongs on the first page; empty without a title."""
         return self._layout.title_rect
 
-    def set_page_layout(self, rules: SheetRules, cell_height: int) -> None:
-        """Lay the text out in the pages of the rules, a page with the gap under it being cell_height pixels."""
-        self._layout.set_page(rules, cell_height)
+    @property
+    def page_grid(self) -> tuple[int, int]:
+        """The columns and the rows the pages take."""
+        return self._layout.grid
+
+    def page_origin(self, number: int) -> QPoint:
+        """The top left corner of a page."""
+        return self._layout.page_origin(number)
+
+    def set_columns(self, columns: int) -> None:
+        """Put this many pages in a row."""
+        self._layout.set_columns(columns)
+
+    def set_page_layout(self, rules: SheetRules, cell_width: int, cell_height: int) -> None:
+        """Lay the text out in the pages of the rules, a page with its gaps being cell_width by cell_height pixels."""
+        self._layout.set_page(rules, cell_width, cell_height)
 
     def set_title(self, title: tuple[str, QFont] | None) -> None:
         """Leave room over the text for a title of this text and font, None for none."""
@@ -111,20 +124,11 @@ class SheetTextEdit(QTextEdit):
         tokens = theme_manager.tokens
         painter = QPainter(self.viewport())
         error_color = QColor(tokens["spelling_tint"])
-        layout = self.document().documentLayout()
         scrolled = self.verticalScrollBar().value()
-        block = self.document().begin()
-        while block.isValid():
-            bounds = layout.blockBoundingRect(block).translated(0, -scrolled)
-            if bounds.top() > clip.bottom():
-                break
-            if bounds.bottom() < clip.top():
-                block = block.next()
-                continue
+        for block in self._layout.blocks_in(QRectF(clip).translated(0, scrolled)):
             for start, end in self.highlighter.error_spans(block):
                 rects = text_span_rects(self, block.position() + start, block.position() + end)
                 paint_rounded(painter, rects, error_color)
-            block = block.next()
         for cursor, color in self._mark_cursors:
             paint_rounded(painter, text_span_rects(self, cursor.selectionStart(), cursor.selectionEnd()), color)
         cursor = self.textCursor()

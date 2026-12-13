@@ -365,8 +365,12 @@ class PoemSheet(SheetMarksMixin, QFrame):
         self._paper.set_page(width, height, sheet_rules())
         self.fit_height()
 
+    def set_columns(self, columns: int) -> None:
+        """Put this many pages in a row."""
+        self._paper.set_columns(columns)
+
     def fit_height(self) -> None:
-        """Make the sheet as tall as its pages, at least one."""
+        """Make the sheet as big as its pages, at least one."""
         self._paper.arrange()
         self.layout().activate()
         self.resize(self._paper.width(), self.layout().sizeHint().height())

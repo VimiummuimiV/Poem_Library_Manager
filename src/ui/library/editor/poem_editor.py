@@ -11,6 +11,7 @@ from components.badge_button import BadgeButton
 from components.icon_button import IconButton
 from components.hotkeys import CONTROL, add_hotkey
 from components.toast import ToastKind, copy_text_with_toast, open_with_toast, show_toast
+from components.tree_toggle_button import TreeToggleButton
 from components.zoom_shortcuts import add_zoom_shortcuts
 from core.storage.collection_files import is_collection
 from core.text.poem_text import TextStatistics, text_statistics
@@ -55,6 +56,7 @@ class PoemEditor(QWidget):
     file_requested = pyqtSignal()
     file_emptied = pyqtSignal()
     batch_requested = pyqtSignal(object)
+    tree_toggle_requested = pyqtSignal()
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -63,6 +65,7 @@ class PoemEditor(QWidget):
         self._active = self.sheet
         self._zoom_before_compare = 0
 
+        self._tree_button = TreeToggleButton()
         new_button = IconButton("fill/file-add-fill.svg", "Закрыть файл и открыть пустой лист (Ctrl+N)")
         open_button = IconButton("fill/file-open-fill.svg", "Открыть файл DOCX или TXT (Ctrl+O)")
         find_button = IconButton("fill/search-fill.svg", "Найти в стихе (Ctrl+F)")
@@ -92,6 +95,7 @@ class PoemEditor(QWidget):
 
         file_layout = QHBoxLayout()
         for button in (
+            self._tree_button,
             new_button,
             open_button,
             find_button,
@@ -121,6 +125,7 @@ class PoemEditor(QWidget):
         self._sync_button.setChecked(config.get("sync_file_name"))
         self._update_sync_tooltip()
 
+        self._tree_button.clicked.connect(self.tree_toggle_requested)
         new_button.clicked.connect(self.close_document)
         open_button.clicked.connect(self._choose_file)
         find_button.clicked.connect(self.toggle_find)
@@ -163,6 +168,10 @@ class PoemEditor(QWidget):
         """Show the page size and margins of the settings on every sheet."""
         for sheet in self.sheets():
             sheet.apply_page_setup()
+
+    def show_tree_state(self, tree_shown: bool) -> None:
+        """Follow the file tree: the button shows what its next click does."""
+        self._tree_button.show_state(tree_shown)
 
     def active_sheet(self) -> PoemSheet:
         """The sheet the cursor was in last (the left one when that duplicate was removed)."""

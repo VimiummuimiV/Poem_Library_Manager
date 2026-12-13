@@ -1,6 +1,6 @@
 """A desk with poem sheets on it: scrolling and zoom of the view, the text keeps its font size."""
 
-from PyQt6.QtCore import QPoint, QPointF, QRectF, Qt, pyqtSignal
+from PyQt6.QtCore import QEvent, QObject, QPoint, QPointF, QRectF, Qt, pyqtSignal
 from PyQt6.QtGui import QPainter, QTransform
 from PyQt6.QtWidgets import (
     QAbstractScrollArea,
@@ -22,6 +22,7 @@ from components.icon_button import IconButton
 from core.state.ui_state import ui_state
 from core.text.poem_text import PROOFING
 from ui.library.sheet.poem_sheet import PoemSheet, page_pixels
+from ui.library.sheet.sheet_paper import PAGE_GAP
 
 _SHEET_GAP = 24
 _MINIMUM_ZOOM = 40
@@ -35,14 +36,37 @@ _ZOOM = "zoom"
 _DRAG_MODIFIERS = Qt.KeyboardModifier.ShiftModifier | Qt.KeyboardModifier.ControlModifier
 _DRAG_CURSORS = {_PAN: Qt.CursorShape.ClosedHandCursor, _ZOOM: Qt.CursorShape.SizeVerCursor}
 _ZOOM_DRAG_DISTANCE = 24  # pixels of the drag for one zoom step
+_FLOW_KEY = "pages_in_rows"
+_PAGES_IN_ROWS = ("fill/pages-row-fill.svg", "Листы в ряд, сколько влезает по ширине")
+_PAGES_IN_COLUMN = ("fill/pages-column-fill.svg", "Листы друг под другом")
 
 
 def _between(value: float, first: float, second: float) -> float:
     return min(max(value, min(first, second)), max(first, second))
 
 
+class _SheetFlow(QObject):
+    """How every desk lays out its pages: one under another, or in rows as many as the width holds."""
+
+    changed = pyqtSignal()
+
+    @property
+    def in_rows(self) -> bool:
+        """True while the pages stand in rows."""
+        return ui_state.get(_FLOW_KEY, False)
+
+    def toggle(self) -> None:
+        """Switch every desk to the other flow."""
+        ui_state.set(_FLOW_KEY, not self.in_rows)
+        self.changed.emit()
+
+
+_flow = _SheetFlow()
+
+
 class _SheetView(QGraphicsView):
     zoom_requested = pyqtSignal(int, QPoint)
+    viewport_resized = pyqtSignal()
 
     def __init__(self, scene: QGraphicsScene):
         super().__init__(scene)
@@ -93,6 +117,13 @@ class _SheetView(QGraphicsView):
         self.viewport().unsetCursor()
         event.accept()
 
+    def viewportEvent(self, event):
+        """Tell the desk when the visible width changes, a scroll bar appearing included."""
+        handled = super().viewportEvent(event)
+        if event.type() == QEvent.Type.Resize:
+            self.viewport_resized.emit()
+        return handled
+
     def wheelEvent(self, event):
         """Ctrl + wheel zooms around the pointer, the wheel alone scrolls the desk."""
         if event.modifiers() & Qt.KeyboardModifier.ControlModifier:
@@ -104,7 +135,7 @@ class _SheetView(QGraphicsView):
 
 
 class SheetArea(QWidget):
-    """Shows sheets one under another with a zoom panel at the bottom right."""
+    """Shows sheets one under another, or in rows as many as fit, with a zoom panel at the bottom right."""
 
     zoom_changed = pyqtSignal(int)
 
@@ -113,6 +144,8 @@ class SheetArea(QWidget):
         self._zoom_key = zoom_key
         self._sheets: dict[PoemSheet, object] = {}
         self._content = QRectF()
+        self._room = page_pixels()[0]  # the width in scene units that a row of pages may take
+        self._columns = 1
         # the viewport point that stays put while zooming, the middle when None
         self._anchor: QPoint | None = None
         self._scene = QGraphicsScene(self)
@@ -138,6 +171,7 @@ class SheetArea(QWidget):
         self.error_badge = BadgeButton(
             "line/error-warning-line.svg", "Ошибок: {count}. Проверить орфографию (F7)", "errorBadge", "spelling_error"
         )
+        self._flow_button = IconButton(*_PAGES_IN_ROWS)
         fit_button = IconButton("fill/expand-width-fill.svg", "Масштаб по ширине (Ctrl 9)")
         smaller_button = IconButton("fill/subtract-fill.svg", "Уменьшить (Ctrl −, Ctrl + колесо)")
         larger_button = IconButton("fill/add-fill.svg", "Увеличить (Ctrl +, Ctrl + колесо)")
@@ -155,7 +189,8 @@ class SheetArea(QWidget):
         self._zoom_layout.addWidget(self.statistics_label)
         self._zoom_layout.addWidget(self.language_label)
         self._zoom_layout.addWidget(self.error_badge)
-        for widget in (fit_button, smaller_button, self._slider, larger_button, self._percent_button):
+        zoom_widgets = (fit_button, smaller_button, self._slider, larger_button, self._percent_button)
+        for widget in (self._flow_button, *zoom_widgets):
             self._zoom_layout.addWidget(widget)
         main_layout = QVBoxLayout(self)
         main_layout.setContentsMargins(0, 0, 0, 0)
@@ -164,12 +199,16 @@ class SheetArea(QWidget):
 
         self._slider.valueChanged.connect(self._apply_zoom)
         self._view.zoom_requested.connect(self._zoom_at)
+        self._view.viewport_resized.connect(self._on_viewport_resized)
+        self._flow_button.clicked.connect(_flow.toggle)
+        _flow.changed.connect(self._on_flow_changed)
         smaller_button.clicked.connect(lambda: self.step_zoom(-1))
         larger_button.clicked.connect(lambda: self.step_zoom(1))
         fit_button.clicked.connect(self.fit_width)
         self._percent_button.clicked.connect(self.reset_zoom)
         self._slider.setValue(ui_state.get(zoom_key, _DEFAULT_ZOOM))
         self._apply_zoom(self._slider.value())
+        self._update_flow_button()
 
     @property
     def zoom(self) -> int:
@@ -224,8 +263,9 @@ class SheetArea(QWidget):
         self.statistics_label.setVisible(bool(summary))
 
     def add_sheet(self, sheet: PoemSheet) -> None:
-        """Put a sheet under the others."""
+        """Put a sheet after the others."""
         self._sheets[sheet] = self._scene.addWidget(sheet)
+        sheet.set_columns(self._columns)
         sheet.resized.connect(self._arrange)
         sheet.body_edit.cursorPositionChanged.connect(self._follow_cursor)
         self._arrange()
@@ -280,6 +320,7 @@ class SheetArea(QWidget):
         anchor = QPointF(self._anchor) if self._anchor is not None else middle
         anchored = self._view.mapToScene(anchor.toPoint())
         self._view.setTransform(QTransform.fromScale(scale, scale))
+        self._fit_columns()
         self._percent_button.setText(f"{percent}%")
         ui_state.set(self._zoom_key, percent)
         self.zoom_changed.emit(percent)
@@ -296,17 +337,48 @@ class SheetArea(QWidget):
         self._scene.setSceneRect(self._content.united(window))
         self._view.centerOn(center)
 
+    def _fit_columns(self) -> bool:
+        """Give the sheets as many columns of pages as a row holds at this zoom; True when that number changed."""
+        page = page_pixels()[0]
+        self._room = page
+        if _flow.in_rows:
+            self._room = max(page, self._view.viewport().width() / self._view.transform().m22() - 2 * _SHEET_GAP)
+        columns = int((self._room + PAGE_GAP) // (page + PAGE_GAP))
+        changed = columns != self._columns
+        self._columns = columns
+        for sheet in self._sheets:
+            sheet.set_columns(self._columns)
+        self._arrange()  # a wider or narrower row moves sheets that kept their size
+        return changed
+
+    def _on_viewport_resized(self) -> None:
+        if self._fit_columns():
+            self._center_horizontally()
+
+    def _on_flow_changed(self) -> None:
+        self._update_flow_button()
+        self._fit_columns()
+        self._center_horizontally()
+
+    def _update_flow_button(self) -> None:
+        """Show the flow the next click gives."""
+        self._flow_button.set_icon_name(*(_PAGES_IN_COLUMN if _flow.in_rows else _PAGES_IN_ROWS))
+
     def _center_horizontally(self) -> None:
         self._scene.setSceneRect(self._content)
         visible = self._view.mapToScene(self._view.viewport().rect().center())
         self._view.centerOn(self._content.center().x(), visible.y())
 
     def _arrange(self) -> None:
-        top = 0
+        left = top = row_height = right = 0
         for sheet, proxy in self._sheets.items():
-            proxy.setPos(0, top)
-            top += sheet.height() + _SHEET_GAP
-        self._content = QRectF(-_SHEET_GAP, -_SHEET_GAP, page_pixels()[0] + 2 * _SHEET_GAP, top + _SHEET_GAP)
+            if left and left + sheet.width() > self._room:  # the row is full: the next sheet starts a new one
+                left, top, row_height = 0, top + row_height + _SHEET_GAP, 0
+            proxy.setPos(left, top)
+            right = max(right, left + sheet.width())
+            left += sheet.width() + _SHEET_GAP
+            row_height = max(row_height, sheet.height())
+        self._content = QRectF(-_SHEET_GAP, -_SHEET_GAP, right + 2 * _SHEET_GAP, top + row_height + 2 * _SHEET_GAP)
         # keep the sideways position chosen by zooming while the sheets grow
         current = self._scene.sceneRect()
         rectangle = QRectF(self._content)

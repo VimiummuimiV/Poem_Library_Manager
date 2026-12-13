@@ -18,6 +18,7 @@ from PyQt6.QtWidgets import (
 )
 
 from components.elided_label import ElidedLabel
+from components.hotkeys import CONTROL, add_hotkey
 from components.icon_button import IconButton, load_icon
 from components.progress_indicator import ProgressIndicator
 from components.scroll_edge_button import ScrollEdgeButton
@@ -176,11 +177,11 @@ class LibraryPage(
         tree_layout.addLayout(path_layout)
         tree_layout.addWidget(self._progress_indicator)
         tree_layout.addWidget(self.tree, 1)
-        tree_panel = QWidget()
-        tree_panel.setLayout(tree_layout)
+        self._tree_panel = QWidget()
+        self._tree_panel.setLayout(tree_layout)
 
         self._splitter = QSplitter(Qt.Orientation.Horizontal)
-        self._splitter.addWidget(tree_panel)
+        self._splitter.addWidget(self._tree_panel)
         self._splitter.addWidget(self._views)
         self._splitter.setStretchFactor(1, 1)
         self._splitter.setSizes([_TREE_PANEL_WIDTH, _TREE_PANEL_WIDTH * 2])
@@ -217,6 +218,9 @@ class LibraryPage(
         self.editor.collection_requested.connect(self.show_collection)
         self.editor.batch_requested.connect(self.run_batch_on_file)
         self.collection_view.close_requested.connect(self.show_editor)
+        self.collection_view.tree_toggle_requested.connect(self._toggle_tree)
+        self.editor.tree_toggle_requested.connect(self._toggle_tree)
+        add_hotkey(self, CONTROL, Qt.Key.Key_E, self._toggle_tree, window_wide=True)
         self.collection_view.edit_requested.connect(self.edit_collection)
         self.collection_view.rebuild_requested.connect(self.rebuild_collection)
         self.collection_view.export_requested.connect(self.export_collection)
@@ -356,6 +360,17 @@ class LibraryPage(
     def refresh_spelling(self) -> None:
         """Underline misspelled words once the dictionary is loaded."""
         self.editor.refresh_spelling()
+
+    def _toggle_tree(self) -> None:
+        """Hide the file tree to give the sheets its width, or show it again."""
+        self._tree_panel.setHidden(not self._tree_panel.isHidden())
+        self.update_tree_buttons()
+
+    def update_tree_buttons(self) -> None:
+        """Show the buttons of both views what their next click does."""
+        tree_shown = not self._tree_panel.isHidden()
+        self.editor.show_tree_state(tree_shown)
+        self.collection_view.show_tree_state(tree_shown)
 
     def _toggle_folds(self) -> None:
         """Collapse every folder when one is open, else expand them all."""

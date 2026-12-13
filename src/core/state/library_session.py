@@ -21,6 +21,7 @@ class LibrarySession:
     cursor: int = 0
     text_focused: bool = False
     splitter: str = ""
+    tree_hidden: bool = False
 
 
 def save_session(root: Path, session: LibrarySession) -> None:

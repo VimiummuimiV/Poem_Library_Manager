@@ -10,6 +10,7 @@ from components.auto_repeat import repeat_while_held
 from components.hotkeys import CONTROL, add_hotkey
 from components.icon_button import IconButton
 from components.toast import copy_text_with_toast, open_with_toast
+from components.tree_toggle_button import TreeToggleButton
 from components.zoom_shortcuts import add_zoom_shortcuts
 from core.models import PoemDocument
 from core.state import collection_sources
@@ -30,6 +31,7 @@ class CollectionView(QWidget):
     rebuild_requested = pyqtSignal(object)
     export_requested = pyqtSignal(object)
     source_requested = pyqtSignal(object)
+    tree_toggle_requested = pyqtSignal()
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -37,6 +39,7 @@ class CollectionView(QWidget):
         self._poems: list[PoemDocument] = []
         self._sources: list[Path] = []
         self._name_label = ElidedLabel()
+        self._tree_button = TreeToggleButton()
         previous_button = IconButton("fill/arrow-up-s-fill.svg", "Предыдущий стих (Page Up)")
         next_button = IconButton("fill/arrow-down-s-fill.svg", "Следующий стих (Page Down)")
         self._titles_box = QCheckBox("Названия")
@@ -57,6 +60,7 @@ class CollectionView(QWidget):
         self._area.add_sheet(self._sheet)
 
         header_layout = QHBoxLayout()
+        header_layout.addWidget(self._tree_button)
         header_layout.addWidget(self._name_label, 1)
         for widget in (
             previous_button,
@@ -81,6 +85,7 @@ class CollectionView(QWidget):
         main_layout.addLayout(header_layout)
         main_layout.addWidget(splitter, 1)
 
+        self._tree_button.clicked.connect(self.tree_toggle_requested)
         self._list.currentRowChanged.connect(self._show_poem)
         self._titles_box.toggled.connect(self._on_titles_toggled)
         previous_button.setShortcut(Qt.Key.Key_PageUp)
@@ -98,6 +103,10 @@ class CollectionView(QWidget):
         close_button.clicked.connect(self.close_requested)
         repeat_while_held(previous_button, next_button)
         add_zoom_shortcuts(self, self._area.step_zoom, self._area.reset_zoom, self._area.fit_width)
+
+    def show_tree_state(self, tree_shown: bool) -> None:
+        """Follow the file tree: the button shows what its next click does."""
+        self._tree_button.show_state(tree_shown)
 
     def load(self, path: Path) -> str:
         """Show a collection; returns an error text, empty on success."""

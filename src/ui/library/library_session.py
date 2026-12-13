@@ -29,6 +29,7 @@ class LibrarySessionMixin:
                 cursor=cursor,
                 text_focused=view.text_focused,
                 splitter=bytes(self._splitter.saveState().toBase64()).decode(),
+                tree_hidden=self._tree_panel.isHidden(),
             ),
         )
 
@@ -38,6 +39,8 @@ class LibrarySessionMixin:
         if session is None:
             return
         self._splitter.restoreState(QByteArray.fromBase64(session.splitter.encode()))
+        self._tree_panel.setHidden(session.tree_hidden)
+        self.update_tree_buttons()
         opened = absolute_path(self._root, session.open_file)
         if opened is not None and opened.is_file():
             self._open_file(opened)
