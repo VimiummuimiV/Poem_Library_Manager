@@ -73,17 +73,17 @@ class LibraryPage(
     def __init__(self, parent=None):
         super().__init__(parent)
         self.index = LibraryIndex()
-        self._index_worker: IndexWorker | None = None
-        self._index_stale = False
-        self._duplicate_worker: DuplicateWorker | None = None
-        self._retired_workers: list[DuplicateWorker] = []  # asked to stop, still finishing their last comparison
-        self._index_timer = QTimer(self)
-        self._index_timer.setSingleShot(True)
-        self._index_timer.setInterval(_INDEX_DELAY_MS)
-        self._index_timer.timeout.connect(self._build_index)
-        self._duplicates_requested = False  # the user searched by hand, so the search is kept up for this session
+        self.index_worker: IndexWorker | None = None
+        self.index_stale = False
+        self.duplicate_worker: DuplicateWorker | None = None
+        self.retired_workers: list[DuplicateWorker] = []  # asked to stop, still finishing their last comparison
+        self.index_timer = QTimer(self)
+        self.index_timer.setSingleShot(True)
+        self.index_timer.setInterval(_INDEX_DELAY_MS)
+        self.index_timer.timeout.connect(self.build_index)
+        self.duplicates_requested = False  # the user searched by hand, so the search is kept up for this session
         self._root = Path()
-        self._pending_session: LibrarySession | None = None  # the view to restore once the page is shown
+        self.pending_session: LibrarySession | None = None  # the view to restore once the page is shown
 
         open_button = IconButton("fill/folder-open-fill.svg", "Открыть папку библиотеки")
         self._path_label = ElidedLabel()
@@ -99,8 +99,8 @@ class LibraryPage(
         self._duplicates_button = IconButton("fill/file-copy-fill.svg", "Дубликаты: найти или искать автоматически")
         archive_button = IconButton("line/archive-line.svg", "Перенос библиотеки: экспорт и импорт ZIP")
         self._script_actions = []
-        self._progress_indicator = ProgressIndicator()
-        self._index_progress_title = READING_STATUS
+        self.progress_indicator = ProgressIndicator()
+        self.index_progress_title = READING_STATUS
         self.tree = LibraryTree()
         self.editor = PoemEditor()
         self.collection_view = CollectionView()
@@ -152,7 +152,7 @@ class LibraryPage(
         self._auto_duplicates_action = auto_action
         auto_action.setCheckable(True)
         auto_action.setChecked(config.get("auto_duplicates"))
-        auto_action.toggled.connect(self._set_auto_duplicates)
+        auto_action.toggled.connect(self.set_auto_duplicates)
         self._duplicates_button.set_instant_menu(duplicates_menu)
 
         header_layout = QHBoxLayout()
@@ -175,18 +175,18 @@ class LibraryPage(
         tree_layout.setContentsMargins(0, 0, 0, 0)
         tree_layout.addLayout(header_layout)
         tree_layout.addLayout(path_layout)
-        tree_layout.addWidget(self._progress_indicator)
+        tree_layout.addWidget(self.progress_indicator)
         tree_layout.addWidget(self.tree, 1)
-        self._tree_panel = QWidget()
-        self._tree_panel.setLayout(tree_layout)
+        self.tree_panel = QWidget()
+        self.tree_panel.setLayout(tree_layout)
 
-        self._splitter = QSplitter(Qt.Orientation.Horizontal)
-        self._splitter.addWidget(self._tree_panel)
-        self._splitter.addWidget(self._views)
-        self._splitter.setStretchFactor(1, 1)
-        self._splitter.setSizes([_TREE_PANEL_WIDTH, _TREE_PANEL_WIDTH * 2])
+        self.splitter = QSplitter(Qt.Orientation.Horizontal)
+        self.splitter.addWidget(self.tree_panel)
+        self.splitter.addWidget(self._views)
+        self.splitter.setStretchFactor(1, 1)
+        self.splitter.setSizes([_TREE_PANEL_WIDTH, _TREE_PANEL_WIDTH * 2])
         main_layout = QVBoxLayout(self)
-        main_layout.addWidget(self._splitter)
+        main_layout.addWidget(self.splitter)
 
         self.tree.library.poem_count_changed.connect(self._show_poem_count)
         self._show_poem_count(0)
@@ -201,8 +201,8 @@ class LibraryPage(
             self.tree.library.rowsRemoved,
         ):
             signal.connect(self._update_fold_button)
-        self._set_poem_actions_enabled(False)
-        self.tree.file_selected.connect(self._open_file)
+        self.set_poem_actions_enabled(False)
+        self.tree.file_selected.connect(self.open_file)
         self.tree.entry_moved.connect(self._on_entry_moved)
         self.tree.entry_deleted.connect(self._on_entry_deleted)
         self.tree.deletion_finished.connect(self._on_deletion_finished)
@@ -224,7 +224,7 @@ class LibraryPage(
         self.collection_view.edit_requested.connect(self.edit_collection)
         self.collection_view.rebuild_requested.connect(self.rebuild_collection)
         self.collection_view.export_requested.connect(self.export_collection)
-        self.collection_view.source_requested.connect(self._open_file)
+        self.collection_view.source_requested.connect(self.open_file)
         self.editor.saved.connect(self._on_saved)
         self.editor.renamed.connect(self._on_editor_renamed)
         self.editor.errors_changed.connect(self._on_errors_changed)
@@ -247,7 +247,7 @@ class LibraryPage(
     def showEvent(self, event):
         """Bring the scroll places and the keyboard back when the page is shown for the first time."""
         super().showEvent(event)
-        if self._pending_session is not None:
+        if self.pending_session is not None:
             run_after_delay(self, 0, self.restore_view)
 
     def set_root(self, root: Path) -> None:
@@ -257,7 +257,7 @@ class LibraryPage(
         self._path_label.set_full_text(str(root))
         self.editor.set_root(root)
         self.tree.set_root(root)
-        self._rebuild_index()
+        self.rebuild_index()
 
     def show_folder(self, folder: Path) -> None:
         """Remember and open a folder, unless the user cancels leaving the open poem."""
@@ -273,7 +273,7 @@ class LibraryPage(
     def reload(self) -> None:
         """Read the folder again and look for duplicates, for example after an export."""
         self.tree.refresh()
-        self._rebuild_index()
+        self.rebuild_index()
 
     def open_and_reveal(self, path: Path) -> None:
         """Open a poem and show its place in the tree: its folders expand and its row scrolls to the middle."""
@@ -363,12 +363,12 @@ class LibraryPage(
 
     def _toggle_tree(self) -> None:
         """Hide the file tree to give the sheets its width, or show it again."""
-        self._tree_panel.setHidden(not self._tree_panel.isHidden())
+        self.tree_panel.setHidden(not self.tree_panel.isHidden())
         self.update_tree_buttons()
 
     def update_tree_buttons(self) -> None:
         """Show the buttons of both views what their next click does."""
-        tree_shown = not self._tree_panel.isHidden()
+        tree_shown = not self.tree_panel.isHidden()
         self.editor.show_tree_state(tree_shown)
         self.collection_view.show_tree_state(tree_shown)
 
@@ -384,7 +384,7 @@ class LibraryPage(
         icon_name, tooltip = _COLLAPSE_ALL if self.tree.has_expanded_folder() else _EXPAND_ALL
         self._fold_button.set_icon_name(icon_name, tooltip)
 
-    def _set_poem_actions_enabled(self, enabled: bool) -> None:
+    def set_poem_actions_enabled(self, enabled: bool) -> None:
         """Enable actions that require at least one poem in the library."""
         self._script_button.setEnabled(enabled)
         self._duplicates_button.setEnabled(enabled)
@@ -400,7 +400,7 @@ class LibraryPage(
         if path == self.editor.current_path:
             self.editor.toggle_spelling()
             return
-        self._open_file(path)
+        self.open_file(path)
         if path == self.editor.current_path:
             self.editor.open_spelling()  # the pane may still be open for the previous poem, as the left sheet is reused
 
@@ -419,7 +419,7 @@ class LibraryPage(
         if folder:
             self.show_folder(Path(folder))
 
-    def _open_file(self, path: Path) -> None:
+    def open_file(self, path: Path) -> None:
         if is_collection(path):
             self.show_collection(path)
         elif self.editor.open_document(path):
@@ -468,7 +468,7 @@ class LibraryPage(
 
     def _on_current_changed(self) -> None:
         self.tree.library.set_open_path(self.editor.current_path)
-        self._show_copies_of_open_poem()  # the marks of the whole library did not change with the open poem
+        self.show_copies_of_open_poem()  # the marks of the whole library did not change with the open poem
 
     def _on_saved(self, path: Path, poem: PoemDocument) -> None:
         if path.is_relative_to(self._root):
@@ -521,7 +521,7 @@ class LibraryPage(
         if neighbor is None:
             return
         if self.editor.current_path is None and neighbor.is_file():
-            self._open_file(neighbor)
+            self.open_file(neighbor)
         else:
             self.tree.select_path(neighbor, silent=True)
 
@@ -531,4 +531,4 @@ class LibraryPage(
     def _on_application_state(self, state: Qt.ApplicationState) -> None:
         """Pick up files added or removed by other programs when the user comes back."""
         if state == Qt.ApplicationState.ApplicationActive and self.tree.refresh():
-            self._rebuild_index()
+            self.rebuild_index()

@@ -77,7 +77,9 @@ class ReadView(QFrame):
         self._previous_button.clicked.connect(lambda: self._turn(-1))
         self._next_button.clicked.connect(lambda: self._turn(1))
         repeat_while_held(self._previous_button, self._next_button)
-        add_zoom_shortcuts(self, self._area.step_zoom, self._area.reset_zoom, self._area.fit_width)
+        add_zoom_shortcuts(
+            self, self._area.step_zoom, self._area.reset_zoom, self._area.fit_width, self._area.toggle_flow
+        )
         for key in (Qt.Key.Key_Escape, Qt.Key.Key_Q):
             add_hotkey(self, NO_MODIFIER, key, self.leave)
         for key in (Qt.Key.Key_Left, Qt.Key.Key_H):

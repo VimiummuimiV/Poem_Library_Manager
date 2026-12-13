@@ -80,11 +80,11 @@ HOOKS: dict[str, list[str]] = {
     "ui.library.editor.find_bar": ["FindBar.refresh"],
     "ui.library.ui_library": [
         "LibraryPage.show_spelling",
-        "LibraryPage._open_file",
+        "LibraryPage.open_file",
         "LibraryPage.apply_index",
         "LibraryPage._on_errors_changed",
         "LibraryPage._on_current_changed",
-        "LibraryPage._build_index",
+        "LibraryPage.build_index",
         "LibraryPage.set_root",
     ],
     "components.suggestion_loader": ["SuggestionLoader.load", "SuggestionLoader._search_in_thread"],
@@ -179,7 +179,7 @@ def patch(module, target: str) -> None:
     if holder is None or not hasattr(holder, name):
         probe.missing.append(f"{module.__name__}.{target}")
         return
-    setattr(holder, name, wrap(getattr(holder, name), target, note_caller=target == "LibraryPage._rebuild_index"))
+    setattr(holder, name, wrap(getattr(holder, name), target, note_caller=target == "LibraryPage.rebuild_index"))
 
 
 def install(name: str, module) -> None:
@@ -190,7 +190,7 @@ def install(name: str, module) -> None:
     if name == "core.storage.docx_files":
         watch_docx_reader(module)
     if name == "ui.library.ui_library":
-        patch(module, "LibraryPage._rebuild_index")
+        patch(module, "LibraryPage.rebuild_index")
         original_init = module.LibraryPage.__init__
 
         def init(self, *args, **kwargs):
@@ -520,8 +520,8 @@ def wait_for_index() -> None:
     from PyQt6.QtCore import QTimer
 
     page = probe.page
-    worker = getattr(page, "_index_worker", None)
-    busy = (worker is not None and worker.isRunning()) or page._index_timer.isActive()
+    worker = getattr(page, "index_worker", None)
+    busy = (worker is not None and worker.isRunning()) or page.index_timer.isActive()
     if busy or not page.index.error_counts():
         QTimer.singleShot(500, wait_for_index)
         return
@@ -675,7 +675,7 @@ def write_report(*_) -> None:
     out.append("  Самые верхние по порядку времени (внутри них сидят вызовы из списка выше):")
     outermost = [item for item in probe.slow if item[3] == "-"]
     out += [f"  [{at:7.1f} с] {label:44} {1000 * took:7.0f} мс" for at, label, took, _ in outermost[:25]]
-    out += ["", "5. КТО ПРОСИТ ПЕРЕСТРОИТЬ ИНДЕКС (_rebuild_index)", "-" * 70]
+    out += ["", "5. КТО ПРОСИТ ПЕРЕСТРОИТЬ ИНДЕКС (rebuild_index)", "-" * 70]
     out += [f"  {number:4d} раз  {caller}" for caller, number in probe.rebuilds.most_common()] or ["  ни разу"]
     out += ["", "6. МЕНЮ С ПОДСКАЗКАМИ", "-" * 70]
     for item in probe.loads[-15:]:

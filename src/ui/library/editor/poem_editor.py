@@ -142,7 +142,7 @@ class PoemEditor(QWidget):
         self.area.error_badge.clicked.connect(lambda: self.toggle_spelling(self.sheet))
         self.spelling.reveal_requested.connect(self._reveal)
         self.spelling.dictionary_changed.connect(self.refresh_spelling)
-        add_zoom_shortcuts(self, self._step_zoom, self._reset_zoom, self.area.fit_width)
+        add_zoom_shortcuts(self, self._step_zoom, self._reset_zoom, self.area.fit_width, self.area.toggle_flow)
         for key, action in (
             (Qt.Key.Key_S, self._save_active),
             (Qt.Key.Key_O, self._choose_file),

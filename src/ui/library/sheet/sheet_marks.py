@@ -91,12 +91,12 @@ class SheetMarksMixin:
     def mark_found(self, spans: list[Span]) -> None:
         """Mark the found places of the text; an empty list removes the marks."""
         tokens = theme_manager.tokens
-        self._found_marks = [
+        self.found_marks = [
             self._mark(span, QColor(tokens["found_bg"]), QColor(tokens["found_text"]))
             for span in spans
             if span.region == BODY_REGION
         ]
-        self._show_marks()
+        self.show_marks()
 
     def highlight_error(self, error: Misspelling) -> None:
         """Mark one misspelled word and bring it into view."""
@@ -106,8 +106,8 @@ class SheetMarksMixin:
             self.select_span(error)
             return
         background = QColor(theme_manager.tokens["spelling_error"]).lighter(170)
-        self._error_mark = self._mark(error, background, QColor("#000000"))
-        self._show_marks()
+        self.error_mark = self._mark(error, background, QColor("#000000"))
+        self.show_marks()
         self.title_edit.deselect()
         cursor = self._body_cursor(error)  # unselected, or the selection color would cover the mark
         cursor.setPosition(error.end)
@@ -116,8 +116,8 @@ class SheetMarksMixin:
 
     def clear_error_highlight(self) -> None:
         """Remove the mark of the word being checked."""
-        self._error_mark = None
-        self._show_marks()
+        self.error_mark = None
+        self.show_marks()
 
     def _text_parts(self) -> list[tuple[str, str]]:
         parts = [(BODY_REGION, self.body_edit.toPlainText())]
@@ -139,14 +139,14 @@ class SheetMarksMixin:
         current_background: QColor | None = None,
     ) -> None:
         """Mark the parts of the text a batch change replaced, the current one stronger and underlined."""
-        self._changed_marks = []
+        self.changed_marks = []
         for number, (start, end) in enumerate(spans):
             if end > start:
                 is_current = number == current and current_background is not None
                 mark = self._mark(Span(BODY_REGION, start, end), current_background if is_current else background)
                 mark.format.setFontUnderline(is_current)
-                self._changed_marks.append(mark)
-        self._show_marks()
+                self.changed_marks.append(mark)
+        self.show_marks()
 
     def _mark(
         self, span: Span | Misspelling, background: QColor, foreground: QColor | None = None
@@ -159,6 +159,6 @@ class SheetMarksMixin:
             mark.format.setForeground(foreground)
         return mark
 
-    def _show_marks(self) -> None:
-        error = [] if self._error_mark is None else [self._error_mark]
-        self.body_edit.setExtraSelections(self._changed_marks + self._found_marks + error)
+    def show_marks(self) -> None:
+        error = [] if self.error_mark is None else [self.error_mark]
+        self.body_edit.setExtraSelections(self.changed_marks + self.found_marks + error)

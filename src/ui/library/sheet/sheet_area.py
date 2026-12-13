@@ -37,8 +37,8 @@ _DRAG_MODIFIERS = Qt.KeyboardModifier.ShiftModifier | Qt.KeyboardModifier.Contro
 _DRAG_CURSORS = {_PAN: Qt.CursorShape.ClosedHandCursor, _ZOOM: Qt.CursorShape.SizeVerCursor}
 _ZOOM_DRAG_DISTANCE = 24  # pixels of the drag for one zoom step
 _FLOW_KEY = "pages_in_rows"
-_PAGES_IN_ROWS = ("fill/pages-row-fill.svg", "Листы в ряд, сколько влезает по ширине")
-_PAGES_IN_COLUMN = ("fill/pages-column-fill.svg", "Листы друг под другом")
+_ROWS_BUTTON = ("fill/pages-row-fill.svg", "Листы в ряд по ширине. Нажмите, чтобы друг под другом (Ctrl 8)")
+_COLUMN_BUTTON = ("fill/pages-column-fill.svg", "Листы друг под другом. Нажмите, чтобы в ряд по ширине (Ctrl 8)")
 
 
 def _between(value: float, first: float, second: float) -> float:
@@ -171,7 +171,7 @@ class SheetArea(QWidget):
         self.error_badge = BadgeButton(
             "line/error-warning-line.svg", "Ошибок: {count}. Проверить орфографию (F7)", "errorBadge", "spelling_error"
         )
-        self._flow_button = IconButton(*_PAGES_IN_ROWS)
+        self._flow_button = IconButton(*_COLUMN_BUTTON)
         fit_button = IconButton("fill/expand-width-fill.svg", "Масштаб по ширине (Ctrl 9)")
         smaller_button = IconButton("fill/subtract-fill.svg", "Уменьшить (Ctrl −, Ctrl + колесо)")
         larger_button = IconButton("fill/add-fill.svg", "Увеличить (Ctrl +, Ctrl + колесо)")
@@ -200,7 +200,7 @@ class SheetArea(QWidget):
         self._slider.valueChanged.connect(self._apply_zoom)
         self._view.zoom_requested.connect(self._zoom_at)
         self._view.viewport_resized.connect(self._on_viewport_resized)
-        self._flow_button.clicked.connect(_flow.toggle)
+        self._flow_button.clicked.connect(self.toggle_flow)
         _flow.changed.connect(self._on_flow_changed)
         smaller_button.clicked.connect(lambda: self.step_zoom(-1))
         larger_button.clicked.connect(lambda: self.step_zoom(1))
@@ -227,6 +227,10 @@ class SheetArea(QWidget):
         """Keep the zoom of this desk and another one the same, whichever is zoomed."""
         self.zoom_changed.connect(other.set_zoom)
         other.zoom_changed.connect(self.set_zoom)
+
+    def toggle_flow(self) -> None:
+        """Switch every desk between pages one under another and pages in rows."""
+        _flow.toggle()
 
     def step_zoom(self, direction: int) -> None:
         """Zoom one step in (1) or out (-1)."""
@@ -334,6 +338,9 @@ class SheetArea(QWidget):
             _between(center.y(), self._content.top() + height / 2, self._content.bottom() - height / 2),
         )
         window = QRectF(center.x() - width / 2, center.y() - height / 2, width, height)
+        if self._fits_width():  # nothing to scroll sideways: Qt centers the sheets
+            window.setX(self._content.left())
+            window.setWidth(self._content.width() + self._scroll_bar_room())
         self._scene.setSceneRect(self._content.united(window))
         self._view.centerOn(center)
 
@@ -352,8 +359,12 @@ class SheetArea(QWidget):
         return changed
 
     def _on_viewport_resized(self) -> None:
-        if self._fit_columns():
+        if self._fit_columns() or self._fits_width():
             self._center_horizontally()
+
+    def _fits_width(self) -> bool:
+        """True while the sheets are not wider than the view."""
+        return self._content.width() <= self._view.viewport().width() / self._view.transform().m22()
 
     def _on_flow_changed(self) -> None:
         self._update_flow_button()
@@ -361,13 +372,20 @@ class SheetArea(QWidget):
         self._center_horizontally()
 
     def _update_flow_button(self) -> None:
-        """Show the flow the next click gives."""
-        self._flow_button.set_icon_name(*(_PAGES_IN_COLUMN if _flow.in_rows else _PAGES_IN_ROWS))
+        """Show the flow the desks have now."""
+        self._flow_button.set_icon_name(*(_ROWS_BUTTON if _flow.in_rows else _COLUMN_BUTTON))
 
     def _center_horizontally(self) -> None:
-        self._scene.setSceneRect(self._content)
+        rectangle = QRectF(self._content)
+        if self._fits_width():
+            rectangle.setWidth(rectangle.width() + self._scroll_bar_room())
+        self._scene.setSceneRect(rectangle)
         visible = self._view.mapToScene(self._view.viewport().rect().center())
         self._view.centerOn(self._content.center().x(), visible.y())
+
+    def _scroll_bar_room(self) -> float:
+        """The width in scene units that the vertical scroll bar takes: Qt centers a narrow scene without it."""
+        return (self._view.maximumViewportSize().width() - self._view.viewport().width()) / self._view.transform().m22()
 
     def _arrange(self) -> None:
         left = top = row_height = right = 0
@@ -380,6 +398,9 @@ class SheetArea(QWidget):
             row_height = max(row_height, sheet.height())
         self._content = QRectF(-_SHEET_GAP, -_SHEET_GAP, right + 2 * _SHEET_GAP, top + row_height + 2 * _SHEET_GAP)
         # keep the sideways position chosen by zooming while the sheets grow
+        if self._fits_width():
+            self._center_horizontally()
+            return
         current = self._scene.sceneRect()
         rectangle = QRectF(self._content)
         if not current.isNull():

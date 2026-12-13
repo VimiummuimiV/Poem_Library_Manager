@@ -102,7 +102,9 @@ class CollectionView(QWidget):
         word_button.clicked.connect(lambda: open_with_toast(self, self.path))
         close_button.clicked.connect(self.close_requested)
         repeat_while_held(previous_button, next_button)
-        add_zoom_shortcuts(self, self._area.step_zoom, self._area.reset_zoom, self._area.fit_width)
+        add_zoom_shortcuts(
+            self, self._area.step_zoom, self._area.reset_zoom, self._area.fit_width, self._area.toggle_flow
+        )
 
     def show_tree_state(self, tree_shown: bool) -> None:
         """Follow the file tree: the button shows what its next click does."""
