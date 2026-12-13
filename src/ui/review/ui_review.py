@@ -107,7 +107,7 @@ class ReviewPage(QWidget):
         folder_button = IconButton("fill/folder-open-fill.svg", "Папка с копиями оригиналов")
         self._errors_button = IconButton("line/error-warning-line.svg", "Ошибки обработки")
         self._errors_button.hide()
-        revert_button = IconButton(
+        self._revert_button = IconButton(
             "fill/history-fill.svg",
             "Вернуть исходный вариант изменения под курсором (Ctrl+R); любой текст справа можно править",
         )
@@ -118,8 +118,14 @@ class ReviewPage(QWidget):
         self._next_file_button = IconButton("fill/arrow-right-fill.svg", f"Следующий файл ({NEXT_KEYS}, Ctrl+L)")
         self._previous_file_button.setEnabled(False)
         self._next_file_button.setEnabled(False)
-        previous_button = IconButton("fill/arrow-up-s-fill.svg", f"Предыдущее изменение ({_PREVIOUS_CHANGE_KEY})")
-        next_button = IconButton("fill/arrow-down-s-fill.svg", f"Следующее изменение ({_NEXT_CHANGE_KEY})")
+        self._previous_change_button = IconButton(
+            "fill/arrow-up-s-fill.svg", f"Предыдущее изменение ({_PREVIOUS_CHANGE_KEY})"
+        )
+        self._next_change_button = IconButton(
+            "fill/arrow-down-s-fill.svg", f"Следующее изменение ({_NEXT_CHANGE_KEY})"
+        )
+        for button in (self._revert_button, self._previous_change_button, self._next_change_button):
+            button.setEnabled(False)
         self._position_label = QLabel()
         self._position_label.setObjectName("mutedLabel")
         self._header_label = QLabel()
@@ -140,10 +146,10 @@ class ReviewPage(QWidget):
         toolbar.addWidget(self._previous_file_button)
         toolbar.addWidget(self._next_file_button)
         toolbar.addSpacing(16)
-        toolbar.addWidget(revert_button)
+        toolbar.addWidget(self._revert_button)
         toolbar.addSpacing(16)
-        toolbar.addWidget(previous_button)
-        toolbar.addWidget(next_button)
+        toolbar.addWidget(self._previous_change_button)
+        toolbar.addWidget(self._next_change_button)
         toolbar.addWidget(self._position_label)
         toolbar.addStretch()
         right = QWidget()
@@ -186,13 +192,18 @@ class ReviewPage(QWidget):
         self._after.errors_changed.connect(self._after_area.error_badge.set_count)
         folder_button.clicked.connect(lambda: self._review and show_in_file_manager(self._review.backup_folder))
         self._errors_button.clicked.connect(self._show_errors)
-        revert_button.clicked.connect(self.revert_change)
+        self._revert_button.clicked.connect(self.revert_change)
         library_button.clicked.connect(self._open_in_library)
         self._previous_file_button.clicked.connect(partial(self._step, -1))
         self._next_file_button.clicked.connect(partial(self._step, 1))
-        next_button.clicked.connect(partial(self._step_change, 1))
-        previous_button.clicked.connect(partial(self._step_change, -1))
-        repeat_while_held(self._previous_file_button, self._next_file_button, previous_button, next_button)
+        self._next_change_button.clicked.connect(partial(self._step_change, 1))
+        self._previous_change_button.clicked.connect(partial(self._step_change, -1))
+        repeat_while_held(
+            self._previous_file_button,
+            self._next_file_button,
+            self._previous_change_button,
+            self._next_change_button,
+        )
         add_zoom_shortcuts(
             self,
             self._after_area.step_zoom,
@@ -354,6 +365,11 @@ class ReviewPage(QWidget):
         tokens = theme_manager.tokens
         self._changes = changes_between(self._before.body_edit.toPlainText(), self._after.body_edit.toPlainText())
         self._header_label.setText(self._header_html(tokens["diff_removed"], tokens["diff_added"]))
+        unchanged = not self._changes
+        self._before_area.set_dimmed(self._before, unchanged)
+        self._after_area.set_dimmed(self._after, unchanged)
+        for button in (self._revert_button, self._previous_change_button, self._next_change_button):
+            button.setEnabled(not unchanged)
         self._show_marks()
 
     def _show_marks(self) -> None:
@@ -378,7 +394,7 @@ class ReviewPage(QWidget):
         )
         count = len(self._changes)
         self._position_label.setText(
-            "Изменений нет"
+            "Текст стиха не изменён"
             if not count
             else f"Изменение {current + 1} из {count}"
             if current is not None
