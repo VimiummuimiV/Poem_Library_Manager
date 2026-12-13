@@ -293,6 +293,7 @@ def new_document(font_family: str, font_size: float, title_font_family: str | No
     title_font = document.styles[TITLE_STYLE].font
     title_font.size = _TITLE_FONT_SIZE
     title_font.color.rgb = RGBColor(0, 0, 0)
+    document.styles[TITLE_STYLE].paragraph_format.space_before = Pt(0)  # the title stands at the top margin
     set_page_setup(document.element)
     return document
 
