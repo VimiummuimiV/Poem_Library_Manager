@@ -111,6 +111,7 @@ class LibraryBatchMixin:
         progress = TimedProgressDialog(_MARGINS_TITLE, len(files), self)
         worker = MarginsWorker(files, self.tree.library.root)
         progress.run(worker)
+        self.remember_disk_state()
         self.status_message.emit(
             f"{_MARGINS_TITLE}: изменено файлов {worker.changed} из {len(files)} за {progress.elapsed_text()}",
             ToastKind.SUCCESS,
@@ -133,6 +134,7 @@ class LibraryBatchMixin:
             self.apply_moves(moves)
         else:
             self.apply_index()
+        self.remember_disk_state()
         self.editor.reload()
         errors = worker.errors[:_LISTED_ERRORS]
         if worker.changed:

@@ -61,6 +61,7 @@ class LibraryIndexingMixin:
             self.index_stale = True
             return
         self._stop_duplicate_worker()
+        self.remember_disk_state()  # what is written later than this is read again by the watch
         self.index_worker = IndexWorker(self.root)
         self.progress_indicator.set_busy(READING_STATUS)
         self.index_worker.status.connect(self._on_index_status)

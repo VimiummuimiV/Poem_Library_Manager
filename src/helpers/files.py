@@ -26,6 +26,15 @@ def replacing(path: Path) -> Iterator[Path]:
         temporary.unlink(missing_ok=True)
 
 
+def file_stamp(path: Path) -> tuple[int, int] | None:
+    """Return what changes when a file is written again (time and size), None when there is no file."""
+    try:
+        status = path.stat()
+    except OSError:
+        return None
+    return status.st_mtime_ns, status.st_size
+
+
 def open_in_default_app(path: Path) -> bool:
     """Open a file in the program the system has for it; False when the system refused."""
     return QDesktopServices.openUrl(QUrl.fromLocalFile(str(path)))

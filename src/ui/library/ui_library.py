@@ -41,6 +41,7 @@ from ui.library.collection_view import CollectionView
 from ui.library.library_archive import LibraryArchiveMixin
 from ui.library.library_batch import LibraryBatchMixin
 from ui.library.library_compare import LibraryCompareMixin
+from ui.library.library_disk import LibraryDiskMixin
 from ui.library.library_indexing import LibraryIndexingMixin
 from ui.library.library_order import LibraryOrderMixin
 from ui.library.library_print import LibraryPrintMixin
@@ -51,6 +52,7 @@ from ui.library.editor.poem_editor import PoemEditor
 _TREE_PANEL_WIDTH = 320
 
 _INDEX_DELAY_MS = 300
+_DISK_WATCH_MS = 4000
 _COLLAPSE_ALL = ("fill/arrow-up-double-fill.svg", "Свернуть все папки")
 _EXPAND_ALL = ("fill/arrow-down-double-fill.svg", "Развернуть все папки")
 
@@ -58,6 +60,7 @@ _EXPAND_ALL = ("fill/arrow-down-double-fill.svg", "Развернуть все �
 class LibraryPage(
     LibraryIndexingMixin,
     LibraryCompareMixin,
+    LibraryDiskMixin,
     LibraryBatchMixin,
     LibraryOrderMixin,
     LibraryPrintMixin,
@@ -73,6 +76,9 @@ class LibraryPage(
     def __init__(self, parent=None):
         super().__init__(parent)
         self.index = LibraryIndex()
+        self.disk_stamps: dict[Path, tuple[int, int]] = {}
+        self.disk_timer = QTimer(self)
+        self.disk_timer.setInterval(_DISK_WATCH_MS)
         self.index_worker: IndexWorker | None = None
         self.index_stale = False
         self.duplicate_worker: DuplicateWorker | None = None
@@ -243,6 +249,8 @@ class LibraryPage(
 
         self.set_root(get_library_root())
         self.restore_session()
+        self.disk_timer.timeout.connect(self.watch_disk)
+        self.disk_timer.start()
 
     def showEvent(self, event):
         """Bring the scroll places and the keyboard back when the page is shown for the first time."""
@@ -349,6 +357,7 @@ class LibraryPage(
         is_reading = self._views.currentWidget() is self.collection_view
         self.tree.library.set_open_path(self.collection_view.path if is_reading else self.editor.current_path)
         self.apply_index()
+        self.remember_disk_state()
 
     def _show_poem_count(self, count: int) -> None:
         self._count_label.setText(f"Стихов: {count}")
@@ -529,6 +538,7 @@ class LibraryPage(
         self.apply_moves([(old, new)])
 
     def _on_application_state(self, state: Qt.ApplicationState) -> None:
-        """Pick up files added or removed by other programs when the user comes back."""
-        if state == Qt.ApplicationState.ApplicationActive and self.tree.refresh():
-            self.rebuild_index()
+        """Pick up what other programs did while the user was away."""
+        if state == Qt.ApplicationState.ApplicationActive:
+            self.tree.refresh()  # empty folders too, which hold no poem to notice them by
+            self.check_disk_changes()

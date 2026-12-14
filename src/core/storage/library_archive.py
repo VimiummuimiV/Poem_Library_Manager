@@ -10,7 +10,7 @@ from pathlib import Path
 
 from core.state import collection_sources
 from core.storage.collection_files import CollectionOptions, is_collection
-from core.storage.library_files import list_poems
+from core.storage.library_files import list_folders, list_poems
 from core.text.spelling import spell_checker
 from helpers.files import portable_path, unique_path
 
@@ -38,7 +38,7 @@ def export_library(root: Path, target: Path) -> int:
     files = list_poems([root])
     if not any(not is_collection(path) for path in files):
         raise ArchiveError("В библиотеке нет стихотворений для экспорта.")
-    folders = sorted(path.relative_to(root).as_posix() for path in root.rglob("*") if path.is_dir())
+    folders = sorted(path.relative_to(root).as_posix() for path in list_folders(root)[1:])
     recipes = {}
     for path in files:
         recipe = collection_sources.recall(path) if is_collection(path) else None

@@ -1,6 +1,8 @@
 """File operations of the library: create, move, rename, list folders and poems."""
 
+import os
 import shutil
+from collections.abc import Iterator
 from pathlib import Path
 
 from core.models import PoemDocument
@@ -17,14 +19,44 @@ def _split_name(path: Path) -> tuple[str, str]:
 
 def is_poem_file(path: Path) -> bool:
     """True for a library poem (Word lock files are not poems)."""
-    return path.suffix.lower() == POEM_SUFFIX and not path.name.startswith("~$") and path.is_file()
+    return _is_poem_name(path.name) and path.is_file()
+
+
+def _visible_entries(folder: Path) -> Iterator[os.DirEntry]:
+    """Every file and folder below folder; hidden ones (the service folders of sync programs) are left out."""
+    try:
+        with os.scandir(folder) as found:
+            entries = [entry for entry in found if not entry.name.startswith(".")]
+    except OSError:
+        return
+    for entry in entries:
+        yield entry
+        if entry.is_dir(follow_symlinks=False):
+            yield from _visible_entries(Path(entry.path))
+
+
+def _is_poem_name(name: str) -> bool:
+    return name.lower().endswith(POEM_SUFFIX) and not name.startswith("~$")
+
+
+def poem_stamps(root: Path) -> dict[Path, tuple[int, int]]:
+    """Return every poem below root with its time and size, to see later what was written again."""
+    stamps = {}
+    for entry in _visible_entries(root):
+        if _is_poem_name(entry.name):
+            try:
+                status = entry.stat()
+            except OSError:  # removed while the folder was read
+                continue
+            stamps[Path(entry.path)] = status.st_mtime_ns, status.st_size
+    return stamps
 
 
 def list_poems(paths: list[Path]) -> list[Path]:
     """Return the poems among the paths and everything below the folders among them."""
     poems: dict[Path, None] = {}
     for path in paths:
-        candidates = sorted(path.rglob("*")) if path.is_dir() else [path]
+        candidates = sorted(Path(entry.path) for entry in _visible_entries(path)) if path.is_dir() else [path]
         poems.update(dict.fromkeys(item for item in candidates if is_poem_file(item)))
     return list(poems)
 
@@ -71,4 +103,5 @@ def create_poem(parent: Path) -> Path:
 
 def list_folders(root: Path) -> list[Path]:
     """Return root and every folder below it, sorted by path."""
-    return [root, *sorted((path for path in root.rglob("*") if path.is_dir()), key=lambda path: str(path).casefold())]
+    folders = (Path(entry.path) for entry in _visible_entries(root) if entry.is_dir())
+    return [root, *sorted(folders, key=lambda path: str(path).casefold())]

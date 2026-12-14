@@ -62,10 +62,10 @@ src/                 source root
   ui/ui_main_window.py  main window: module bar (analysis, library, batch review) and the screens
   ui/analysis/       TXT analysis screen (ui_analysis, analysis_actions)
   ui/review/         the third workspace: the result of a batch change (ui_review)
-  ui/library/        ui_library (LibraryPage) plus mixins library_<topic> (indexing, compare, batch, order, archive, session); collection_view, rich_text (used by editor and sheet)
+  ui/library/        ui_library (LibraryPage) plus mixins library_<topic> (indexing, compare, batch, order, archive, session, disk); collection_view, rich_text (used by editor and sheet)
     tree/            library_tree, library_model, library_delegate
     editor/          poem_editor, format_bar, find_bar, spelling_panel, compare_panel
-    sheet/           poem_sheet, sheet_area, sheet_header, sheet_marks (mixin of poem_sheet), sheet_paper, sheet_text, sheet_title, spelling_menu,
+    sheet/           poem_sheet, sheet_area, sheet_header, sheet_marks, sheet_disk (mixins of poem_sheet), sheet_paper, sheet_text, sheet_title, spelling_menu,
                      spell_highlighter, rounded_marks, diacritic_inputs
   ui/read/           reading mode (ui_read: ReadView covers the whole window on a SheetArea, F11 or the sidebar book button, read-only, arrows turn poems)
   ui/search/         global search panel
@@ -106,6 +106,7 @@ A component made of more than one file (a main class with files only it uses) li
 ## File safety
 
 - Write through a temporary file and `os.replace`.
+- Another program (Syncthing) may write the library at any time. A sheet knows its file as last read or written (`disk`, `ui/library/sheet/sheet_disk.py`): it reloads when clean, and before writing over changed words copies that version aside as «(другая версия)». `ui/library/library_disk.py` compares `poem_stamps` every few seconds (no `QFileSystemWatcher`: on Windows it can block renaming folders) and indexes what changed; after the app writes many files itself call `remember_disk_state`. Hidden folders (`.stfolder`, `.stversions`) are never read.
 - Bulk changes back up originals first. Files outside the library get a `.bak` and are never auto-renamed.
 - Delete through `move_to_trash()`; PyQt's `QFile.moveToTrash` returns a tuple.
 - The index reads DOCX files in a `ProcessPoolExecutor` (context `spawn`, never fork in a Qt app) with `read_entries` of `library_index`, outside `core/workers`, so a child never imports a widget. Launchers call `main()` only under `if __name__ == "__main__"`. A task is a multiple of 10 files. A loop over many DOCX files (index, batch, export of TXT poems) calls `free_parsed_documents(count)` after each file: parsed trees wait in reference cycles and their lxml memory is invisible to the garbage collector (618 poems once reached 3.5 GB). Read only a file's properties through `zipfile`, as `is_collection` does, not with `Document()`.

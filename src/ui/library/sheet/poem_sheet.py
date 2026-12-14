@@ -19,9 +19,11 @@ from core.storage.library_index import moved_path
 from core.storage.numbering import split_number, stem_keeping_number
 from core.storage.poem_files import is_text_file, read_poem, write_poem
 from core.text.poem_text import count_selected_lines, detect_language, display_title, file_stem
+from helpers.files import file_stamp
 from settings.config import config
 from themes.theme import theme_manager
 from ui.library.rich_text import load_lines, read_lines
+from ui.library.sheet.sheet_disk import DiskState, SheetDiskMixin
 from ui.library.sheet.sheet_header import SheetHeader
 from ui.library.sheet.sheet_marks import Misspelling, SheetMarksMixin
 from ui.library.sheet.sheet_paper import SheetPaper
@@ -45,7 +47,7 @@ def page_pixels() -> tuple[int, int]:
     return round(width * _PIXELS_PER_MM), round(height * _PIXELS_PER_MM)
 
 
-class PoemSheet(SheetMarksMixin, QFrame):
+class PoemSheet(SheetMarksMixin, SheetDiskMixin, QFrame):
     """Edits one poem file on pages of the size of the settings; saves by itself and names a library file after the
     title.
     """
@@ -94,6 +96,7 @@ class PoemSheet(SheetMarksMixin, QFrame):
         self.body_edit = SheetTextEdit()
         self._autosave_timer = QTimer(self)
         self._autosave_timer.setSingleShot(True)
+        self.disk: DiskState | None = None
         self._error_timer = QTimer(self)
         self._error_timer.setSingleShot(True)
         self._error_timer.setInterval(_ERROR_CHECK_DELAY_MS)
@@ -143,6 +146,7 @@ class PoemSheet(SheetMarksMixin, QFrame):
         self._reset_state()
         self._set_state("")
         self.path = path
+        self.remember_disk(poem)
         self._poem = poem
         is_external = not path.is_relative_to(self.root)
         self._backup_needed = is_external or poem.has_unsupported_content
@@ -181,6 +185,8 @@ class PoemSheet(SheetMarksMixin, QFrame):
     def show_new_title(self, title: str) -> None:
         """Show a title that was written into the file from outside; it is not an edit."""
         self._poem = replace(self._poem, title=title)
+        if self.disk is not None:
+            self.disk = DiskState(file_stamp(self.path), title, self.disk.body)
         with QSignalBlocker(self.title_edit):
             self.title_edit.setText(title)
 
@@ -220,6 +226,7 @@ class PoemSheet(SheetMarksMixin, QFrame):
         """Stop the previous file's timers and reset its content state before showing another one."""
         self._autosave_timer.stop()
         self.path = None
+        self.disk = None
         self._is_blank = False
         self._made_by_typing = False
         self._poem = PoemDocument("")
@@ -239,6 +246,7 @@ class PoemSheet(SheetMarksMixin, QFrame):
     def attach_file(self, path: Path) -> None:
         """Make a blank sheet the editor of the file just made for it; the text typed so far stays and is saved into it."""
         self.path = path
+        self.remember_disk(PoemDocument(""))  # the file just made is empty
         self._is_blank = False
         self._made_by_typing = True
         self._follows_title = True
@@ -278,9 +286,14 @@ class PoemSheet(SheetMarksMixin, QFrame):
             return self.current_poem()
         return self.path
 
+    @property
+    def has_unsaved_changes(self) -> bool:
+        """True while something typed is not in the file yet."""
+        return self._dirty or self._title_changed
+
     def commit(self) -> bool:
         """Save unsaved changes and sync the file name; returns False when writing failed."""
-        if self.path is None or not (self._dirty or self._title_changed):
+        if self.path is None or not self.has_unsaved_changes:
             return True
         return self.save(rename=True)
 
@@ -298,8 +311,10 @@ class PoemSheet(SheetMarksMixin, QFrame):
         poem = self.current_poem()
         if self._dirty:
             try:
+                self.keep_outside_version()
                 self._create_backup()
                 write_poem(self.path, poem)
+                self.remember_disk(poem)
             except Exception as error:
                 QMessageBox.critical(QApplication.activeWindow(), "Не удалось сохранить", str(error))
                 return False
