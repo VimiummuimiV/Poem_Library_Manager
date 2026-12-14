@@ -10,6 +10,7 @@ from PyQt6.QtWidgets import (
     QAbstractItemView,
     QComboBox,
     QHBoxLayout,
+    QHeaderView,
     QLabel,
     QMessageBox,
     QSplitter,
@@ -27,6 +28,7 @@ from components.reading_shortcuts import LEAVE_KEYS, NEXT_KEYS, PREVIOUS_KEYS, a
 from components.scroll_link import ScrollLink
 from components.toast import ToastKind
 from components.zoom_shortcuts import add_zoom_shortcuts
+from core.models import PoemDocument
 from core.storage.batch_edit import BatchReview, FileChange
 from core.storage.poem_files import read_poem
 from core.text.text_diff import Change, changes_between
@@ -36,7 +38,8 @@ from themes.theme import theme_manager
 from ui.library.sheet.poem_sheet import PoemSheet
 from ui.library.sheet.sheet_area import SheetArea
 
-_LIST_WIDTH = 290
+_LIST_WIDTH = 380
+_MANUAL_COLUMN = 2
 _REFRESH_DELAY_MS = 300
 # As in the reading mode; with Ctrl the letters of turning and scrolling work in the text too, where a bare one types.
 _NEXT_CHANGE_KEY = "Ctrl+N"
@@ -54,6 +57,12 @@ def _kinds(change: FileChange) -> str:
     parts = (("имя", change.renamed), ("название", change.title_changed), ("текст", change.text_changed))
     kinds = [kind for kind, present in parts if present]
     return ", ".join(kinds) or "оформление"
+
+
+def _manual_kinds(change: FileChange, poem: PoemDocument) -> str:
+    """Say what was edited by hand: how the poem differs from the one the batch change wrote."""
+    parts = (("название", poem.title != change.poem.title), ("текст", poem.body != change.poem.body))
+    return ", ".join(kind for kind, present in parts if present)
 
 
 def _difference_html(old: str, new: str, removed: str, added: str) -> tuple[str, str]:
@@ -88,6 +97,7 @@ class ReviewPage(QWidget):
         self._review: BatchReview | None = None
         self._shown: list[FileChange] = []
         self._current: FileChange | None = None
+        self._manual: dict[Path, str] = {}  # by the backup copy, which a rename keeps
         self._touched = False
         self._is_fitted = False
         self._changes: list[Change] = []
@@ -100,10 +110,14 @@ class ReviewPage(QWidget):
         self._summary.setWordWrap(True)
         self._filter = QComboBox()
         self._files = QTreeWidget()
-        self._files.setHeaderLabels(["Файл", "Что изменено"])
+        self._files.setHeaderLabels(["Файл", "Пакетом", "Вручную"])
         self._files.setRootIsDecorated(False)
         self._files.setUniformRowHeights(True)
-        self._files.setColumnWidth(0, 210)
+        header = self._files.header()
+        header.setStretchLastSection(False)
+        header.setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
+        for column in (1, _MANUAL_COLUMN):
+            header.setSectionResizeMode(column, QHeaderView.ResizeMode.ResizeToContents)
         self._files.setVerticalScrollMode(QAbstractItemView.ScrollMode.ScrollPerPixel)
         AutoScroller(self._files)
         folder_button = IconButton("fill/folder-open-fill.svg", "Папка с копиями оригиналов")
@@ -229,6 +243,7 @@ class ReviewPage(QWidget):
         """Show the result of a batch change, starting with its first file."""
         self._review = review
         self._touched = False
+        self._manual.clear()
         self._summary.setText(
             f"Изменено файлов: {len(review.changes)} из {review.total} за {review.elapsed}. "
             "Копии оригиналов хранятся в папке backups, пока не будет следующего изменения."
@@ -309,7 +324,8 @@ class ReviewPage(QWidget):
         with QSignalBlocker(self._files):
             self._files.clear()
             for change in self._shown:
-                item = QTreeWidgetItem([change.new_path.name, _kinds(change)])
+                manual = self._manual.get(change.backup, "")
+                item = QTreeWidgetItem([change.new_path.name, _kinds(change), manual])
                 item.setToolTip(0, str(change.new_path))
                 self._files.addTopLevelItem(item)
         if self._shown:
@@ -318,6 +334,7 @@ class ReviewPage(QWidget):
     def _on_file_changed(self, item: QTreeWidgetItem | None, previous: QTreeWidgetItem | None) -> None:
         if item is None:
             return
+        self._mark_manual_edits()  # the delayed refresh may not have run for the poem being left
         if not self.commit():
             with QSignalBlocker(self._files):
                 self._files.setCurrentItem(previous)
@@ -372,7 +389,23 @@ class ReviewPage(QWidget):
         self._after_area.set_dimmed(self._after, unchanged)
         for button in (self._revert_button, self._previous_change_button, self._next_change_button):
             button.setEnabled(not unchanged)
+        self._mark_manual_edits()
         self._show_marks()
+
+    def _current_item(self) -> QTreeWidgetItem | None:
+        """The row of the poem on the sheets; the selected row is already another one while this one is being left."""
+        if self._current not in self._shown:
+            return None
+        return self._files.topLevelItem(self._shown.index(self._current))
+
+    def _mark_manual_edits(self) -> None:
+        """Show in the list what was edited by hand in the poem on the right; nothing once the edits are undone."""
+        item = self._current_item()
+        if item is None or self._after.path != self._current.new_path:
+            return
+        manual = _manual_kinds(self._current, self._after.current_poem())
+        self._manual[self._current.backup] = manual
+        item.setText(_MANUAL_COLUMN, manual)
 
     def _show_marks(self) -> None:
         """Mark the changes on both sheets; the one the cursor of the poem on the right is on stands out."""
@@ -442,7 +475,7 @@ class ReviewPage(QWidget):
         for changes in (self._review.changes, self._shown):
             changes[:] = [renamed if change is self._current else change for change in changes]
         self._current = renamed
-        item = self._files.currentItem()
+        item = self._current_item()
         item.setText(0, new.name)
         item.setToolTip(0, str(new))
         self._refresh_marks()
