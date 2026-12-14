@@ -9,7 +9,7 @@ from pathlib import Path
 
 from spylls.hunspell import Dictionary
 
-from core.state.json_state import JsonState
+from core.storage.word_files import read_words, words_stamps, write_words
 from core.text.diacritics import CEDILLA_TO_COMMA
 from core.text.homoglyphs import has_mixed_scripts, unmixed
 from core.text.rich_edit import Edit
@@ -83,8 +83,9 @@ class SpellChecker:
     def __init__(self):
         self._dictionary: Dictionary | None = None
         self.base_path: Path | None = None  # where the dictionary was loaded from, for a process that loads it too
-        self._words = JsonState("personal_words.json")
-        self._added: set[str] | None = None
+        self._library: Path | None = None  # the added words lie in its folder
+        self._words_stamps: dict = {}
+        self._added: set[str] = set()
         self._ignored: set[str] = set()
         self.accepted_version = 0  # grows when the accepted words change, for what is counted from them
         self._suggestion_cache: dict[str, list[str]] = {}
@@ -175,7 +176,7 @@ class SpellChecker:
     def is_accepted(self, word: str) -> bool:
         """True for a word the user added to the dictionary or skipped."""
         folded = _normalized(word).casefold()
-        return folded in self._ignored or folded in self._added_set()
+        return folded in self._ignored or folded in self._added
 
     def autocorrection_before(self, text: str) -> tuple[int, int, str] | None:
         """Return the correction and its range when text ends with one complete word."""
@@ -253,15 +254,25 @@ class SpellChecker:
             self._suggestion_cache[word] = list(islice(suggestions, _MAXIMUM_SUGGESTIONS))
         return self._suggestion_cache[word]
 
-    def added_words(self) -> list[str]:
-        """Return the words the user added to the dictionary, sorted."""
-        return self._words.get("words", [])
+    def use_library(self, root: Path) -> None:
+        """Take the added words of a library folder; words added from now on are written there."""
+        self._library = root
+        self.reload_words()
 
-    def _added_set(self) -> set[str]:
-        """The added words for lookups: every misspelled word of every poem asks, a list is too slow."""
-        if self._added is None:
-            self._added = set(self.added_words())
-        return self._added
+    def reload_words(self) -> bool:
+        """Read the added words again when a word file was written; True when the words changed."""
+        if self._library is None:
+            return False
+        stamps = words_stamps(self._library)
+        if stamps == self._words_stamps:
+            return False
+        self._words_stamps = stamps
+        words = read_words(self._library)
+        if words == self._added:
+            return False
+        self._added = words
+        self._forget_accepted()
+        return True
 
     def add_word(self, word: str) -> None:
         """Remember a word as correct."""
@@ -269,15 +280,19 @@ class SpellChecker:
 
     def add_words(self, words: list[str]) -> None:
         """Remember several words as correct."""
-        self._words.set("words", sorted({*self.added_words(), *(word.casefold() for word in words)}))
-        self._added = None
-        self.accepted_version += 1
-        self._quick_suggestion_cache.clear()
-        self._autocorrections.clear()
+        added = {word.casefold() for word in words}
+        if self._library is not None:
+            write_words(self._library, added)
+        self._added |= added
+        self._forget_accepted()
 
     def ignore_word(self, word: str) -> None:
         """Accept a word until the application closes."""
         self._ignored.add(word.casefold())
+        self._forget_accepted()
+
+    def _forget_accepted(self) -> None:
+        """Drop what was worked out with the accepted words of before."""
         self.accepted_version += 1
         self._quick_suggestion_cache.clear()
         self._autocorrections.clear()

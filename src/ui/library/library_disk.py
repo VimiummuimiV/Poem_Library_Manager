@@ -8,6 +8,7 @@ from PyQt6.QtWidgets import QApplication, QLineEdit
 from core.storage.collection_files import is_collection
 from core.storage.library_files import poem_stamps
 from core.storage.poem_files import read_poem
+from core.text.spelling import spell_checker
 
 # more changes at once are read by the index worker, in other processes
 _MAXIMUM_READ_HERE = 10
@@ -27,6 +28,7 @@ class LibraryDiskMixin:
 
     def check_disk_changes(self) -> None:
         """Bring the open poems, the tree and the marks in line with the files written or removed since the last look."""
+        self._follow_words()
         self._follow_open_files()
         stamps = poem_stamps(self.tree.library.root)
         known = self.disk_stamps
@@ -57,6 +59,11 @@ class LibraryDiskMixin:
             or QApplication.activePopupWidget()
             or QApplication.mouseButtons() != Qt.MouseButton.NoButton
         )
+
+    def _follow_words(self) -> None:
+        if spell_checker.reload_words():  # words added on another computer
+            self.editor.refresh_spelling()
+            self.apply_index()
 
     def _follow_open_files(self) -> None:
         gone = [

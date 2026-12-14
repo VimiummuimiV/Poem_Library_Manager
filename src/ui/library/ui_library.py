@@ -32,6 +32,7 @@ from core.storage.library_index import LibraryIndex, moved_path
 from core.storage.numbering import name_part, retitle_to_name
 from core.storage.poem_files import POEM_SUFFIX, read_poem
 from core.text.search import SearchResults
+from core.text.spelling import spell_checker
 from core.workers.duplicate_worker import DuplicateWorker
 from core.workers.index_worker import READING_STATUS, IndexWorker
 from helpers.files import move_to_trash
@@ -263,6 +264,7 @@ class LibraryPage(
         root.mkdir(parents=True, exist_ok=True)
         self._root = root
         self._path_label.set_full_text(str(root))
+        spell_checker.use_library(root)
         self.editor.set_root(root)
         self.tree.set_root(root)
         self.rebuild_index()

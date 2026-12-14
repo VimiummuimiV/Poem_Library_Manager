@@ -11,6 +11,7 @@ from pathlib import Path
 from core.state import collection_sources
 from core.storage.collection_files import CollectionOptions, is_collection
 from core.storage.library_files import list_folders, list_poems
+from core.storage.word_files import read_words, write_words
 from core.text.spelling import spell_checker
 from helpers.files import portable_path, unique_path
 
@@ -53,7 +54,7 @@ def export_library(root: Path, target: Path) -> int:
         "created": datetime.now().isoformat(timespec="seconds"),
         "folders": folders,
         "collections": recipes,
-        "words": spell_checker.added_words(),
+        "words": sorted(read_words(root)),
     }
     with zipfile.ZipFile(target, "w", zipfile.ZIP_STORED) as archive:  # DOCX files are compressed already
         archive.writestr(_MANIFEST, json.dumps(manifest, ensure_ascii=False, indent=2))
@@ -113,7 +114,10 @@ def import_library(source: Path, target: Path, on_conflict: str) -> tuple[int, i
             destination.write_bytes(archive.read(name))
             written += 1
     _restore_recipes(manifest["collections"], target, renamed)
-    spell_checker.add_words(manifest.get("words", []))
+    words = set(manifest.get("words", []))
+    if words:
+        write_words(target, words)
+        spell_checker.reload_words()  # the target may be the library that is open
     return written, skipped
 
 
