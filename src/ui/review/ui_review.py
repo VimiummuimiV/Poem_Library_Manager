@@ -44,13 +44,15 @@ _PREVIOUS_CHANGE_KEY = "Ctrl+P"
 _FILTERS = (
     ("Все файлы", lambda change: True),
     ("Изменено имя файла", lambda change: change.renamed),
+    ("Изменено название", lambda change: change.title_changed),
     ("Изменён текст", lambda change: change.text_changed),
-    ("Только оформление", lambda change: not change.renamed and not change.text_changed),
+    ("Только оформление", lambda change: not (change.renamed or change.title_changed or change.text_changed)),
 )
 
 
 def _kinds(change: FileChange) -> str:
-    kinds = [kind for kind, present in (("имя", change.renamed), ("текст", change.text_changed)) if present]
+    parts = (("имя", change.renamed), ("название", change.title_changed), ("текст", change.text_changed))
+    kinds = [kind for kind, present in parts if present]
     return ", ".join(kinds) or "оформление"
 
 

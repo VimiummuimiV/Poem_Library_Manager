@@ -33,7 +33,8 @@ class FileChange(NamedTuple):
     new_path: Path
     poem: PoemDocument
     backup: Path
-    text_changed: bool
+    title_changed: bool
+    text_changed: bool  # the body only: the title is a change of its own
 
     @property
     def renamed(self) -> bool:
@@ -82,5 +83,5 @@ def edit_file(
     backup = backup_file(path, root, backup_folder)
     if changed != poem:
         write_poem(path, changed)
-    text_changed = (changed.title, changed.body) != (poem.title, poem.body)
-    return FileChange(path, rename_entry(path, stem), changed, backup, text_changed)
+    title_changed, text_changed = changed.title != poem.title, changed.body != poem.body
+    return FileChange(path, rename_entry(path, stem), changed, backup, title_changed, text_changed)

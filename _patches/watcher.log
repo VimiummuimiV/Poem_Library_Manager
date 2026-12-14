@@ -50,3 +50,16 @@
 [2026-12-13 21:35:07] Archive detected: Poem_Library_Manager_changes.zip
 [2026-12-13 21:35:09] Successfully extracted: Poem_Library_Manager_changes.zip
 [2026-12-13 21:35:09] Source ZIP deleted: Poem_Library_Manager_changes.zip
+
+[2026-12-14  9:57:27.08] Watcher launcher started.
+[2026-12-14 09:57:27] ZIP patch watcher started.
+[2026-12-14 09:57:27] Project: D:\Dev\Poem_Library_Manager
+[2026-12-14 09:57:27] Patch folder: D:\Dev\Poem_Library_Manager\_patches
+[2026-12-14 09:57:27] Place ZIP patches directly in the _patches folder.
+[2026-12-14 09:57:27] ZIP files in the project root and other folders are ignored.
+[2026-12-14 09:57:27] A patch ZIP is deleted only after successful extraction.
+[2026-12-14 09:57:27] Press Ctrl+C to stop the watcher.
+[2026-12-14 09:57:27] Log file: D:\Dev\Poem_Library_Manager\_patches\watcher.log
+[2026-12-14 09:57:27] Archive detected: Poem_Library_Manager_changes.zip
+[2026-12-14 09:57:29] Successfully extracted: Poem_Library_Manager_changes.zip
+[2026-12-14 09:57:29] Source ZIP deleted: Poem_Library_Manager_changes.zip
