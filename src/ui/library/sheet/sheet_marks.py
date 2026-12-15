@@ -176,7 +176,7 @@ class SheetMarksMixin:
                 mark.format.setFontUnderline(not text[start:end].strip())  # a space is hard to see without a line
                 fine.append(mark)
             else:
-                gaps.extend(self._gap_marks(start, text, colors.character))
+                gaps.extend(self._gap_marks(min(start, len(text)), text, colors.character))
         self.changed_marks = lines + words + fine + gaps
         self.show_marks()
 

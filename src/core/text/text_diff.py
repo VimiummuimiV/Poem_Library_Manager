@@ -5,7 +5,8 @@ from difflib import SequenceMatcher
 from typing import NamedTuple
 
 _TOKEN = re.compile(r"\w+|\s+|[^\w\s]")
-_MINIMUM_SIMILARITY = 0.5  # below it the words are other words, and the whole change is what differs
+_MINIMUM_SIMILARITY = 0.5  # below it the words (or the lines) are other ones, and the whole change is what differs
+_MAXIMUM_PAIRINGS = 400  # lines of a replaced block that are compared with each other, at most
 
 
 class Change(NamedTuple):
@@ -69,6 +70,54 @@ def characters_in(old: str, new: str, change: Change) -> list[Change]:
     ]
 
 
+def _line_similarity(old: str, new: str) -> float:
+    """How much two lines resemble each other; 0 when they are other lines."""
+    ratio = SequenceMatcher(None, old, new, autojunk=False).ratio()
+    return ratio if ratio >= _MINIMUM_SIMILARITY else 0.0
+
+
+def _aligned_lines(old_block: list[str], new_block: list[str]) -> list[tuple[int | None, int | None]]:
+    """Pair the lines of a replaced block by resemblance, in their order; a line with no partner is paired with None.
+
+    A big block is paired by position: looking for the best partners takes too long.
+    """
+    old_count, new_count = len(old_block), len(new_block)
+    if old_count * new_count > _MAXIMUM_PAIRINGS:
+        paired = min(old_count, new_count)
+        return (
+            [(offset, offset) for offset in range(paired)]
+            + [(offset, None) for offset in range(paired, old_count)]
+            + [(None, offset) for offset in range(paired, new_count)]
+        )
+    similarity = [[_line_similarity(old, new) for new in new_block] for old in old_block]
+    best = [[0.0] * (new_count + 1) for _ in range(old_count + 1)]  # the best total of the lines from here on
+    for old_line in range(old_count - 1, -1, -1):
+        for new_line in range(new_count - 1, -1, -1):
+            score = similarity[old_line][new_line]
+            together = best[old_line + 1][new_line + 1] + score if score else 0.0
+            best[old_line][new_line] = max(together, best[old_line + 1][new_line], best[old_line][new_line + 1])
+    pairs, old_line, new_line = [], 0, 0
+    while old_line < old_count or new_line < new_count:
+        if old_line == old_count:
+            pairs.append((None, new_line))
+            new_line += 1
+        elif new_line == new_count:
+            pairs.append((old_line, None))
+            old_line += 1
+        elif similarity[old_line][new_line] and best[old_line][new_line] == (
+            best[old_line + 1][new_line + 1] + similarity[old_line][new_line]
+        ):
+            pairs.append((old_line, new_line))
+            old_line, new_line = old_line + 1, new_line + 1
+        elif best[old_line][new_line] == best[old_line + 1][new_line]:
+            pairs.append((old_line, None))
+            old_line += 1
+        else:
+            pairs.append((None, new_line))
+            new_line += 1
+    return pairs
+
+
 def changes_between(old: str, new: str) -> list[Change]:
     """Return the changes from the old text to the new one, in the order of the text."""
     old_lines, new_lines = old.split("\n"), new.split("\n")
@@ -79,29 +128,19 @@ def changes_between(old: str, new: str) -> list[Change]:
     ).get_opcodes():
         if tag == "equal":
             continue
-        paired = min(old_last - old_first, new_last - new_first)
-        for offset in range(paired):
-            old_line, new_line = old_first + offset, new_first + offset
-            found += _changes_in_line(
-                old_lines[old_line], old_starts[old_line], new_lines[new_line], new_starts[new_line]
-            )
-        # a line the other text has no partner for is a change as a whole
-        for line in range(old_first + paired, old_last):
-            found.append(
-                Change(
-                    old_starts[line],
-                    old_starts[line] + len(old_lines[line]),
-                    new_starts[new_first + paired],
-                    new_starts[new_first + paired],
+        old_done = new_done = 0  # the lines of the block passed so far
+        for old_offset, new_offset in _aligned_lines(old_lines[old_first:old_last], new_lines[new_first:new_last]):
+            if old_offset is not None and new_offset is not None:
+                old_line, new_line = old_first + old_offset, new_first + new_offset
+                found += _changes_in_line(
+                    old_lines[old_line], old_starts[old_line], new_lines[new_line], new_starts[new_line]
                 )
-            )
-        for line in range(new_first + paired, new_last):
-            found.append(
-                Change(
-                    old_starts[old_first + paired],
-                    old_starts[old_first + paired],
-                    new_starts[line],
-                    new_starts[line] + len(new_lines[line]),
-                )
-            )
+            elif new_offset is None:  # a line the other text has no partner for is a change as a whole
+                line, place = old_first + old_offset, new_starts[new_first + new_done]
+                found.append(Change(old_starts[line], old_starts[line] + len(old_lines[line]), place, place))
+            else:
+                line, place = new_first + new_offset, old_starts[old_first + old_done]
+                found.append(Change(place, place, new_starts[line], new_starts[line] + len(new_lines[line])))
+            old_done += old_offset is not None
+            new_done += new_offset is not None
     return found
