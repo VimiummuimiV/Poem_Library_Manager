@@ -1,6 +1,8 @@
 """Reading and writing one poem as a DOCX file, keeping the text formatting."""
 
 import gc
+import re
+from dataclasses import replace
 from pathlib import Path
 
 from docx import Document
@@ -39,6 +41,15 @@ _STYLE_KEY_TAGS = frozenset(
 )
 # the text of a run as `Run.text` of python-docx reads it, which compiles this query anew on every call
 _RUN_CONTENT = etree.XPath("w:br | w:cr | w:noBreakHyphen | w:ptab | w:t | w:tab", namespaces=nsmap)
+_PAGE_BREAKS = etree.XPath("w:r/w:br[@w:type='page'] | w:hyperlink/w:r/w:br[@w:type='page']", namespaces=nsmap)
+_BREAK_TAG = qn("w:br")
+_BREAK_TYPE = qn("w:type")
+_PAGE_BREAK_BEFORE = qn("w:pageBreakBefore")
+_KEEP_LINES = qn("w:keepLines")
+_VALUE = qn("w:val")
+_OFF_VALUES = ("0", "false", "off")
+_PAGE_BREAK = "\f"  # a page break inside the text of a run
+_LINE_PARTS = re.compile("([\n\f])")
 STANZA_GAP = Pt(12)
 _TWIPS_PER_CM = 1440 / 2.54
 _TWIPS_PER_MM = 1440 / 25.4
@@ -121,38 +132,75 @@ def _cached_style(run, font_family: str, font_size: float, styles: dict[tuple, T
     return style
 
 
+def _is_on(element) -> bool:
+    return element is not None and element.get(_VALUE, "true") not in _OFF_VALUES
+
+
+def _paragraph_properties(paragraph) -> tuple[bool, bool]:
+    """Whether the paragraph itself starts a page and whether its lines are kept together."""
+    properties = paragraph._p.pPr
+    if properties is None:
+        return False, False
+    return _is_on(properties.find(_PAGE_BREAK_BEFORE)), _is_on(properties.find(_KEEP_LINES))
+
+
+def _run_text_with_breaks(run) -> str:
+    """The text of a run with every page break written as a form feed."""
+    return "".join(
+        _PAGE_BREAK if item.tag == _BREAK_TAG and item.get(_BREAK_TYPE) == "page" else str(item)
+        for item in _RUN_CONTENT(run._r)
+    )
+
+
 def _paragraph_lines(
     paragraph, font_family: str, font_size: float, styles: dict[tuple, TextStyle]
-) -> tuple[list[Line], bool]:
+) -> tuple[list[Line], bool, bool]:
+    """The lines of a paragraph, whether it has text and whether a page break ends it."""
     alignment = _ALIGNMENT_NAMES.get(paragraph.alignment, "")
+    starts_page, keeps_together = _paragraph_properties(paragraph)
+    has_breaks = bool(_PAGE_BREAKS(paragraph._p))
     lines: list[list[Run]] = []
+    page_starts: list[bool] = []  # per finished line: a page starts with it
     current_runs: list[Run] = []
     has_text = False
+    ends_with_break = False
 
     for item in paragraph.iter_inner_content():
         runs = item.runs if isinstance(item, Hyperlink) else (item,)
         for run in runs:
-            text = "".join(map(str, _RUN_CONTENT(run._r)))
+            text = _run_text_with_breaks(run) if has_breaks else "".join(map(str, _RUN_CONTENT(run._r)))
             if not text:
                 continue
             has_text = has_text or bool(text.strip())
             style = _cached_style(run, font_family, font_size, styles)
-            if "\n" not in text:
+            if "\n" not in text and _PAGE_BREAK not in text:
                 current_runs.append(Run(text, style))
+                ends_with_break = False
                 continue
-            parts = text.split("\n")
-            if parts[0]:
-                current_runs.append(Run(parts[0], style))
-            for part in parts[1:]:
-                lines.append(current_runs)
-                current_runs = []
-                if part:
+            for part in _LINE_PARTS.split(text):
+                if part == "\n":
+                    lines.append(current_runs)
+                    page_starts.append(starts_page)
+                    current_runs, starts_page = [], False
+                elif part == _PAGE_BREAK:
+                    if current_runs:
+                        lines.append(current_runs)
+                        page_starts.append(starts_page)
+                        current_runs = []
+                    starts_page = ends_with_break = True
+                elif part:
                     current_runs.append(Run(part, style))
+                    ends_with_break = False
 
     if not has_text:
-        return [], False
-    lines.append(current_runs)
-    return [Line(_strip_end(runs), alignment) for runs in lines], True
+        return [], False, ends_with_break
+    if not (ends_with_break and not current_runs):
+        lines.append(current_runs)
+        page_starts.append(starts_page)
+    result = [Line(_strip_end(runs), alignment, starts) for runs, starts in zip(lines, page_starts)]
+    if not keeps_together:
+        result[0] = replace(result[0], split_allowed=True)
+    return result, True, ends_with_break
 
 
 def _strip_end(runs: list[Run]) -> tuple[Run, ...]:
@@ -182,16 +230,24 @@ def body_lines(paragraphs, font_family: str, font_size: float) -> list[Line]:
     lines: list[Line] = []
     styles: dict[tuple, TextStyle] = {}
     gap_pending = False
+    break_pending = False  # a page break ended the paragraph before: the next line starts the page
     for paragraph in paragraphs:
-        paragraph_lines, has_text = _paragraph_lines(paragraph, font_family, font_size, styles)
+        paragraph_lines, has_text, ends_with_break = _paragraph_lines(paragraph, font_family, font_size, styles)
         if gap_pending:
             lines.append(Line())
         if has_text:
+            if break_pending:
+                paragraph_lines[0] = replace(paragraph_lines[0], page_break=True)
             lines.extend(paragraph_lines)
             gap_pending = bool(paragraph.paragraph_format.space_after)
-        else:
-            lines.append(Line())
+            break_pending = ends_with_break
+        elif ends_with_break:  # a paragraph of only a page break stays on its page
             gap_pending = False
+            break_pending = True
+        else:
+            lines.append(Line(page_break=break_pending or _paragraph_properties(paragraph)[0]))
+            gap_pending = False
+            break_pending = False
     return _trimmed(lines)
 
 
@@ -250,7 +306,10 @@ def _write_run(paragraph, run: Run):
 
 def _write_paragraph(document, lines: list[Line]):
     paragraph = document.add_paragraph()
-    paragraph.paragraph_format.keep_together = True  # a stanza is not torn apart by a page break
+    if not lines[0].split_allowed:
+        paragraph.paragraph_format.keep_together = True  # a stanza is not torn apart by a page break
+    if lines[0].page_break:
+        paragraph.paragraph_format.page_break_before = True
     if lines[0].alignment:
         paragraph.alignment = _ALIGNMENTS[lines[0].alignment]
     for number, line in enumerate(lines):
@@ -262,15 +321,23 @@ def _write_paragraph(document, lines: list[Line]):
 
 
 def write_body(document, lines: list[Line]) -> None:
-    """One paragraph per stanza, split where the alignment changes; the first empty line is the stanza gap."""
+    """One paragraph per stanza, split where the alignment changes or a page starts; the first empty line is the stanza
+    gap.
+    """
     group: list[Line] = []
     gap_used = False
     for line in _trimmed(lines):
+        if line.page_break and group:  # no gap at the end of the page before
+            _write_paragraph(document, group)
+            group = []
         if line.text:
             if group and group[0].alignment != line.alignment:
                 _write_paragraph(document, group)
                 group = []
             group.append(line)
+            gap_used = False
+        elif line.page_break:
+            document.add_paragraph().paragraph_format.page_break_before = True
             gap_used = False
         elif group:
             _write_paragraph(document, group).paragraph_format.space_after = STANZA_GAP

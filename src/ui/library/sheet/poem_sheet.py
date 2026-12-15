@@ -407,6 +407,7 @@ class PoemSheet(SheetMarksMixin, SheetDiskMixin, QFrame):
         self.title_edit.setEnabled(editable)
         self.title_edit.setReadOnly(False)
         self.body_edit.setReadOnly(not editable)
+        self.body_edit.page_breaks_allowed = not self.is_plain_text
         self.title_edit.corrections_allowed = self.body_edit.corrections_allowed = False
         self.body_edit.set_hint(_BODY_HINT if editable else "")
 

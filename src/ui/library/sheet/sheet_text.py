@@ -2,12 +2,14 @@
 
 import re
 from collections.abc import Callable
+from functools import partial
 
 from PyQt6.QtCore import QPoint, QRect, QRectF, Qt, pyqtSignal
 from PyQt6.QtGui import QColor, QFont, QPainter, QTextBlock, QTextCharFormat, QTextCursor
 from PyQt6.QtWidgets import QMenu, QTextEdit
 
 from components.hotkeys import CONTROL, event_matches_modifier_key
+from components.icon_button import load_icon
 from components.suggestion_loader import SuggestionLoader
 from core.text.capitalization import CAPITALIZE_PARAGRAPHS, should_capitalize
 from core.text.cleanup import is_surplus_space, spaces_before_mark, tidy
@@ -23,17 +25,20 @@ from settings.config import config
 from themes.theme import theme_manager
 from ui.library.sheet.diacritic_inputs import DiacriticCycle, apply_diacritic, is_diacritic_key, may_correct
 from ui.library.rich_text import replace_range
-from ui.library.sheet.page_layout import PagedTextLayout
+from ui.library.sheet.page_layout import PagedTextLayout, Transfer
+from ui.library.sheet.page_markers import PageMarkers
 from ui.library.sheet.rounded_marks import paint_rounded, text_span_rects
+from ui.library.sheet.sheet_breaks import SheetBreaksMixin
 from ui.library.sheet.spell_highlighter import SpellHighlighter
 from ui.library.sheet.spelling_menu import add_edit_actions, add_spelling_actions
 
 _DASH_SEPARATORS = " \r"
 _TYPED_DASH = re.compile(r"(?:^|[ \t])-$")
 _DELETE_KEYS = (Qt.Key.Key_Backspace, Qt.Key.Key_Delete)
+_ENTER_KEYS = (Qt.Key.Key_Return, Qt.Key.Key_Enter)
 
 
-class SheetTextEdit(QTextEdit):
+class SheetTextEdit(SheetBreaksMixin, QTextEdit):
     """A borderless text edit laid out in pages as tall as its text; the view around it does the scrolling."""
 
     focused = pyqtSignal()
@@ -55,6 +60,31 @@ class SheetTextEdit(QTextEdit):
         self._suggestions = SuggestionLoader(self)
         self.highlighter = SpellHighlighter(self)
         self._layout.documentSizeChanged.connect(lambda _size: self.height_changed.emit())
+        self._page_breaks_allowed = True  # a plain text file cannot keep a page break
+        self._markers = PageMarkers(self.viewport())
+        self._markers.activated.connect(self.change_transfer)
+        # queued: the layout reports in the middle of an edit, and the buttons are made after it
+        self._layout.transfers_changed.connect(self.show_page_markers, Qt.ConnectionType.QueuedConnection)
+
+    @property
+    def transfers(self) -> list[Transfer]:
+        """The pages that start by a break of the writer or by a stanza kept whole."""
+        return self._layout.transfers
+
+    @property
+    def page_breaks_allowed(self) -> bool:
+        """False for a text whose file cannot keep page breaks; it has no break key and no margin buttons."""
+        return self._page_breaks_allowed
+
+    @page_breaks_allowed.setter
+    def page_breaks_allowed(self, allowed: bool) -> None:
+        self._page_breaks_allowed = allowed
+        self.show_page_markers()
+
+    def setReadOnly(self, read_only: bool) -> None:
+        """Lock or unlock typing; a locked text has no margin buttons."""
+        super().setReadOnly(read_only)
+        self.show_page_markers()
 
     @property
     def page_count(self) -> int:
@@ -163,7 +193,7 @@ class SheetTextEdit(QTextEdit):
         self.highlighter.rehighlightBlock(self.textCursor().block())
 
     def keyPressEvent(self, event):
-        """Diacritic key, Tab and formatting hotkeys; autocorrection after a word is finished."""
+        """Diacritic key, Tab, page break and formatting hotkeys; autocorrection after a word is finished."""
         if is_diacritic_key(event) and may_correct(self):
             apply_diacritic(self, self._diacritic_cycle)
             return
@@ -186,6 +216,8 @@ class SheetTextEdit(QTextEdit):
         if event.key() == Qt.Key.Key_Tab and self.textCursor().hasSelection():
             self._move_lines(indent_edits)
             return
+        if self._handle_break_keys(event):
+            return
         typed = event.text()
         if config.get("live_cleanup") and typed and not self.textCursor().hasSelection():
             before = self._text_before_cursor()
@@ -200,13 +232,39 @@ class SheetTextEdit(QTextEdit):
             if not self.textCursor().hasSelection():
                 self.textCursor().insertText(" ")
         had_selection = self.textCursor().hasSelection()
-        super().keyPressEvent(event)
+        if event.key() in _ENTER_KEYS:
+            self._edit_lines(partial(super().keyPressEvent, event))
+        else:
+            super().keyPressEvent(event)
         if typed.isalpha() and not had_selection:
             self._capitalize_typed_letter()
         if event.key() in _DELETE_KEYS:
             self._keep_comma_space(forward=event.key() == Qt.Key.Key_Delete)
         elif typed and typed in WORD_SEPARATORS and not self._fix_ellipsis(typed):
             self._fix_typing(typed)
+
+    def _handle_break_keys(self, event) -> bool:
+        """Ctrl+Enter starts a page; Backspace at the start of a line that starts one takes the break; True when done."""
+        modifiers = event.modifiers() & ~Qt.KeyboardModifier.KeypadModifier
+        if event.key() in _ENTER_KEYS and modifiers == CONTROL:
+            if self.page_breaks_allowed:
+                self.insert_page_break()
+                self._fix_typing("\r")
+            return True
+        return (
+            event.key() == Qt.Key.Key_Backspace
+            and modifiers == Qt.KeyboardModifier.NoModifier
+            and self.remove_break_before_cursor()
+        )
+
+    def _edit_lines(self, edit: Callable[[], None]) -> None:
+        """Run an edit that may break lines as one undo step; the lines it makes do not keep the flags they copied."""
+        first = self.document().findBlock(self.textCursor().selectionStart()).blockNumber()
+        guard = self.textCursor()
+        guard.beginEditBlock()
+        edit()
+        self.drop_copied_flags(first)
+        guard.endEditBlock()
 
     def insertFromMimeData(self, source):
         """Paste plain text, put right by the fixes chosen for typing."""
@@ -216,9 +274,8 @@ class SheetTextEdit(QTextEdit):
         text = source.text().replace("\r\n", "\n")
         if config.get("auto_comma_space"):
             text = apply_to_text(text, comma_edits)
-        self.insertPlainText(
-            tidy(text, mixed_letters=config.get("fix_mixed_letters"), spaces=config.get("live_cleanup"))
-        )
+        tidied = tidy(text, mixed_letters=config.get("fix_mixed_letters"), spaces=config.get("live_cleanup"))
+        self._edit_lines(partial(self.insertPlainText, tidied))
 
     def contextMenuEvent(self, event):
         """Replacements for the selected letter or the clicked word, then the usual editing actions."""
@@ -242,6 +299,9 @@ class SheetTextEdit(QTextEdit):
             self.textCursor().hasSelection(),
             self.canPaste(),
         )
+        if self.page_breaks_allowed and not self.isReadOnly():
+            menu.addSeparator()
+            menu.addAction(load_icon("line/page-break-line.svg"), "Разрыв страницы\tCtrl+Enter", self.insert_page_break)
         menu.exec(event.globalPos())
         self._suggestions.cancel()  # the menu is gone: a late answer is not for it
 

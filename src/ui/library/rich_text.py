@@ -8,6 +8,8 @@ from core.models import Line, PoemDocument, Run, TextStyle
 from core.text.rich_edit import EditFinder
 
 _LINE_SEPARATOR = "\u2028"
+_SPLIT_ALLOWED = QTextFormat.Property.UserProperty + 1  # the stanza starting with the line may be torn between pages
+_PAGE_BREAK = QTextFormat.PageBreakFlag.PageBreak_AlwaysBefore
 _ALIGNMENTS = {
     "left": Qt.AlignmentFlag.AlignLeft,
     "center": Qt.AlignmentFlag.AlignHCenter,
@@ -52,6 +54,27 @@ def _text_style(text_format: QTextCharFormat) -> TextStyle:
     )
 
 
+def starts_page(block_format: QTextBlockFormat) -> bool:
+    """True when the line is the first of a page by the writer's will."""
+    return bool(block_format.pageBreakPolicy() & _PAGE_BREAK)
+
+
+def allows_split(block_format: QTextBlockFormat) -> bool:
+    """True when the stanza that starts with the line may be torn between pages."""
+    return block_format.boolProperty(_SPLIT_ALLOWED)
+
+
+def with_flags(block_format: QTextBlockFormat, *, page_break: bool, split_allowed: bool) -> QTextBlockFormat:
+    """Return a copy of the format that starts a page and/or lets its stanza split as told."""
+    result = QTextBlockFormat(block_format)
+    result.setPageBreakPolicy(_PAGE_BREAK if page_break else QTextFormat.PageBreakFlag.PageBreak_Auto)
+    if split_allowed:
+        result.setProperty(_SPLIT_ALLOWED, True)
+    else:
+        result.clearProperty(_SPLIT_ALLOWED)
+    return result
+
+
 def load_lines(edit: QTextEdit, poem: PoemDocument) -> None:
     """Show the lines of a poem with their formatting; the undo history starts empty."""
     font = QFont(poem.font_family)
@@ -67,6 +90,8 @@ def load_lines(edit: QTextEdit, poem: PoemDocument) -> None:
         block_format = QTextBlockFormat()
         if line.alignment:
             block_format.setAlignment(_ALIGNMENTS[line.alignment])
+        if line.page_break or line.split_allowed:
+            block_format = with_flags(block_format, page_break=line.page_break, split_allowed=line.split_allowed)
         if number:
             cursor.insertBlock(block_format, QTextCharFormat())
         else:
@@ -93,7 +118,9 @@ def read_lines(edit: QTextEdit) -> list[Line]:
     lines = []
     block = edit.document().begin()
     while block.isValid():
-        alignment = _alignment_name(block.blockFormat())
+        block_format = block.blockFormat()
+        alignment = _alignment_name(block_format)
+        page_break, split_allowed = starts_page(block_format), allows_split(block_format)
         runs: list[list[Run]] = [[]]
         iterator = block.begin()
         while not iterator.atEnd():
@@ -105,7 +132,8 @@ def read_lines(edit: QTextEdit) -> list[Line]:
                 if text:
                     runs[-1].append(Run(text, style))
             iterator += 1
-        lines.extend(Line(tuple(line_runs), alignment) for line_runs in runs)
+        lines.append(Line(tuple(runs[0]), alignment, page_break, split_allowed))  # the flags are of the first line
+        lines.extend(Line(tuple(line_runs), alignment) for line_runs in runs[1:])
         block = block.next()
     return [] if len(lines) == 1 and not lines[0].runs else lines
 

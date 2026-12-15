@@ -79,8 +79,12 @@ def _fitting_lines(block: Block, start: int, space: float) -> int:
     return count
 
 
-def paginate(blocks: list[Block], page_height: float) -> list[list[_Piece]]:
-    """Place the blocks on pages of the given height between the margins."""
+def paginate(blocks: list[Block], page_height: float, moved: list[int] | None = None) -> list[list[_Piece]]:
+    """Place the blocks on pages of the given height between the margins.
+
+    `moved` collects the blocks that start a page only because the blocks kept with them did not fit: some of
+    their lines would have stayed on the page before.
+    """
     pages: list[list[_Piece]] = [[]]
     bottom = 0.0  # of the last line on the page
     previous = None
@@ -97,6 +101,8 @@ def paginate(blocks: list[Block], page_height: float) -> list[list[_Piece]]:
                 and (block.keep_together or block.keep_next)
                 and top + _kept_height(blocks, index) > page_height + _TOLERANCE
             ):
+                if moved is not None and _fitting_lines(block, 0, page_height - top) > 0:
+                    moved.append(index)
                 pages.append([])
                 top = 0.0  # space before is dropped at the top of a page Word breaks by itself
         start = 0

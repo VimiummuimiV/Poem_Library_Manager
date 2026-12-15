@@ -35,6 +35,17 @@ QFrame#sheetPaper QTextEdit#sheetText {
     selection-color: $selection_text;
 }
 
+/* the buttons in the margin at a transferred page; the card keeps the icon readable on a paper of any color */
+QFrame#sheetPaper QToolButton#pageMarker {
+    background: $card_bg;
+    border: 1px solid $card_border;
+    border-radius: 6px;
+}
+
+QFrame#sheetPaper QToolButton#pageMarker:hover {
+    background: $hover_bg;
+}
+
 QFrame#sheetHeader {
     background: $card_bg;
     border: 1px solid $card_border;

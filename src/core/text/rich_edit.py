@@ -31,7 +31,7 @@ def apply_to_line(line: Line, find_edits: EditFinder) -> Line:
             runs[-1] = Run(runs[-1].text + character, style)
         else:
             runs.append(Run(character, style))
-    return Line(tuple(runs), line.alignment)
+    return replace(line, runs=tuple(runs))
 
 
 def with_fonts(poem: PoemDocument, title_family: str | None, body_family: str | None) -> PoemDocument:
