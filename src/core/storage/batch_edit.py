@@ -27,7 +27,7 @@ def keep_only_backup(folder: Path) -> None:
 
 
 class FileChange(NamedTuple):
-    """What a batch change did to one file: its paths, the poem written and the copy of the original."""
+    """What was done to one file: its paths, the poem written and the copy of the original."""
 
     old_path: Path
     new_path: Path
@@ -35,11 +35,13 @@ class FileChange(NamedTuple):
     backup: Path
     title_changed: bool
     text_changed: bool  # the body only: the title is a change of its own
+    root: Path | None = None  # the library folder of an edit made by hand; a batch change has the one of its review
+    manual_only: bool = False  # edited by hand only: `poem` and `backup` are then the poem before the first edit
 
     @property
     def renamed(self) -> bool:
-        """True when the file name changed, including a change of letter case on Windows."""
-        return str(self.old_path) != str(self.new_path)
+        """True when a batch change changed the file name, including a change of letter case on Windows."""
+        return not self.manual_only and str(self.old_path) != str(self.new_path)
 
 
 class BatchReview(NamedTuple):

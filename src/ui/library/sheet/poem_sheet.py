@@ -18,6 +18,7 @@ from core.storage.library_files import NEW_POEM_NAME, rename_entry
 from core.storage.library_index import moved_path
 from core.storage.numbering import split_number, stem_keeping_number
 from core.storage.poem_files import is_text_file, read_poem, write_poem
+from core.storage.session_edits import session_edits
 from core.text.poem_text import count_selected_lines, detect_language, display_title, file_stem
 from helpers.files import file_stamp
 from settings.config import config
@@ -313,8 +314,10 @@ class PoemSheet(SheetMarksMixin, SheetDiskMixin, QFrame):
             try:
                 self.keep_outside_version()
                 self._create_backup()
+                session_edits.before_write(self.path, self.root)
                 write_poem(self.path, poem)
                 self.remember_disk(poem)
+                session_edits.after_write(self.path, poem)
             except Exception as error:
                 QMessageBox.critical(QApplication.activeWindow(), "Не удалось сохранить", str(error))
                 return False
@@ -484,5 +487,6 @@ class PoemSheet(SheetMarksMixin, SheetDiskMixin, QFrame):
         self._follows_title = True
         if new_path.name != self.path.name:
             old_path, self.path = self.path, new_path
+            session_edits.moved([(old_path, new_path)])
             self.renamed.emit(old_path, new_path)
             self.status_message.emit(f"Файл переименован: {new_path.stem}", ToastKind.INFO)

@@ -1,5 +1,8 @@
-"""The review workspace: the files a batch change touched, each poem before and after, side by side; the one after is editable."""
+"""The workspace of the edits: the files a batch change touched and the files edited by hand in this session, each poem
+before and after, side by side; the one after is editable.
+"""
 
+import os
 from functools import partial
 from html import escape
 from pathlib import Path
@@ -31,6 +34,7 @@ from components.zoom_shortcuts import add_zoom_shortcuts
 from core.models import PoemDocument
 from core.storage.batch_edit import BatchReview, FileChange
 from core.storage.poem_files import read_poem
+from core.storage.session_edits import session_edits
 from core.text.text_diff import Change, changes_between
 from helpers.files import show_in_file_manager
 from helpers.lifetime import run_after_delay
@@ -49,11 +53,17 @@ _FILTERS = (
     ("Изменено имя файла", lambda change: change.renamed),
     ("Изменено название", lambda change: change.title_changed),
     ("Изменён текст", lambda change: change.text_changed),
-    ("Только оформление", lambda change: not (change.renamed or change.title_changed or change.text_changed)),
+    (
+        "Только оформление",
+        lambda change: not (change.manual_only or change.renamed or change.title_changed or change.text_changed),
+    ),
+    ("Только ручные правки", lambda change: change.manual_only),
 )
 
 
 def _kinds(change: FileChange) -> str:
+    if change.manual_only:
+        return ""
     parts = (("имя", change.renamed), ("название", change.title_changed), ("текст", change.text_changed))
     kinds = [kind for kind, present in parts if present]
     return ", ".join(kinds) or "оформление"
@@ -86,7 +96,9 @@ def _marked(text: str, color: str) -> str:
 
 
 class ReviewPage(QWidget):
-    """Every file of the last batch change: the list, and the poem before (copy of the original) and after."""
+    """Every file of the last batch change and every file edited by hand in this session: the list, and the poem before
+    (copy of the original) and after.
+    """
 
     open_requested = pyqtSignal(object)
     files_changed = pyqtSignal()
@@ -95,6 +107,7 @@ class ReviewPage(QWidget):
     def __init__(self, parent=None):
         super().__init__(parent)
         self._review: BatchReview | None = None
+        self._all: list[FileChange] = []  # the batch changes, then the files edited by hand that it did not touch
         self._shown: list[FileChange] = []
         self._current: FileChange | None = None
         self._manual: dict[Path, str] = {}  # by the backup copy, which a rename keeps
@@ -105,7 +118,7 @@ class ReviewPage(QWidget):
         self._refresh_timer.setSingleShot(True)
         self._refresh_timer.setInterval(_REFRESH_DELAY_MS)
 
-        self._summary = QLabel("Здесь появится результат пакетной обработки.")
+        self._summary = QLabel("Здесь появятся пакетные и ручные правки этой сессии.")
         self._summary.setObjectName("mutedLabel")
         self._summary.setWordWrap(True)
         self._filter = QComboBox()
@@ -206,7 +219,7 @@ class ReviewPage(QWidget):
         self._after.state_changed.connect(lambda: self._after_area.state_label.setText(self._after.state_text))
         self._after.language_changed.connect(self._after_area.show_language)
         self._after.errors_changed.connect(self._after_area.error_badge.set_count)
-        folder_button.clicked.connect(lambda: self._review and show_in_file_manager(self._review.backup_folder))
+        folder_button.clicked.connect(self._show_backups)
         self._errors_button.clicked.connect(self._show_errors)
         self._revert_button.clicked.connect(self.revert_change)
         library_button.clicked.connect(self._open_in_library)
@@ -244,19 +257,15 @@ class ReviewPage(QWidget):
         self._review = review
         self._touched = False
         self._manual.clear()
-        self._summary.setText(
-            f"Изменено файлов: {len(review.changes)} из {review.total} за {review.elapsed}. "
-            "Копии оригиналов хранятся в папке backups, пока не будет следующего изменения."
-        )
         self._errors_button.setVisible(bool(review.errors))
         self._errors_button.setToolTip(f"Ошибки обработки: {len(review.errors)}")
-        with QSignalBlocker(self._filter):
-            self._filter.clear()
-            for caption, matches in _FILTERS:
-                count = sum(1 for change in review.changes if matches(change))
-                if count:
-                    self._filter.addItem(f"{caption} ({count})", matches)
-        self._fill_files()
+        self._current = None  # the first file of the new run is shown
+        self._rebuild()
+
+    def refresh(self) -> None:
+        """Add the files edited by hand since the last visit; the file on the sheets stays where it is."""
+        if self.commit():
+            self._rebuild()
 
     def commit(self) -> bool:
         """Save (or ask about) the edits of the poem on the right; False when the user cancelled."""
@@ -316,11 +325,50 @@ class ReviewPage(QWidget):
         for first_bar, second_bar in zip(first.scroll_bars(), second.scroll_bars()):
             ScrollLink(first_bar, second_bar)
 
+    def _rebuild(self) -> None:
+        """Read the changes again: the list, its filters and the summary."""
+        self._all = self._collect()
+        selected = self._filter.currentData()
+        with QSignalBlocker(self._filter):
+            self._filter.clear()
+            for caption, matches in _FILTERS:
+                count = sum(1 for change in self._all if matches(change))
+                if count:
+                    self._filter.addItem(f"{caption} ({count})", matches)
+            self._filter.setCurrentIndex(max(0, self._filter.findData(selected)))
+        manual_count = sum(1 for change in self._all if change.manual_only)
+        lines = []
+        if self._review is not None:
+            lines.append(
+                f"Пакетом изменено файлов: {len(self._review.changes)} из {self._review.total} за "
+                f"{self._review.elapsed}. Копии оригиналов хранятся в папке backups, пока не будет следующего "
+                "изменения."
+            )
+        if manual_count:
+            lines.append(f"Вручную за эту сессию: {manual_count}.")
+        self._summary.setText("\n".join(lines) or "Здесь появятся пакетные и ручные правки этой сессии.")
+        self._fill_files()
+
+    def _collect(self) -> list[FileChange]:
+        """The changes of the batch run, then the files edited by hand that it did not touch and that still differ."""
+        batch = list(self._review.changes) if self._review is not None else []
+        taken = {os.path.normcase(change.new_path) for change in batch}
+        manual = []
+        for change in session_edits.changes():
+            if os.path.normcase(change.new_path) in taken:
+                continue
+            kinds = _manual_kinds(change, read_poem(change.new_path))
+            if kinds:  # nothing left when the edits were undone
+                self._manual[change.backup] = kinds
+                manual.append(change)
+        return batch + manual
+
     def _fill_files(self) -> None:
-        if self._review is None or not self.commit():
+        if not self.commit():
             return
         matches = self._filter.currentData() or _FILTERS[0][1]
-        self._shown = [change for change in self._review.changes if matches(change)]
+        self._shown = [change for change in self._all if matches(change)]
+        shown_path = self._current.new_path if self._current is not None else None
         with QSignalBlocker(self._files):
             self._files.clear()
             for change in self._shown:
@@ -328,8 +376,30 @@ class ReviewPage(QWidget):
                 item = QTreeWidgetItem([change.new_path.name, _kinds(change), manual])
                 item.setToolTip(0, str(change.new_path))
                 self._files.addTopLevelItem(item)
-        if self._shown:
+        if not self._shown:
+            return
+        row = next(
+            (number for number, change in enumerate(self._shown) if change.new_path == shown_path), None
+        )
+        if row is None:
             self._files.setCurrentItem(self._files.topLevelItem(0))  # shows the first file
+            return
+        with QSignalBlocker(self._files):  # the file on the sheets stays: its scroll and cursor are kept
+            self._files.setCurrentItem(self._files.topLevelItem(row))
+        self._current = self._shown[row]
+        self._update_step_buttons()
+        self._after.follow_disk()  # the library may have saved it since
+        self._refresh_marks()
+
+    def _show_backups(self) -> None:
+        folder = self._review.backup_folder if self._review is not None else session_edits.folder
+        if folder is not None:
+            show_in_file_manager(folder)
+
+    def _update_step_buttons(self) -> None:
+        row = self._shown.index(self._current)
+        self._previous_file_button.setEnabled(row > 0)
+        self._next_file_button.setEnabled(row < len(self._shown) - 1)
 
     def _on_file_changed(self, item: QTreeWidgetItem | None, previous: QTreeWidgetItem | None) -> None:
         if item is None:
@@ -360,11 +430,9 @@ class ReviewPage(QWidget):
 
     def _show_change(self, change: FileChange) -> None:
         self._current = change
-        row = self._shown.index(change)
-        self._previous_file_button.setEnabled(row > 0)
-        self._next_file_button.setEnabled(row < len(self._shown) - 1)
+        self._update_step_buttons()
         for sheet in (self._before, self._after):
-            sheet.root = self._review.root
+            sheet.root = change.root or self._review.root
         try:
             self._before.show_poem(read_poem(change.backup), True)
         except Exception as error:
@@ -472,7 +540,8 @@ class ReviewPage(QWidget):
         """Follow the file when editing the title gave it another name."""
         self._touched = True
         renamed = self._current._replace(new_path=new)
-        for changes in (self._review.changes, self._shown):
+        lists = (self._all, self._shown, *([self._review.changes] if self._review is not None else []))
+        for changes in lists:
             changes[:] = [renamed if change is self._current else change for change in changes]
         self._current = renamed
         item = self._current_item()

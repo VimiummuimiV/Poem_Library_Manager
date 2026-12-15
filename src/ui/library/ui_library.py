@@ -31,6 +31,7 @@ from core.storage.docx_files import free_parsed_documents
 from core.storage.library_index import LibraryIndex, moved_path
 from core.storage.numbering import name_part, retitle_to_name
 from core.storage.poem_files import POEM_SUFFIX, read_poem
+from core.storage.session_edits import session_edits
 from core.text.search import SearchResults
 from core.text.spelling import spell_checker
 from core.workers.duplicate_worker import DuplicateWorker
@@ -201,13 +202,17 @@ class LibraryPage(
         new_folder_button.clicked.connect(self.tree.create_folder_here)
         new_poem_button.clicked.connect(self.tree.create_poem_here)
         self._fold_button.clicked.connect(self._toggle_folds)
+        # one signal per folder fires while all of them fold: the button is updated once, not for each
+        self._fold_timer = QTimer(self)
+        self._fold_timer.setSingleShot(True)
+        self._fold_timer.timeout.connect(self._update_fold_button)
         for signal in (
             self.tree.expanded,
             self.tree.collapsed,
             self.tree.library.modelReset,
             self.tree.library.rowsRemoved,
         ):
-            signal.connect(self._update_fold_button)
+            signal.connect(self._fold_timer.start)
         self.set_poem_actions_enabled(False)
         self.tree.file_selected.connect(self.open_file)
         self.tree.entry_moved.connect(self._on_entry_moved)
@@ -349,6 +354,7 @@ class LibraryPage(
             return
         selected = self.tree.selected_paths()
         self.editor.relocate(moves)
+        session_edits.moved(moves)
         self.index.move(moves)
         collection_sources.relocate(moves)
         if self.collection_view.path is not None:
@@ -390,7 +396,7 @@ class LibraryPage(
         else:
             self.tree.expandAll()
 
-    def _update_fold_button(self, *_) -> None:
+    def _update_fold_button(self) -> None:
         """Show the action the next click does."""
         icon_name, tooltip = _COLLAPSE_ALL if self.tree.has_expanded_folder() else _EXPAND_ALL
         self._fold_button.set_icon_name(icon_name, tooltip)

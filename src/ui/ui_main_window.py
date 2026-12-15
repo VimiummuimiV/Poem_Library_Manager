@@ -21,6 +21,7 @@ from components.hotkeys import CONTROL_SHIFT, add_hotkey
 from components.loading_screen import LoadingScreen
 from components.toast import Toast, ToastKind
 from core.state.ui_state import ui_state
+from core.storage.session_edits import session_edits
 from core.text.suggestion_search import shutdown_dictionary_pool
 from core.workers.dictionary_worker import DictionaryWorker
 from settings.config import config
@@ -96,7 +97,7 @@ class MainWindow(QMainWindow):
         modules = (
             ("fill/file-search-fill.svg", "Анализ TXT: дубликаты, резервная копия, экспорт"),
             ("fill/book-2-fill.svg", "Библиотека: просмотр и редактирование DOCX"),
-            ("fill/check-double-fill.svg", "Проверка пакетной обработки: файлы до и после, с правкой"),
+            ("fill/check-double-fill.svg", "Правки: файлы до и после, с правкой"),
         )
         for page_index, (icon_name, tooltip) in enumerate(modules):
             button = _sidebar_button(icon_name, tooltip, checkable=True)
@@ -184,6 +185,7 @@ class MainWindow(QMainWindow):
         self._is_shutdown = True
         self._analysis_page.shutdown()
         self._library_page.shutdown()
+        session_edits.clear()
         self._dictionary_worker.wait()
         shutdown_dictionary_pool()
 
@@ -280,6 +282,8 @@ class MainWindow(QMainWindow):
         if leaving in (self._library_page, self._review_page) and not leaving.commit():
             self._modules.button(self._pages.currentIndex()).setChecked(True)
             return
+        if page_index == _REVIEW_PAGE:
+            self._review_page.refresh()  # the files edited by hand since the last visit are added
         self._pages.setCurrentIndex(page_index)
         ui_state.set("page", page_index)
 
