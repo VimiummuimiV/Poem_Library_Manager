@@ -231,12 +231,11 @@ class SheetTextEdit(SheetBreaksMixin, QTextEdit):
         if typed.isalpha() and config.get("auto_comma_space") and not self.textCursor().hasSelection():
             if space_needed_after_typing(self._text_before_cursor(), typed):
                 self.textCursor().insertText(" ")
-        had_selection = self.textCursor().hasSelection()
         if event.key() in _ENTER_KEYS:
             self._edit_lines(partial(super().keyPressEvent, event))
         else:
             super().keyPressEvent(event)
-        if typed.isalpha() and not had_selection:
+        if typed.isalpha():
             self._capitalize_typed_letter()
         if event.key() in _DELETE_KEYS:
             self._keep_comma_space(forward=event.key() == Qt.Key.Key_Delete)

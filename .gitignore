@@ -10,11 +10,13 @@ venv/
 env/
 ENV/
 
-# Build and test artifacts
+# Build, test and tool caches
 build/
 dist/
 *.egg-info/
 .pytest_cache/
+.ruff_cache/
+.mypy_cache/
 .coverage
 htmlcov/
 
@@ -28,3 +30,8 @@ desktop.ini
 # Runtime and temporary files
 *.log
 *.tmp
+*.bak
+perf_report.txt
+
+# Zip patch watcher: applied patches and its log
+_patches/
