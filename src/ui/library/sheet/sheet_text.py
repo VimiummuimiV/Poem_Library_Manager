@@ -25,7 +25,7 @@ from settings.config import config
 from themes.theme import theme_manager
 from ui.library.sheet.diacritic_inputs import DiacriticCycle, apply_diacritic, is_diacritic_key, may_correct
 from ui.library.rich_text import replace_range
-from ui.library.sheet.page_layout import PagedTextLayout, Transfer
+from ui.library.sheet.page_layout import PagedTextLayout, PageBreak
 from ui.library.sheet.page_markers import PageMarkers
 from ui.library.sheet.rounded_marks import paint_rounded, text_span_rects
 from ui.library.sheet.sheet_breaks import SheetBreaksMixin
@@ -62,14 +62,14 @@ class SheetTextEdit(SheetBreaksMixin, QTextEdit):
         self._layout.documentSizeChanged.connect(lambda _size: self.height_changed.emit())
         self._page_breaks_allowed = True  # a plain text file cannot keep a page break
         self._markers = PageMarkers(self.viewport())
-        self._markers.activated.connect(self.change_transfer)
+        self._markers.activated.connect(self.remove_page_break)
         # queued: the layout reports in the middle of an edit, and the buttons are made after it
-        self._layout.transfers_changed.connect(self.show_page_markers, Qt.ConnectionType.QueuedConnection)
+        self._layout.breaks_changed.connect(self.show_page_markers, Qt.ConnectionType.QueuedConnection)
 
     @property
-    def transfers(self) -> list[Transfer]:
-        """The pages that start by a break of the writer or by a stanza kept whole."""
-        return self._layout.transfers
+    def breaks(self) -> list[PageBreak]:
+        """The pages that start by a break of the writer."""
+        return self._layout.breaks
 
     @property
     def page_breaks_allowed(self) -> bool:
@@ -258,12 +258,12 @@ class SheetTextEdit(SheetBreaksMixin, QTextEdit):
         )
 
     def _edit_lines(self, edit: Callable[[], None]) -> None:
-        """Run an edit that may break lines as one undo step; the lines it makes do not keep the flags they copied."""
+        """Run an edit that may break lines as one undo step; the lines it makes do not keep a break they copied."""
         first = self.document().findBlock(self.textCursor().selectionStart()).blockNumber()
         guard = self.textCursor()
         guard.beginEditBlock()
         edit()
-        self.drop_copied_flags(first)
+        self.drop_copied_breaks(first)
         guard.endEditBlock()
 
     def insertFromMimeData(self, source):

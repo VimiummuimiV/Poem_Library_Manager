@@ -18,24 +18,20 @@ from PyQt6.QtGui import (
 from core.pagination import Block, line_advance, paginate
 from core.storage.docx_layout import PrintParagraph, SheetRules
 from helpers.fonts import font_height
-from ui.library.rich_text import allows_split, starts_page
+from ui.library.rich_text import starts_page
 
 _PIXELS_PER_POINT = 96 / 72
 _TAB_PIXELS = 48  # the default tab stop of Word
 _CURSOR_WIDTH = 1
 _PREEDIT_CURSOR = -2  # Qt codes the cursor inside the text of an input method from here down
-BREAK = "break"  # a page the writer started
-MOVED = "moved"  # a stanza that went to the next page whole
-SPLIT = "split"  # a stanza torn between two pages
 
 
 @dataclass(frozen=True)
-class Transfer:
-    """A page that does not start where plain flowing would start it, with the top left corner of its text."""
+class PageBreak:
+    """A page the writer started, with the top left corner of its text."""
 
     page: int
-    kind: str
-    block_number: int  # the line whose flag the marker of the page changes
+    block_number: int  # the line that starts the page
     x: int
     y: int
 
@@ -86,7 +82,7 @@ def _break_lines(layout: QTextLayout, width: float, alignment: Qt.AlignmentFlag)
 class PagedTextLayout(QAbstractTextDocumentLayout):
     """Places the blocks of a poem on pages by the rules of its DOCX file; the title takes its room on the first."""
 
-    transfers_changed = pyqtSignal()
+    breaks_changed = pyqtSignal()
 
     def __init__(self, document: QTextDocument):
         super().__init__(document)
@@ -100,7 +96,7 @@ class PagedTextLayout(QAbstractTextDocumentLayout):
         self._page_pieces: list[list[tuple[int, int, int]]] = []  # per page: block number, first line, end line
         self._pages = 1
         self._size = QSizeF()
-        self._transfers: list[Transfer] = []
+        self._breaks: list[PageBreak] = []
 
     @property
     def title_rect(self) -> QRectF:
@@ -108,9 +104,9 @@ class PagedTextLayout(QAbstractTextDocumentLayout):
         return self._title_rect
 
     @property
-    def transfers(self) -> list[Transfer]:
-        """The pages that start by a break of the writer or by the rule that keeps a stanza whole."""
-        return self._transfers
+    def breaks(self) -> list[PageBreak]:
+        """The pages that start by a break of the writer."""
+        return self._breaks
 
     @property
     def _text_left(self) -> float:
@@ -194,88 +190,39 @@ class PagedTextLayout(QAbstractTextDocumentLayout):
         lines = ((natural, advance),) * layout.lineCount()
         return Block(lines, space_before=paragraph.space_before, space_after=paragraph.space_after, keep_next=True)
 
-    def _text_blocks(self) -> tuple[list[Block], list[tuple[int, bool]]]:
-        """One block of the pagination per line of the document: a stanza is a chain that stays together unless it may
-        be torn. Also per line: where its stanza starts and whether it may be torn (-1 for an empty line).
-        """
+    def _text_blocks(self) -> list[Block]:
+        """One block of the pagination per line of the document; the lines of a stanza follow each other as in Word."""
         rules = self._rules
         found = []
-        stanzas = []
         block = self.document().begin()
-        joined_before = False
-        stanza_start, stanza_torn = 0, False
         while block.isValid():
             if block.layout().lineCount() == 0:
                 self._break_block(block)
             layout = block.layout()
-            following = block.next()
-            block_format = block.blockFormat()
-            page_break = starts_page(block_format)
-            has_text = bool(block.text())
-            paragraph = rules.text if has_text else rules.blank
+            paragraph = rules.text if block.text() else rules.blank
             lines = tuple(_measured(paragraph, block, layout.lineAt(number)) for number in range(layout.lineCount()))
-            if has_text:
-                joined = (
-                    following.isValid()
-                    and bool(following.text())
-                    and following.blockFormat().alignment() == block_format.alignment()
+            found.append(
+                Block(
+                    lines,
+                    space_before=paragraph.space_before,
+                    space_after=paragraph.space_after,
+                    break_before=starts_page(block.blockFormat()),
                 )
-                if not joined_before:
-                    stanza_start, stanza_torn = block.blockNumber(), allows_split(block_format)
-                found.append(
-                    Block(
-                        lines,
-                        space_after=paragraph.space_after,
-                        keep_together=not stanza_torn,
-                        keep_next=joined and not stanza_torn,
-                        break_before=page_break,
-                    )
-                )
-                joined_before = joined
-                stanzas.append((stanza_start, stanza_torn))
-            else:
-                found.append(
-                    Block(
-                        lines,
-                        space_before=paragraph.space_before,
-                        space_after=paragraph.space_after,
-                        break_before=page_break,
-                    )
-                )
-                joined_before = False
-                stanzas.append((-1, False))
-            block = following
-        return found, stanzas
+            )
+            block = block.next()
+        return found
 
-    def _transfers_of(
-        self,
-        pages: list[list],
-        blocks: list[Block],
-        stanzas: list[tuple[int, bool]],
-        moved: set[int],
-        title_blocks: int,
-    ) -> list[Transfer]:
-        """The pages whose first lines stand there by a flag of the writer or by the keeping of a stanza."""
+    def _breaks_of(self, pages: list[list], blocks: list[Block], title_blocks: int) -> list[PageBreak]:
+        """The pages whose first line is one the writer started."""
         found = []
         for number, pieces in enumerate(pages):
-            if number == 0 or not pieces:
+            if number == 0 or not pieces or pieces[0].start:
                 continue
-            first = pieces[0]
-            line_number = first.block - title_blocks
-            if line_number < 0:
-                continue
-            stanza_start, torn = stanzas[line_number]
-            if first.start == 0 and blocks[first.block].break_before:
-                kind, target = BREAK, line_number
-            elif first.start == 0 and first.block in moved:
-                kind, target = MOVED, line_number
-            elif torn and (first.start > 0 or stanza_start != line_number):
-                kind, target = SPLIT, stanza_start
-            else:
-                continue
-            origin = self.page_origin(number)
-            top = origin.y() + self._rules.page.top * _PIXELS_PER_POINT
-            found.append(Transfer(number, kind, target, origin.x() + round(self._text_left), round(top)))
+            line_number = pieces[0].block - title_blocks
+            if line_number >= 0 and blocks[pieces[0].block].break_before:
+                origin = self.page_origin(number)
+                top = origin.y() + self._rules.page.top * _PIXELS_PER_POINT
+                found.append(PageBreak(number, line_number, origin.x() + round(self._text_left), round(top)))
         return found
 
     def _place(self) -> None:
@@ -283,10 +230,8 @@ class PagedTextLayout(QAbstractTextDocumentLayout):
             return
         page = self._rules.page
         title = [self._title_block()] if self._title else []
-        text_blocks, stanzas = self._text_blocks()
-        blocks = title + text_blocks
-        moved: list[int] = []
-        pages = paginate(blocks, page.height - page.top - page.bottom, moved)
+        blocks = title + self._text_blocks()
+        pages = paginate(blocks, page.height - page.top - page.bottom)
         self._title_rect = QRectF()
         self._bottoms = [0.0] * (len(blocks) - len(title))
         self._page_pieces = [[] for _ in pages]
@@ -312,10 +257,10 @@ class PagedTextLayout(QAbstractTextDocumentLayout):
                 self._bottoms[number] = top
                 self._page_pieces[page_number].append((number, piece.start, piece.end))
         self._pages = len(pages)
-        transfers = self._transfers_of(pages, blocks, stanzas, set(moved), len(title))
-        if transfers != self._transfers:
-            self._transfers = transfers
-            self.transfers_changed.emit()
+        breaks = self._breaks_of(pages, blocks, len(title))
+        if breaks != self._breaks:
+            self._breaks = breaks
+            self.breaks_changed.emit()
         size = self.documentSize()
         if size != self._size:
             self._size = size

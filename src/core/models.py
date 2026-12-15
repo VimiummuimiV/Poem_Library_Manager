@@ -51,7 +51,6 @@ class Line:
     runs: tuple[Run, ...] = ()
     alignment: str = ""
     page_break: bool = False  # the line starts a new page
-    split_allowed: bool = False  # on the first line of a stanza: it may be torn between pages, else it stays whole
 
     @property
     def text(self) -> str:

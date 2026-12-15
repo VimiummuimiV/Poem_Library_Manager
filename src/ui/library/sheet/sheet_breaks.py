@@ -1,25 +1,29 @@
-"""Page breaks of a sheet text: Ctrl+Enter starts a page, Enter only a line, and the buttons of the margin undo a transfer."""
+"""Page breaks of a sheet text: Ctrl+Enter starts a page, Enter only a line, and the buttons of the margin take a break away."""
 
 from PyQt6.QtGui import QTextBlock, QTextCursor
 
-from ui.library.rich_text import allows_split, starts_page, with_flags
-from ui.library.sheet.page_layout import BREAK, MOVED
+from ui.library.rich_text import starts_page, with_page_break
 
 
 class SheetBreaksMixin:
-    """The flags of lines (starts a page, stanza may be torn) of `SheetTextEdit`: keys, copies of flags and markers."""
+    """The page break flag of lines in `SheetTextEdit`: keys, copies of the flag and the margin buttons."""
 
     def show_page_markers(self) -> None:
-        """Put the margin buttons where pages are transferred; a text that cannot change has none."""
-        self._markers.show_transfers(self.transfers, self.page_breaks_allowed and not self.isReadOnly())
+        """Put the margin buttons at the pages the writer started; a text that cannot change has none."""
+        self._markers.show_breaks(self.breaks, self.page_breaks_allowed and not self.isReadOnly())
 
     def insert_page_break(self) -> None:
-        """Start a new line that begins a page, as Ctrl+Enter does in Word; the selection is replaced."""
+        """Begin a page at the cursor, as Ctrl+Enter does in Word: at a line start that line begins it, else the line is
+        split; the selection is replaced.
+        """
         cursor = self.textCursor()
+        if cursor.atBlockStart() and not cursor.hasSelection():
+            self._set_page_break(cursor.block(), True)
+            return
         cursor.beginEditBlock()
         cursor.removeSelectedText()
         cursor.insertBlock()
-        cursor.setBlockFormat(with_flags(cursor.blockFormat(), page_break=True, split_allowed=False))
+        cursor.setBlockFormat(with_page_break(cursor.blockFormat(), True))
         cursor.endEditBlock()
         self.setTextCursor(cursor)
 
@@ -28,32 +32,24 @@ class SheetBreaksMixin:
         cursor = self.textCursor()
         if cursor.hasSelection() or not cursor.atBlockStart() or not starts_page(cursor.blockFormat()):
             return False
-        self._set_flags(cursor.block(), page_break=False, split_allowed=allows_split(cursor.blockFormat()))
+        self._set_page_break(cursor.block(), False)
         return True
 
-    def change_transfer(self, page: int) -> None:
-        """Undo what put a page where it is: remove the break, let the stanza split, or keep it whole."""
-        transfer = next((found for found in self.transfers if found.page == page), None)
-        if transfer is None:
-            return
-        block = self.document().findBlockByNumber(transfer.block_number)
-        block_format = block.blockFormat()
-        if transfer.kind == BREAK:
-            self._set_flags(block, page_break=False, split_allowed=allows_split(block_format))
-        else:
-            self._set_flags(block, page_break=starts_page(block_format), split_allowed=transfer.kind == MOVED)
+    def remove_page_break(self, page: int) -> None:
+        """Take away the break that started a page."""
+        page_break = next((found for found in self.breaks if found.page == page), None)
+        if page_break is not None:
+            self._set_page_break(self.document().findBlockByNumber(page_break.block_number), False)
 
-    def drop_copied_flags(self, first_number: int) -> None:
-        """Lines made after the line first_number copy its flags: only the first piece of a split line keeps them."""
+    def drop_copied_breaks(self, first_number: int) -> None:
+        """Lines made after the line first_number copy its break: only the first piece of a split line keeps it."""
         last = self.textCursor().blockNumber()
         block = self.document().findBlockByNumber(first_number + 1)
         while block.isValid() and block.blockNumber() <= last:
-            block_format = block.blockFormat()
-            if starts_page(block_format) or allows_split(block_format):
-                self._set_flags(block, page_break=False, split_allowed=False)
+            if starts_page(block.blockFormat()):
+                self._set_page_break(block, False)
             block = block.next()
 
     @staticmethod
-    def _set_flags(block: QTextBlock, *, page_break: bool, split_allowed: bool) -> None:
-        cursor = QTextCursor(block)
-        cursor.setBlockFormat(with_flags(block.blockFormat(), page_break=page_break, split_allowed=split_allowed))
+    def _set_page_break(block: QTextBlock, page_break: bool) -> None:
+        QTextCursor(block).setBlockFormat(with_page_break(block.blockFormat(), page_break))

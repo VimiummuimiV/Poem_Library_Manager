@@ -45,7 +45,6 @@ _PAGE_BREAKS = etree.XPath("w:r/w:br[@w:type='page'] | w:hyperlink/w:r/w:br[@w:t
 _BREAK_TAG = qn("w:br")
 _BREAK_TYPE = qn("w:type")
 _PAGE_BREAK_BEFORE = qn("w:pageBreakBefore")
-_KEEP_LINES = qn("w:keepLines")
 _VALUE = qn("w:val")
 _OFF_VALUES = ("0", "false", "off")
 _PAGE_BREAK = "\f"  # a page break inside the text of a run
@@ -136,12 +135,10 @@ def _is_on(element) -> bool:
     return element is not None and element.get(_VALUE, "true") not in _OFF_VALUES
 
 
-def _paragraph_properties(paragraph) -> tuple[bool, bool]:
-    """Whether the paragraph itself starts a page and whether its lines are kept together."""
+def _starts_page(paragraph) -> bool:
+    """Whether the paragraph itself starts a page."""
     properties = paragraph._p.pPr
-    if properties is None:
-        return False, False
-    return _is_on(properties.find(_PAGE_BREAK_BEFORE)), _is_on(properties.find(_KEEP_LINES))
+    return properties is not None and _is_on(properties.find(_PAGE_BREAK_BEFORE))
 
 
 def _run_text_with_breaks(run) -> str:
@@ -157,7 +154,7 @@ def _paragraph_lines(
 ) -> tuple[list[Line], bool, bool]:
     """The lines of a paragraph, whether it has text and whether a page break ends it."""
     alignment = _ALIGNMENT_NAMES.get(paragraph.alignment, "")
-    starts_page, keeps_together = _paragraph_properties(paragraph)
+    starts_page = _starts_page(paragraph)
     has_breaks = bool(_PAGE_BREAKS(paragraph._p))
     lines: list[list[Run]] = []
     page_starts: list[bool] = []  # per finished line: a page starts with it
@@ -197,10 +194,7 @@ def _paragraph_lines(
     if not (ends_with_break and not current_runs):
         lines.append(current_runs)
         page_starts.append(starts_page)
-    result = [Line(_strip_end(runs), alignment, starts) for runs, starts in zip(lines, page_starts)]
-    if not keeps_together:
-        result[0] = replace(result[0], split_allowed=True)
-    return result, True, ends_with_break
+    return [Line(_strip_end(runs), alignment, starts) for runs, starts in zip(lines, page_starts)], True, ends_with_break
 
 
 def _strip_end(runs: list[Run]) -> tuple[Run, ...]:
@@ -245,7 +239,7 @@ def body_lines(paragraphs, font_family: str, font_size: float) -> list[Line]:
             gap_pending = False
             break_pending = True
         else:
-            lines.append(Line(page_break=break_pending or _paragraph_properties(paragraph)[0]))
+            lines.append(Line(page_break=break_pending or _starts_page(paragraph)))
             gap_pending = False
             break_pending = False
     return _trimmed(lines)
@@ -307,8 +301,6 @@ def _write_run(paragraph, run: Run):
 def _write_paragraph(document, lines: list[Line]):
     paragraph = document.add_paragraph()
     paragraph.paragraph_format.space_after = Pt(0)  # the gap between stanzas is an empty line
-    if not lines[0].split_allowed:
-        paragraph.paragraph_format.keep_together = True  # a stanza is not torn apart by a page break
     if lines[0].page_break:
         paragraph.paragraph_format.page_break_before = True
     if lines[0].alignment:

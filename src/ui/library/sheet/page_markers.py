@@ -1,24 +1,17 @@
-"""Buttons in the margin of a sheet at the pages that start by a break or by a stanza kept whole: one click undoes it."""
+"""Buttons in the margin of a sheet at the pages the writer started with Ctrl+Enter: one click takes the break away."""
 
 from PyQt6.QtCore import QObject, Qt, pyqtSignal
 from PyQt6.QtWidgets import QWidget
 
 from components.icon_button import IconButton
-from ui.library.sheet.page_layout import BREAK, MOVED, SPLIT, Transfer
+from ui.library.sheet.page_layout import PageBreak
 
 _MARKER_SIZE = 24
 _ICON_SIZE = 16
 _MARGIN_GAP = 4  # between the button and the text
 _EDGE = 2
-# kind -> icon and tooltip of the button
-_LOOKS = {
-    BREAK: ("line/page-break-line.svg", "Убрать разрыв страницы (Backspace в начале строки)"),
-    MOVED: (
-        "fill/arrow-up-fill.svg",
-        "Строфа перенесена на эту страницу целиком. Разрешить разрыв строфы между страницами",
-    ),
-    SPLIT: ("fill/arrow-down-fill.svg", "Строфа разорвана между страницами. Перенести её на эту страницу целиком"),
-}
+BREAK_ICON = "line/page-break-line.svg"
+_TOOLTIP = "Убрать разрыв страницы (Backspace в начале строки)"
 
 
 class _Marker(IconButton):
@@ -26,25 +19,18 @@ class _Marker(IconButton):
 
     activated = pyqtSignal(int)
 
-    def __init__(self, transfer: Transfer, parent: QWidget):
-        icon_name, tooltip = _LOOKS[transfer.kind]
+    def __init__(self, page: int, parent: QWidget):
         super().__init__(
-            icon_name, tooltip, size=_MARKER_SIZE, icon_size=_ICON_SIZE, object_name="pageMarker", parent=parent
+            BREAK_ICON, _TOOLTIP, size=_MARKER_SIZE, icon_size=_ICON_SIZE, object_name="pageMarker", parent=parent
         )
-        self.page = transfer.page
+        self.page = page
         self.setFocusPolicy(Qt.FocusPolicy.NoFocus)  # the text keeps the keyboard
         self.setCursor(Qt.CursorShape.PointingHandCursor)  # the text around has the beam, which a child would inherit
         self.clicked.connect(lambda: self.activated.emit(self.page))
 
-    def follow(self, transfer: Transfer) -> None:
-        """Take the look and the place of a page's transfer."""
-        icon_name, tooltip = _LOOKS[transfer.kind]
-        self.set_icon_name(icon_name, tooltip)
-        self.move(max(transfer.x - _MARKER_SIZE - _MARGIN_GAP, _EDGE), transfer.y)
-
 
 class PageMarkers(QObject):
-    """One button per transferred page, kept in step with the layout; none are made while the text cannot change."""
+    """One button per page the writer started, kept in step with the layout; none while the text cannot change."""
 
     activated = pyqtSignal(int)
 
@@ -53,15 +39,15 @@ class PageMarkers(QObject):
         self._area = area
         self._markers: dict[int, _Marker] = {}
 
-    def show_transfers(self, transfers: list[Transfer], shown: bool) -> None:
-        """Make the buttons match the transfers; `shown` False removes them all."""
-        wanted = {transfer.page: transfer for transfer in transfers} if shown else {}
+    def show_breaks(self, breaks: list[PageBreak], shown: bool) -> None:
+        """Make the buttons match the breaks; `shown` False removes them all."""
+        wanted = {page_break.page: page_break for page_break in breaks} if shown else {}
         for page in [page for page in self._markers if page not in wanted]:
             self._markers.pop(page).deleteLater()
-        for page, transfer in wanted.items():
+        for page, page_break in wanted.items():
             marker = self._markers.get(page)
             if marker is None:
-                marker = self._markers[page] = _Marker(transfer, self._area)
+                marker = self._markers[page] = _Marker(page, self._area)
                 marker.activated.connect(self.activated)
                 marker.show()
-            marker.follow(transfer)
+            marker.move(max(page_break.x - _MARKER_SIZE - _MARGIN_GAP, _EDGE), page_break.y)
