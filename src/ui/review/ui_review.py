@@ -40,7 +40,7 @@ from helpers.files import show_in_file_manager
 from helpers.lifetime import run_after_delay
 from themes.theme import theme_manager
 from ui.library.sheet.poem_sheet import PoemSheet
-from ui.library.sheet.sheet_marks import ChangeColors
+from ui.library.sheet.sheet_marks import ChangeColors, ChangeMark
 from ui.library.sheet.sheet_area import SheetArea
 
 _LIST_WIDTH = 380
@@ -49,6 +49,7 @@ _REFRESH_DELAY_MS = 300
 _LINE_BAND_ALPHA = 110
 _WHITESPACE_SIGN = "\u2423"  # an open box: a space that was taken out or put in is seen
 _GAP_SIGN = "^"
+_KINDS = (("added", "добавлено"), ("changed", "изменено"), ("removed", "удалено"))
 # As in the reading mode; with Ctrl the letters of turning and scrolling work in the text too, where a bare one types.
 _NEXT_CHANGE_KEY = "Ctrl+N"
 _PREVIOUS_CHANGE_KEY = "Ctrl+P"
@@ -79,31 +80,29 @@ def _manual_kinds(change: FileChange, poem: PoemDocument) -> str:
     return ", ".join(kind for kind, present in parts if present)
 
 
-def _difference_html(old: str, new: str, colors: tuple[str, str, str, str]) -> tuple[str, str]:
+def _difference_html(old: str, new: str, tokens: dict[str, str]) -> tuple[str, str]:
     """Return the old and the new text as HTML: the differing words on a colored background, the characters that
-    differ in them on a stronger one.
-
-    colors: the removed and the added word, the removed and the added character.
+    differ in them on a stronger one; the colors are those of the kind of change (added, removed, changed).
     """
-    removed, added, removed_character, added_character = colors
     old_parts, new_parts, old_position, new_position = [], [], 0, 0
     for change in changes_between(old, new):
-        fine = characters_in(old, new, change)
+        word_color = tokens[f"diff_{change.kind}"]
         old_parts.append(escape(old[old_position : change.old_start]))
         new_parts.append(escape(new[new_position : change.new_start]))
         old_cursor, new_cursor = change.old_start, change.new_start
-        for part in fine:
+        for part in characters_in(old, new, change):
+            character_color = tokens[f"diff_{part.kind}_character"]
             old_parts += [
-                _marked(old[old_cursor : part.old_start], removed),
-                _marked(old[part.old_start : part.old_end], removed_character, strong=True),
+                _marked(old[old_cursor : part.old_start], word_color),
+                _marked(old[part.old_start : part.old_end], character_color, strong=True),
             ]
             new_parts += [
-                _marked(new[new_cursor : part.new_start], added),
-                _marked(new[part.new_start : part.new_end], added_character, strong=True),
+                _marked(new[new_cursor : part.new_start], word_color),
+                _marked(new[part.new_start : part.new_end], character_color, strong=True),
             ]
             old_cursor, new_cursor = part.old_end, part.new_end
-        old_parts.append(_marked(old[old_cursor : change.old_end], removed))
-        new_parts.append(_marked(new[new_cursor : change.new_end], added))
+        old_parts.append(_marked(old[old_cursor : change.old_end], word_color))
+        new_parts.append(_marked(new[new_cursor : change.new_end], word_color))
         old_position, new_position = change.old_end, change.new_end
     return "".join(old_parts) + escape(old[old_position:]), "".join(new_parts) + escape(new[new_position:])
 
@@ -178,6 +177,8 @@ class ReviewPage(QWidget):
             button.setEnabled(False)
         self._position_label = QLabel()
         self._position_label.setObjectName("mutedLabel")
+        self._legend = QLabel()
+        self._legend.setTextFormat(Qt.TextFormat.RichText)
         self._header_label = QLabel()
         self._header_label.setTextFormat(Qt.TextFormat.RichText)
         self._header_label.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
@@ -202,6 +203,7 @@ class ReviewPage(QWidget):
         toolbar.addWidget(self._next_change_button)
         toolbar.addWidget(self._position_label)
         toolbar.addStretch()
+        toolbar.addWidget(self._legend)
         right = QWidget()
         right_layout = QVBoxLayout(right)
         right_layout.setContentsMargins(0, 0, 0, 0)
@@ -230,6 +232,9 @@ class ReviewPage(QWidget):
         self._filter.currentIndexChanged.connect(self._fill_files)
         self._files.currentItemChanged.connect(self._on_file_changed)
         self._refresh_timer.timeout.connect(self._refresh_marks)
+        theme_manager.theme_changed.connect(self._show_legend)
+        theme_manager.theme_changed.connect(self._show_marks)
+        self._show_legend()
         self._after.body_edit.textChanged.connect(self._refresh_timer.start)
         self._after.title_edit.textChanged.connect(self._refresh_timer.start)
         self._after.body_edit.cursorPositionChanged.connect(self._show_marks)
@@ -541,16 +546,15 @@ class ReviewPage(QWidget):
             (number for number, change in enumerate(self._changes) if change.new_start <= position <= change.new_end),
             None,
         )
+        colors = {kind: self._colors(kind) for kind, _ in _KINDS}
         self._before.show_changed_spans(
-            [(change.old_start, change.old_end) for change in self._changes],
-            [(part.old_start, part.old_end) for part in self._characters],
-            self._colors("removed"),
+            [ChangeMark(change.old_start, change.old_end, colors[change.kind]) for change in self._changes],
+            [ChangeMark(part.old_start, part.old_end, colors[part.kind]) for part in self._characters],
             current,
         )
         self._after.show_changed_spans(
-            [(change.new_start, change.new_end) for change in self._changes],
-            [(part.new_start, part.new_end) for part in self._characters],
-            self._colors("added"),
+            [ChangeMark(change.new_start, change.new_end, colors[change.kind]) for change in self._changes],
+            [ChangeMark(part.new_start, part.new_end, colors[part.kind]) for part in self._characters],
             current,
         )
         count = len(self._changes)
@@ -578,9 +582,18 @@ class ReviewPage(QWidget):
         self._after.body_edit.setTextCursor(cursor)
         self._after_area.reveal_cursor(self._after)
 
+    def _show_legend(self) -> None:
+        """Say what the colors mean."""
+        tokens = theme_manager.tokens
+        items = []
+        for kind, caption in _KINDS:
+            color = tokens[f"diff_{kind}_character"]
+            items.append(f'<span style="background-color: {color};">&nbsp;&nbsp;&nbsp;</span> {caption}')
+        self._legend.setText("&nbsp;&nbsp;&nbsp;".join(items))
+
     @staticmethod
     def _colors(kind: str) -> ChangeColors:
-        """The colors of the marks on the old (removed) or on the new (added) side."""
+        """The colors of the marks of one kind of change: added, removed or changed."""
         tokens = theme_manager.tokens
         line = QColor(tokens[f"diff_{kind}"])
         line.setAlpha(_LINE_BAND_ALPHA)
@@ -591,12 +604,6 @@ class ReviewPage(QWidget):
             line,
         )
 
-    @staticmethod
-    def _header_colors() -> tuple[str, str, str, str]:
-        tokens = theme_manager.tokens
-        names = ("diff_removed", "diff_added", "diff_removed_character", "diff_added_character")
-        return tuple(tokens[name] for name in names)
-
     def _header_html(self) -> str:
         if self._current is None:
             return ""
@@ -606,7 +613,7 @@ class ReviewPage(QWidget):
             ("Название", self._before.title_edit.text(), self._after.title_edit.text()),
         ):
             if old != new:
-                old_html, new_html = _difference_html(old, new, self._header_colors())
+                old_html, new_html = _difference_html(old, new, theme_manager.tokens)
                 rows.append(f"{caption}: было {old_html}, стало {new_html}")
         return "<br>".join(rows) or "Имя файла и название не менялись."
 

@@ -34,14 +34,22 @@ class Misspelling(NamedTuple):
 
 
 class ChangeColors(NamedTuple):
-    """The colors of the marks of changes: the whole word, the word under the cursor, the characters that differ in
-    it, and the line it stands on.
+    """The colors of the marks of one kind of change: the whole word, the word under the cursor, the characters that
+    differ in it, and the line it stands on.
     """
 
     word: QColor
     current: QColor
     character: QColor
     line: QColor
+
+
+class ChangeMark(NamedTuple):
+    """A place of the text that a change touches, with the colors of its kind (added, removed or changed)."""
+
+    start: int
+    end: int
+    colors: ChangeColors
 
 
 class SheetMarksMixin:
@@ -145,9 +153,8 @@ class SheetMarksMixin:
 
     def show_changed_spans(
         self,
-        spans: list[tuple[int, int]],
-        characters: list[tuple[int, int]],
-        colors: ChangeColors,
+        spans: list[ChangeMark],
+        characters: list[ChangeMark],
         current: int | None = None,
     ) -> None:
         """Mark what a change replaced: a band on every line it touches, the words (the current one stronger and
@@ -156,14 +163,14 @@ class SheetMarksMixin:
         """
         text = self.body_edit.toPlainText()
         lines, words, fine, gaps = [], [], [], []
-        for number, (start, end) in enumerate(spans):
+        for number, (start, end, colors) in enumerate(spans):
             lines.append(self._line_band(min(start, len(text)), colors.line))
             if end > start:
                 is_current = number == current
                 mark = self._mark(self._clamped(start, end, text), colors.current if is_current else colors.word)
                 mark.format.setFontUnderline(is_current)
                 words.append(mark)
-        for start, end in characters:
+        for start, end, colors in characters:
             if end > start:
                 mark = self._mark(self._clamped(start, end, text), colors.character)
                 mark.format.setFontUnderline(not text[start:end].strip())  # a space is hard to see without a line

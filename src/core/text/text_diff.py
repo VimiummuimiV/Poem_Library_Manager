@@ -16,6 +16,13 @@ class Change(NamedTuple):
     new_start: int
     new_end: int
 
+    @property
+    def kind(self) -> str:
+        """added when the old text has nothing in this place, removed when the new one has nothing, else changed."""
+        if self.old_start == self.old_end:
+            return "added"
+        return "removed" if self.new_start == self.new_end else "changed"
+
 
 def _line_starts(lines: list[str]) -> list[int]:
     """Return the offset of every line, and of the end of the text after the last one."""
