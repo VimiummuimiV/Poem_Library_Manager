@@ -33,6 +33,7 @@ class _Marker(IconButton):
         )
         self.page = transfer.page
         self.setFocusPolicy(Qt.FocusPolicy.NoFocus)  # the text keeps the keyboard
+        self.setCursor(Qt.CursorShape.PointingHandCursor)  # the text around has the beam, which a child would inherit
         self.clicked.connect(lambda: self.activated.emit(self.page))
 
     def follow(self, transfer: Transfer) -> None:
