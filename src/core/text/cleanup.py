@@ -6,9 +6,13 @@ from core.text.diacritics import CEDILLA_TO_COMMA
 from core.text.homoglyphs import homoglyph_edits
 from core.text.rich_edit import Edit, EditFinder, apply_to_text
 
-_OPENING = "([{«„"
-_CLOSING = ")]}»”"
-_SPACE_BEFORE_UNWANTED = ",;:!?" + _CLOSING  # a full stop is left out: «…» may open the next words
+_OPENING_BRACKETS = "([{"
+OPENING_QUOTES = "«„"
+_CLOSING_BRACKETS = ")]}"
+_CLOSING_QUOTES = "»”"
+OPENING = _OPENING_BRACKETS + OPENING_QUOTES
+CLOSING = _CLOSING_BRACKETS + _CLOSING_QUOTES
+_MARKS = ",;:!?"
 _DASHES = "-–—"
 _NOT_SPACE = r"[^ \t\n\u2028]"
 
@@ -35,14 +39,15 @@ CLEANUP_FINDERS: tuple[EditFinder, ...] = (
     _finder(r"(?<=[^\W\d_])[´`′‘](?=[^\W\d_])", "’"),  # stand-ins for the apostrophe
     _finder(rf"(?<={_NOT_SPACE}) {{2,}}(?={_NOT_SPACE})", " "),
     _finder(r"(?<=[^ \t])[ \t]+(?=$|\u2028)", ""),
-    _finder(rf"(?<=[{re.escape(_OPENING)}]) +(?={_NOT_SPACE})", ""),
+    _finder(r"(?<![\w,]),,(?=[^\W_])", "„"),  # two commas typed for the low opening quote
+    _finder(rf"(?<=[{re.escape(OPENING)}]) +(?={_NOT_SPACE})", ""),
     _finder(
-        rf"(?<=[^ \t\n\u2028{re.escape(_OPENING + _DASHES)}]) +"
-        rf"(?=[{re.escape(_SPACE_BEFORE_UNWANTED)}]|[.…](?!\w))",
+        rf"(?<=[^ \t\n\u2028{re.escape(OPENING + _DASHES)}]) +"
+        # a closer loses the space only when no word follows: a ” typed by mistake may open one
+        rf"(?=[{re.escape(_MARKS)}]|[.…{re.escape(CLOSING)}](?!\w))",
         "",
     ),
     _finder(r"(?<=,),+(?!\w)|(?<=;);+", ""),
-    _finder(r"(?<=[;!?])(?=[^\W\d_])", " "),
 )
 
 
@@ -56,12 +61,12 @@ def tidy(text: str, *, mixed_letters: bool, spaces: bool) -> str:
 
 def is_surplus_space(before: str, typed: str) -> bool:
     """True for a typed space that would double a space between words or follow an opening bracket."""
-    return typed == " " and bool(before.strip()) and (before.endswith(" ") or before[-1] in _OPENING)
+    return typed == " " and bool(before.strip()) and (before.endswith(" ") or before[-1] in OPENING)
 
 
 def spaces_before_mark(before: str, typed: str) -> int:
     """How many spaces to delete when a punctuation mark or a closing bracket is typed after them."""
     kept = before.rstrip(" ")
-    if not typed or typed not in _SPACE_BEFORE_UNWANTED or not kept.strip() or kept[-1] in _OPENING + _DASHES:
+    if not typed or typed not in _MARKS + _CLOSING_BRACKETS or not kept.strip() or kept[-1] in OPENING + _DASHES:
         return 0
     return len(before) - len(kept)

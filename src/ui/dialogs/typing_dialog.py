@@ -6,7 +6,13 @@ from core.text.capitalization import CAPITALIZE_OFF, CAPITALIZE_PARAGRAPHS
 from core.text.punctuation import QUOTE_STYLES
 from core.text.title_case import SENTENCE
 from settings.config import config
-from ui.dialogs.text_options import CAPITALIZATION_OPTIONS, CLEANUP_HINT, MIXED_LETTERS_HINT, TITLE_CASE_OPTIONS
+from ui.dialogs.text_options import (
+    CAPITALIZATION_OPTIONS,
+    CLEANUP_HINT,
+    MIXED_LETTERS_HINT,
+    SPACE_AFTER_MARK_HINT,
+    TITLE_CASE_OPTIONS,
+)
 
 # (setting, text, hint); the settings live in settings/config.json
 OPTIONS = (
@@ -29,8 +35,8 @@ OPTIONS = (
     ),
     (
         "auto_comma_space",
-        "Автоматический пробел после запятой",
-        "После ввода запятой добавляется пробел; он не удаляется при стирании запятой",
+        "Автоматический пробел после знаков препинания",
+        SPACE_AFTER_MARK_HINT + " Пробел не удаляется при стирании запятой.",
     ),
     (
         "live_quotes",

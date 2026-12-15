@@ -17,11 +17,22 @@ from components.font_picker.font_picker_box import FontPickerBox
 from core.models import DEFAULT_FONT_FAMILY
 from core.text.batch_plan import BatchPlan
 from core.text.spelling import spell_checker
-from ui.dialogs.text_options import CAPITALIZATION_OPTIONS, CLEANUP_HINT, MIXED_LETTERS_HINT, TITLE_CASE_OPTIONS
+from ui.dialogs.text_options import (
+    CAPITALIZATION_OPTIONS,
+    CLEANUP_HINT,
+    MIXED_LETTERS_HINT,
+    SPACE_AFTER_MARK_HINT,
+    TITLE_CASE_OPTIONS,
+)
 
 RESAVE_HINT = (
     "Каждый выбранный файл записывается заново, как его пишет программа сейчас: так уходят отступы и\n"
     "свойства, оставшиеся от старого формата. Текст не меняется; копии оригиналов лежат в backups."
+)
+RENAME_HINT = (
+    "Имена файлов меняются только шагами, которые затрагивают буквы: смена алфавита, румынские буквы, "
+    "похожие буквы другого алфавита и регистр названия. Знаки препинания, чистка и шрифты имён не касаются. "
+    "Номер в начале имени остаётся."
 )
 _SCRIPTS = (("", "Не менять"), ("Latin", "В латиницу"), ("Cyrillic", "В кириллицу"))
 _TITLE_CASE_CHOICES = (("", "Не менять"), *TITLE_CASE_OPTIONS)
@@ -47,7 +58,8 @@ class BatchDialog(QDialog):
         if not spell_checker.is_ready:
             self._letters_box.setToolTip("Словарь ещё загружается")
         self._dashes_box = QCheckBox("Тире и дефисы")
-        self._commas_box = QCheckBox("Пробел после запятой")
+        self._commas_box = QCheckBox("Пробел после знаков препинания")
+        self._commas_box.setToolTip(SPACE_AFTER_MARK_HINT)
         self._ellipsis_box = QCheckBox("Многоточие …")
         self._cleanup_box = QCheckBox("Чистка пробелов и посторонних символов")
         self._cleanup_box.setToolTip(CLEANUP_HINT)
@@ -63,7 +75,8 @@ class BatchDialog(QDialog):
             box.setChecked(value)
         self._title_font = self._font_row("Шрифт названий", plan.title_font)
         self._body_font = self._font_row("Шрифт текста", plan.body_font)
-        self._rename_box = QCheckBox("Менять и имена файлов (для письма, букв и названий)")
+        self._rename_box = QCheckBox("Менять буквы и регистр и в именах файлов")
+        self._rename_box.setToolTip(RENAME_HINT)
         self._rename_box.setChecked(plan.rename_files)
         self._resave_box = QCheckBox("Пересохранить файлы в текущем формате (поля, отступы, шрифты)")
         self._resave_box.setToolTip(RESAVE_HINT)

@@ -17,7 +17,7 @@ from core.text.dashes import DASH
 from core.text.homoglyphs import homoglyph_edits
 from core.text.indentation import indent_edits, outdent_edits
 from core.text.poem_text import detect_language
-from core.text.punctuation import ELLIPSIS, comma_edits, typographic_quote
+from core.text.punctuation import ELLIPSIS, mark_space_edits, space_needed_after_typing, typographic_quote
 from core.text.rich_edit import Edit, apply_to_text
 from core.storage.docx_layout import SheetRules
 from core.text.spelling import WORD_SEPARATORS, spell_checker
@@ -228,8 +228,8 @@ class SheetTextEdit(SheetBreaksMixin, QTextEdit):
         if typed == '"' and config.get("live_quotes") and not self.textCursor().hasSelection():
             self._type_quote()
             return
-        if typed.isalpha() and config.get("auto_comma_space") and self._text_before_cursor().endswith(","):
-            if not self.textCursor().hasSelection():
+        if typed.isalpha() and config.get("auto_comma_space") and not self.textCursor().hasSelection():
+            if space_needed_after_typing(self._text_before_cursor(), typed):
                 self.textCursor().insertText(" ")
         had_selection = self.textCursor().hasSelection()
         if event.key() in _ENTER_KEYS:
@@ -273,7 +273,7 @@ class SheetTextEdit(SheetBreaksMixin, QTextEdit):
             return
         text = source.text().replace("\r\n", "\n")
         if config.get("auto_comma_space"):
-            text = apply_to_text(text, comma_edits)
+            text = apply_to_text(text, mark_space_edits)
         tidied = tidy(text, mixed_letters=config.get("fix_mixed_letters"), spaces=config.get("live_cleanup"))
         self._edit_lines(partial(self.insertPlainText, tidied))
 
