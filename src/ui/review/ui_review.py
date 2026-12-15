@@ -396,6 +396,7 @@ class ReviewPage(QWidget):
             self._files.setCurrentItem(self._files.topLevelItem(row))
         self._current = self._shown[row]
         self._update_step_buttons()
+        self._drop_marks()
         self._after.follow_disk()  # the library may have saved it since
         self._refresh_marks()
 
@@ -458,6 +459,7 @@ class ReviewPage(QWidget):
             self._open_in_library()
 
     def _show_change(self, change: FileChange) -> None:
+        self._drop_marks()
         self._current = change
         self._update_step_buttons()
         for sheet in (self._before, self._after):
@@ -475,6 +477,12 @@ class ReviewPage(QWidget):
         self._after.header.describe(change.new_path, "", "после обработки", False)
         self._refresh_marks()
         self._show_tops()
+
+    def _drop_marks(self) -> None:
+        """Forget the marks before a poem is loaded again: spans of the old text lie outside the new one."""
+        self._changes = []
+        for sheet in (self._before, self._after):
+            sheet.show_changed_spans([], QColor())
 
     def _refresh_marks(self) -> None:
         """Find what differs between the two poems, as they are now, and say what differs in the names."""
