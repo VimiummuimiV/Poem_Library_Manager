@@ -202,7 +202,6 @@ class PagedTextLayout(QAbstractTextDocumentLayout):
         found = []
         stanzas = []
         block = self.document().begin()
-        previous_text = False
         joined_before = False
         stanza_start, stanza_torn = 0, False
         while block.isValid():
@@ -223,11 +222,10 @@ class PagedTextLayout(QAbstractTextDocumentLayout):
                 )
                 if not joined_before:
                     stanza_start, stanza_torn = block.blockNumber(), allows_split(block_format)
-                gap = rules.stanza_gap if following.isValid() and not following.text() else 0.0
                 found.append(
                     Block(
                         lines,
-                        space_after=gap,
+                        space_after=paragraph.space_after,
                         keep_together=not stanza_torn,
                         keep_next=joined and not stanza_torn,
                         break_before=page_break,
@@ -236,20 +234,16 @@ class PagedTextLayout(QAbstractTextDocumentLayout):
                 joined_before = joined
                 stanzas.append((stanza_start, stanza_torn))
             else:
-                if previous_text and not page_break:  # the first empty line is the space after the stanza, not a line
-                    found.append(Block(((0.0, 0.0),)))
-                else:
-                    found.append(
-                        Block(
-                            lines,
-                            space_before=paragraph.space_before,
-                            space_after=paragraph.space_after,
-                            break_before=page_break,
-                        )
+                found.append(
+                    Block(
+                        lines,
+                        space_before=paragraph.space_before,
+                        space_after=paragraph.space_after,
+                        break_before=page_break,
                     )
+                )
                 joined_before = False
                 stanzas.append((-1, False))
-            previous_text = has_text
             block = following
         return found, stanzas
 

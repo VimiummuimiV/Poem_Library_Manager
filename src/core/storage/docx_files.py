@@ -306,6 +306,7 @@ def _write_run(paragraph, run: Run):
 
 def _write_paragraph(document, lines: list[Line]):
     paragraph = document.add_paragraph()
+    paragraph.paragraph_format.space_after = Pt(0)  # the gap between stanzas is an empty line
     if not lines[0].split_allowed:
         paragraph.paragraph_format.keep_together = True  # a stanza is not torn apart by a page break
     if lines[0].page_break:
@@ -321,32 +322,23 @@ def _write_paragraph(document, lines: list[Line]):
 
 
 def write_body(document, lines: list[Line]) -> None:
-    """One paragraph per stanza, split where the alignment changes or a page starts; the first empty line is the stanza
-    gap.
+    """One paragraph per stanza, split where the alignment changes or a page starts; an empty line is an empty
+    paragraph of its own.
     """
     group: list[Line] = []
-    gap_used = False
     for line in _trimmed(lines):
-        if line.page_break and group:  # no gap at the end of the page before
+        if group and (line.page_break or not line.text or group[0].alignment != line.alignment):
             _write_paragraph(document, group)
             group = []
         if line.text:
-            if group and group[0].alignment != line.alignment:
-                _write_paragraph(document, group)
-                group = []
             group.append(line)
-            gap_used = False
-        elif line.page_break:
-            document.add_paragraph().paragraph_format.page_break_before = True
-            gap_used = False
-        elif group:
-            _write_paragraph(document, group).paragraph_format.space_after = STANZA_GAP
-            group = []
-            gap_used = True
-        elif gap_used:
-            document.add_paragraph()
+            continue
+        paragraph = document.add_paragraph()
+        paragraph.paragraph_format.space_after = Pt(0)
+        if line.page_break:
+            paragraph.paragraph_format.page_break_before = True
     if group:
-        _write_paragraph(document, group).paragraph_format.space_after = STANZA_GAP
+        _write_paragraph(document, group)
 
 
 def new_document(font_family: str, font_size: float, title_font_family: str | None = None):

@@ -282,16 +282,15 @@ class SheetRules:
     page: _PageSetup
     title: PrintParagraph
     text: PrintParagraph  # a stanza
-    blank: PrintParagraph  # an empty line after the one that parts the stanzas
-    stanza_gap: float
+    blank: PrintParagraph  # an empty line
 
 
 def sheet_rules() -> SheetRules:
     """The rules, read from a document written as every poem is, with the page of the settings."""
     word = Line((Run("a"),))
-    document = read_print_document(PoemDocument("a", [word, Line(), Line(), word]))
-    title, ending, blank, text = document.paragraphs
-    return SheetRules(document.page, title, text, blank, ending.space_after)
+    document = read_print_document(PoemDocument("a", [word, Line(), word]))
+    title, text, blank, _ = document.paragraphs
+    return SheetRules(document.page, title, text, blank)
 
 
 def read_print_document(source: Path | PoemDocument) -> PrintDocument:
