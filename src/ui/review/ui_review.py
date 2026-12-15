@@ -35,16 +35,20 @@ from core.models import PoemDocument
 from core.storage.batch_edit import BatchReview, FileChange
 from core.storage.poem_files import read_poem
 from core.storage.session_edits import session_edits
-from core.text.text_diff import Change, changes_between
+from core.text.text_diff import Change, changes_between, characters_in
 from helpers.files import show_in_file_manager
 from helpers.lifetime import run_after_delay
 from themes.theme import theme_manager
 from ui.library.sheet.poem_sheet import PoemSheet
+from ui.library.sheet.sheet_marks import ChangeColors
 from ui.library.sheet.sheet_area import SheetArea
 
 _LIST_WIDTH = 380
 _MANUAL_COLUMN = 2
 _REFRESH_DELAY_MS = 300
+_LINE_BAND_ALPHA = 110
+_WHITESPACE_SIGN = "\u2423"  # an open box: a space that was taken out or put in is seen
+_GAP_SIGN = "^"
 # As in the reading mode; with Ctrl the letters of turning and scrolling work in the text too, where a bare one types.
 _NEXT_CHANGE_KEY = "Ctrl+N"
 _PREVIOUS_CHANGE_KEY = "Ctrl+P"
@@ -75,23 +79,39 @@ def _manual_kinds(change: FileChange, poem: PoemDocument) -> str:
     return ", ".join(kind for kind, present in parts if present)
 
 
-def _difference_html(old: str, new: str, removed: str, added: str) -> tuple[str, str]:
-    """Return the old and the new text as HTML with the differing words on a colored background."""
+def _difference_html(old: str, new: str, colors: tuple[str, str, str, str]) -> tuple[str, str]:
+    """Return the old and the new text as HTML: the differing words on a colored background, the characters that
+    differ in them on a stronger one.
+
+    colors: the removed and the added word, the removed and the added character.
+    """
+    removed, added, removed_character, added_character = colors
     old_parts, new_parts, old_position, new_position = [], [], 0, 0
     for change in changes_between(old, new):
-        old_parts += [
-            escape(old[old_position : change.old_start]),
-            _marked(old[change.old_start : change.old_end], removed),
-        ]
-        new_parts += [
-            escape(new[new_position : change.new_start]),
-            _marked(new[change.new_start : change.new_end], added),
-        ]
+        fine = characters_in(old, new, change)
+        old_parts.append(escape(old[old_position : change.old_start]))
+        new_parts.append(escape(new[new_position : change.new_start]))
+        old_cursor, new_cursor = change.old_start, change.new_start
+        for part in fine:
+            old_parts += [
+                _marked(old[old_cursor : part.old_start], removed),
+                _marked(old[part.old_start : part.old_end], removed_character, strong=True),
+            ]
+            new_parts += [
+                _marked(new[new_cursor : part.new_start], added),
+                _marked(new[part.new_start : part.new_end], added_character, strong=True),
+            ]
+            old_cursor, new_cursor = part.old_end, part.new_end
+        old_parts.append(_marked(old[old_cursor : change.old_end], removed))
+        new_parts.append(_marked(new[new_cursor : change.new_end], added))
         old_position, new_position = change.old_end, change.new_end
     return "".join(old_parts) + escape(old[old_position:]), "".join(new_parts) + escape(new[new_position:])
 
 
-def _marked(text: str, color: str) -> str:
+def _marked(text: str, color: str, *, strong: bool = False) -> str:
+    """The text on a colored background; a strong mark makes spaces visible and shows an empty place with a sign."""
+    if strong and not text.strip():
+        text = _WHITESPACE_SIGN * len(text) if text else _GAP_SIGN
     return f'<span style="background-color: {color};">{escape(text)}</span>' if text else ""
 
 
@@ -114,6 +134,7 @@ class ReviewPage(QWidget):
         self._touched = False
         self._is_fitted = False
         self._changes: list[Change] = []
+        self._characters: list[Change] = []
         self._refresh_timer = QTimer(self)
         self._refresh_timer.setSingleShot(True)
         self._refresh_timer.setInterval(_REFRESH_DELAY_MS)
@@ -480,15 +501,16 @@ class ReviewPage(QWidget):
 
     def _drop_marks(self) -> None:
         """Forget the marks before a poem is loaded again: spans of the old text lie outside the new one."""
-        self._changes = []
+        self._changes, self._characters = [], []
         for sheet in (self._before, self._after):
-            sheet.show_changed_spans([], QColor())
+            sheet.clear_changed_spans()
 
     def _refresh_marks(self) -> None:
         """Find what differs between the two poems, as they are now, and say what differs in the names."""
-        tokens = theme_manager.tokens
-        self._changes = changes_between(self._before.body_edit.toPlainText(), self._after.body_edit.toPlainText())
-        self._header_label.setText(self._header_html(tokens["diff_removed"], tokens["diff_added"]))
+        old_text, new_text = self._before.body_edit.toPlainText(), self._after.body_edit.toPlainText()
+        self._changes = changes_between(old_text, new_text)
+        self._characters = [part for change in self._changes for part in characters_in(old_text, new_text, change)]
+        self._header_label.setText(self._header_html())
         unchanged = not self._changes
         self._before_area.set_dimmed(self._before, unchanged)
         self._after_area.set_dimmed(self._after, unchanged)
@@ -514,7 +536,6 @@ class ReviewPage(QWidget):
 
     def _show_marks(self) -> None:
         """Mark the changes on both sheets; the one the cursor of the poem on the right is on stands out."""
-        tokens = theme_manager.tokens
         position = self._after.body_edit.textCursor().position()
         current = next(
             (number for number, change in enumerate(self._changes) if change.new_start <= position <= change.new_end),
@@ -522,15 +543,15 @@ class ReviewPage(QWidget):
         )
         self._before.show_changed_spans(
             [(change.old_start, change.old_end) for change in self._changes],
-            QColor(tokens["diff_removed"]),
+            [(part.old_start, part.old_end) for part in self._characters],
+            self._colors("removed"),
             current,
-            QColor(tokens["diff_removed_current"]),
         )
         self._after.show_changed_spans(
             [(change.new_start, change.new_end) for change in self._changes],
-            QColor(tokens["diff_added"]),
+            [(part.new_start, part.new_end) for part in self._characters],
+            self._colors("added"),
             current,
-            QColor(tokens["diff_added_current"]),
         )
         count = len(self._changes)
         self._position_label.setText(
@@ -557,7 +578,26 @@ class ReviewPage(QWidget):
         self._after.body_edit.setTextCursor(cursor)
         self._after_area.reveal_cursor(self._after)
 
-    def _header_html(self, removed: str, added: str) -> str:
+    @staticmethod
+    def _colors(kind: str) -> ChangeColors:
+        """The colors of the marks on the old (removed) or on the new (added) side."""
+        tokens = theme_manager.tokens
+        line = QColor(tokens[f"diff_{kind}"])
+        line.setAlpha(_LINE_BAND_ALPHA)
+        return ChangeColors(
+            QColor(tokens[f"diff_{kind}"]),
+            QColor(tokens[f"diff_{kind}_current"]),
+            QColor(tokens[f"diff_{kind}_character"]),
+            line,
+        )
+
+    @staticmethod
+    def _header_colors() -> tuple[str, str, str, str]:
+        tokens = theme_manager.tokens
+        names = ("diff_removed", "diff_added", "diff_removed_character", "diff_added_character")
+        return tuple(tokens[name] for name in names)
+
+    def _header_html(self) -> str:
         if self._current is None:
             return ""
         rows = []
@@ -566,7 +606,7 @@ class ReviewPage(QWidget):
             ("Название", self._before.title_edit.text(), self._after.title_edit.text()),
         ):
             if old != new:
-                old_html, new_html = _difference_html(old, new, removed, added)
+                old_html, new_html = _difference_html(old, new, self._header_colors())
                 rows.append(f"{caption}: было {old_html}, стало {new_html}")
         return "<br>".join(rows) or "Имя файла и название не менялись."
 

@@ -5,6 +5,7 @@ from difflib import SequenceMatcher
 from typing import NamedTuple
 
 _TOKEN = re.compile(r"\w+|\s+|[^\w\s]")
+_MINIMUM_SIMILARITY = 0.5  # below it the words are other words, and the whole change is what differs
 
 
 class Change(NamedTuple):
@@ -39,6 +40,26 @@ def _changes_in_line(old: str, old_base: int, new: str, new_base: int) -> list[C
             new_end = new_spans[new_last - 1][1] if new_last > new_first else new_start
             found.append(Change(old_base + old_start, old_base + old_end, new_base + new_start, new_base + new_end))
     return found
+
+
+def characters_in(old: str, new: str, change: Change) -> list[Change]:
+    """Return the characters that differ inside one change: a space, a quote or a letter of a word; the change itself
+    when one of its sides is empty or the two sides hardly resemble each other.
+    """
+    old_part, new_part = old[change.old_start : change.old_end], new[change.new_start : change.new_end]
+    matcher = SequenceMatcher(None, old_part, new_part, autojunk=False)
+    if not old_part or not new_part or matcher.ratio() < _MINIMUM_SIMILARITY:
+        return [change]
+    return [
+        Change(
+            change.old_start + old_first,
+            change.old_start + old_last,
+            change.new_start + new_first,
+            change.new_start + new_last,
+        )
+        for tag, old_first, old_last, new_first, new_last in matcher.get_opcodes()
+        if tag != "equal"
+    ]
 
 
 def changes_between(old: str, new: str) -> list[Change]:

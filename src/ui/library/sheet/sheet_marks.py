@@ -13,6 +13,7 @@ from ui.library.rich_text import replace_range
 
 TITLE_REGION = "title"
 BODY_REGION = "body"
+_GAP_ALPHA = 130
 
 
 class Span(NamedTuple):
@@ -30,6 +31,17 @@ class Misspelling(NamedTuple):
     start: int
     end: int
     word: str
+
+
+class ChangeColors(NamedTuple):
+    """The colors of the marks of changes: the whole word, the word under the cursor, the characters that differ in
+    it, and the line it stands on.
+    """
+
+    word: QColor
+    current: QColor
+    character: QColor
+    line: QColor
 
 
 class SheetMarksMixin:
@@ -134,19 +146,64 @@ class SheetMarksMixin:
     def show_changed_spans(
         self,
         spans: list[tuple[int, int]],
-        background: QColor,
+        characters: list[tuple[int, int]],
+        colors: ChangeColors,
         current: int | None = None,
-        current_background: QColor | None = None,
     ) -> None:
-        """Mark the parts of the text a batch change replaced, the current one stronger and underlined."""
-        self.changed_marks = []
+        """Mark what a change replaced: a band on every line it touches, the words (the current one stronger and
+        underlined) and, strongest of all, the characters that differ. A place with nothing in it, where the other text
+        has something, is shown by a wavy underline under the characters next to it.
+        """
+        text = self.body_edit.toPlainText()
+        lines, words, fine, gaps = [], [], [], []
         for number, (start, end) in enumerate(spans):
+            lines.append(self._line_band(min(start, len(text)), colors.line))
             if end > start:
-                is_current = number == current and current_background is not None
-                mark = self._mark(Span(BODY_REGION, start, end), current_background if is_current else background)
+                is_current = number == current
+                mark = self._mark(self._clamped(start, end, text), colors.current if is_current else colors.word)
                 mark.format.setFontUnderline(is_current)
-                self.changed_marks.append(mark)
+                words.append(mark)
+        for start, end in characters:
+            if end > start:
+                mark = self._mark(self._clamped(start, end, text), colors.character)
+                mark.format.setFontUnderline(not text[start:end].strip())  # a space is hard to see without a line
+                fine.append(mark)
+            else:
+                gaps.extend(self._gap_marks(start, text, colors.character))
+        self.changed_marks = lines + words + fine + gaps
         self.show_marks()
+
+    def clear_changed_spans(self) -> None:
+        """Remove the marks of changes."""
+        self.changed_marks = []
+        self.show_marks()
+
+    @staticmethod
+    def _clamped(start: int, end: int, text: str) -> Span:
+        """A span of the text; what lies outside it, as spans of a previous text may, is cut off."""
+        return Span(BODY_REGION, min(start, len(text)), min(end, len(text)))
+
+    def _line_band(self, position: int, color: QColor) -> QTextEdit.ExtraSelection:
+        """A tint under the whole line, to find a changed line at a glance."""
+        band = QTextEdit.ExtraSelection()
+        band.cursor = QTextCursor(self.body_edit.document().findBlock(position))
+        band.cursor.movePosition(QTextCursor.MoveOperation.EndOfBlock, QTextCursor.MoveMode.KeepAnchor)
+        band.format = QTextCharFormat()
+        band.format.setBackground(color)
+        return band
+
+    def _gap_marks(self, position: int, text: str, color: QColor) -> list[QTextEdit.ExtraSelection]:
+        """Tint and underline with a wave the characters beside the place where the other text has something."""
+        tint = QColor(color)
+        tint.setAlpha(_GAP_ALPHA)
+        marks = []
+        for first in (position - 1, position):
+            if 0 <= first < len(text) and text[first] != "\n":
+                mark = self._mark(Span(BODY_REGION, first, first + 1), tint)
+                mark.format.setUnderlineStyle(QTextCharFormat.UnderlineStyle.WaveUnderline)
+                mark.format.setUnderlineColor(color)
+                marks.append(mark)
+        return marks
 
     def _mark(
         self, span: Span | Misspelling, background: QColor, foreground: QColor | None = None
