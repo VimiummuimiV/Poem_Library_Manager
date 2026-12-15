@@ -19,6 +19,10 @@ from core.text.batch_plan import BatchPlan
 from core.text.spelling import spell_checker
 from ui.dialogs.text_options import CAPITALIZATION_OPTIONS, CLEANUP_HINT, MIXED_LETTERS_HINT, TITLE_CASE_OPTIONS
 
+RESAVE_HINT = (
+    "Каждый выбранный файл записывается заново, как его пишет программа сейчас: так уходят отступы и\n"
+    "свойства, оставшиеся от старого формата. Текст не меняется; копии оригиналов лежат в backups."
+)
 _SCRIPTS = (("", "Не менять"), ("Latin", "В латиницу"), ("Cyrillic", "В кириллицу"))
 _TITLE_CASE_CHOICES = (("", "Не менять"), *TITLE_CASE_OPTIONS)
 _CAPITALIZATION_CHOICES = (("", "Не менять"), *CAPITALIZATION_OPTIONS)
@@ -61,6 +65,9 @@ class BatchDialog(QDialog):
         self._body_font = self._font_row("Шрифт текста", plan.body_font)
         self._rename_box = QCheckBox("Менять и имена файлов (для письма, букв и названий)")
         self._rename_box.setChecked(plan.rename_files)
+        self._resave_box = QCheckBox("Пересохранить файлы в текущем формате (поля, отступы, шрифты)")
+        self._resave_box.setToolTip(RESAVE_HINT)
+        self._resave_box.setChecked(plan.resave)
         note = QLabel(f"Файлов: {file_count}. Исходные версии изменяемых файлов сохраняются в папке backups.")
         note.setWordWrap(True)
         self._buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
@@ -90,6 +97,7 @@ class BatchDialog(QDialog):
             title_case_box,
             capitalization_box,
             font_box,
+            self._resave_box,
             self._rename_box,
             note,
             self._buttons,
@@ -104,6 +112,7 @@ class BatchDialog(QDialog):
             *text_boxes,
             self._title_font[0],
             self._body_font[0],
+            self._resave_box,
         ):
             signal = control.currentIndexChanged if isinstance(control, QComboBox) else control.toggled
             signal.connect(self._update_buttons)
@@ -126,6 +135,7 @@ class BatchDialog(QDialog):
             title_font=self._family(self._title_font),
             body_font=self._family(self._body_font),
             rename_files=self._rename_box.isChecked(),
+            resave=self._resave_box.isChecked(),
         )
 
     def _radio_box(

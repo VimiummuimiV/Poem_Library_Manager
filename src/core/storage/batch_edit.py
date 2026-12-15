@@ -68,20 +68,22 @@ def edit_file(
     rename: Callable[[str], str] | None,
     root: Path,
     backup_folder: Path,
+    rewrite: bool = False,
 ) -> FileChange | None:
     """Change one poem, and its name with the function when given; returns what was done, None when nothing changed.
 
-    Collections are skipped: they are rebuilt from their poems.
+    `rewrite` writes the file in the current format even when the poem stays as it is. Collections are skipped: they
+    are rebuilt from their poems.
     """
     poem = read_poem(path)
     if poem.is_collection:
         return None
     changed = change(poem)
     stem = path.stem if rename is None else rename(path.stem)
-    if changed == poem and stem == path.stem:
+    if changed == poem and stem == path.stem and not rewrite:
         return None
     backup = backup_file(path, root, backup_folder)
-    if changed != poem:
+    if changed != poem or rewrite:
         write_poem(path, changed)
     title_changed, text_changed = changed.title != poem.title, changed.body != poem.body
     return FileChange(path, rename_entry(path, stem), changed, backup, title_changed, text_changed)

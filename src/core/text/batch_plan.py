@@ -33,6 +33,7 @@ class BatchPlan:
     title_font: str | None = None
     body_font: str | None = None
     rename_files: bool = True
+    resave: bool = False  # write every file again in the current format, even when its text stays as it is
 
     def is_empty(self) -> bool:
         """True when the plan changes nothing."""
@@ -44,6 +45,7 @@ class BatchPlan:
             or self.capitalization_mode
             or self.title_font
             or self.body_font
+            or self.resave
         )
 
     def renames(self) -> bool:

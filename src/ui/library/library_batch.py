@@ -1,6 +1,6 @@
 """Batch changes applied to many poems at once."""
 
-from dataclasses import asdict
+from dataclasses import asdict, replace
 from functools import partial
 from pathlib import Path
 
@@ -58,8 +58,8 @@ class LibraryBatchMixin:
         if dialog.exec() != QDialog.DialogCode.Accepted:
             return
         plan = dialog.plan()
-        _BATCH_STATE.set("last_plan", asdict(plan))
-        self._change_files(_BATCH_TITLE, files, plan.change, plan.new_name if plan.renames() else None)
+        _BATCH_STATE.set("last_plan", asdict(replace(plan, resave=False)))  # rewriting everything is asked for each time
+        self._change_files(_BATCH_TITLE, files, plan.change, plan.new_name if plan.renames() else None, plan.resave)
 
     def run_batch_on_file(self, path: Path) -> None:
         """Run the batch change on the open poem with the last used settings."""
@@ -119,13 +119,13 @@ class LibraryBatchMixin:
         if worker.errors:
             QMessageBox.warning(self, _MARGINS_TITLE, "Ошибки:\n" + "\n".join(worker.errors[:_LISTED_ERRORS]))
 
-    def _change_files(self, title: str, files: list[Path], change, rename) -> None:
+    def _change_files(self, title: str, files: list[Path], change, rename, rewrite: bool = False) -> None:
         if not self.editor.commit():
             return
         # committing may have renamed an open file
         files = [path for path in files if path.exists()]
         progress = TimedProgressDialog(title, len(files), self)
-        worker = BatchWorker(files, change, rename, self.tree.library.root)
+        worker = BatchWorker(files, change, rename, self.tree.library.root, rewrite)
         progress.run(worker)
         for change in worker.changed:
             self.index.set_poem(change.old_path, change.poem)  # the index still knows the old paths

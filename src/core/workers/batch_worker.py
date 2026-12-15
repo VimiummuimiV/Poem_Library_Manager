@@ -22,12 +22,14 @@ class BatchWorker(QThread):
         change: Callable[[PoemDocument], PoemDocument],
         rename: Callable[[str], str] | None,
         root: Path,
+        rewrite: bool = False,
     ):
         super().__init__()
         self._paths = paths
         self._change = change
         self._rename = rename
         self._root = root
+        self._rewrite = rewrite
         self.changed: list[FileChange] = []
         self.errors: list[str] = []
         self.backup_folder: Path | None = None
@@ -44,7 +46,7 @@ class BatchWorker(QThread):
             if self.isInterruptionRequested():
                 break
             try:
-                change = edit_file(path, self._change, self._rename, self._root, self.backup_folder)
+                change = edit_file(path, self._change, self._rename, self._root, self.backup_folder, self._rewrite)
                 if change is not None:
                     self.changed.append(change)
             except Exception as error:
