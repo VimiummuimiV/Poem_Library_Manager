@@ -267,6 +267,10 @@ class ReviewPage(QWidget):
         if self.commit():
             self._rebuild()
 
+    def has_changes(self) -> bool:
+        """True when a batch change or a hand edit of this session still differs from the original."""
+        return bool(self._collect())
+
     def commit(self) -> bool:
         """Save (or ask about) the edits of the poem on the right; False when the user cancelled."""
         return self._after.commit()
@@ -350,17 +354,20 @@ class ReviewPage(QWidget):
         self._fill_files()
 
     def _collect(self) -> list[FileChange]:
-        """The changes of the batch run, then the files edited by hand that it did not touch and that still differ."""
+        """The changes of the batch run, then the files edited by hand that it did not touch and that still differ;
+        what was edited by hand is found again in either kind of file, so edits undone elsewhere disappear.
+        """
         batch = list(self._review.changes) if self._review is not None else []
-        taken = {os.path.normcase(change.new_path) for change in batch}
+        batch_by_path = {os.path.normcase(change.new_path): change for change in batch}
+        self._manual.clear()
         manual = []
-        for change in session_edits.changes():
-            if os.path.normcase(change.new_path) in taken:
-                continue
-            kinds = _manual_kinds(change, read_poem(change.new_path))
-            if kinds:  # nothing left when the edits were undone
-                self._manual[change.backup] = kinds
-                manual.append(change)
+        for edit in session_edits.changes():
+            batch_change = batch_by_path.get(os.path.normcase(edit.new_path))
+            original = batch_change or edit
+            kinds = _manual_kinds(original, read_poem(edit.new_path))
+            self._manual[original.backup] = kinds
+            if kinds and batch_change is None:  # nothing left when the edits were undone
+                manual.append(edit)
         return batch + manual
 
     def _fill_files(self) -> None:
@@ -377,6 +384,7 @@ class ReviewPage(QWidget):
                 item.setToolTip(0, str(change.new_path))
                 self._files.addTopLevelItem(item)
         if not self._shown:
+            self._show_nothing()
             return
         row = next(
             (number for number, change in enumerate(self._shown) if change.new_path == shown_path), None
@@ -390,6 +398,27 @@ class ReviewPage(QWidget):
         self._update_step_buttons()
         self._after.follow_disk()  # the library may have saved it since
         self._refresh_marks()
+
+    def _show_nothing(self) -> None:
+        """Empty the sheets when no change is left, for instance after the last edit was undone in the library."""
+        self._current = None
+        self._changes = []
+        self._before.clear()
+        self._after.clear()
+        self._before.header.hide()
+        self._after.header.hide()
+        self._header_label.clear()
+        self._position_label.clear()
+        for button in (
+            self._previous_file_button,
+            self._next_file_button,
+            self._revert_button,
+            self._previous_change_button,
+            self._next_change_button,
+        ):
+            button.setEnabled(False)
+        for area, sheet in ((self._before_area, self._before), (self._after_area, self._after)):
+            area.set_dimmed(sheet, True)
 
     def _show_backups(self) -> None:
         folder = self._review.backup_folder if self._review is not None else session_edits.folder

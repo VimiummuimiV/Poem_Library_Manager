@@ -74,6 +74,7 @@ class LibraryPage(
 
     status_message = pyqtSignal(str, object)
     batch_finished = pyqtSignal(object)
+    poem_saved = pyqtSignal()
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -491,6 +492,7 @@ class LibraryPage(
         if path.is_relative_to(self._root):
             self.index.set_poem(path, poem)
             self.apply_index()
+        self.poem_saved.emit()
 
     def _on_entry_moved(self, old: Path, new: Path) -> None:
         self.apply_renames([(old, new)])

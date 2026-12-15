@@ -146,11 +146,13 @@ class MainWindow(QMainWindow):
         read_button.clicked.connect(self._start_reading)
         QShortcut(QKeySequence(Qt.Key.Key_F11), self, self._toggle_reading)
         self._read_view.files_changed.connect(self._library_page.reload_after_edits_elsewhere)
+        self._read_view.files_changed.connect(self._update_review_button)
         self._read_view.closed.connect(self._stop_reading)
         self._read_view.status_message.connect(self._toast.show_message)
         self._analysis_page.status_message.connect(self._toast.show_message)
         self._library_page.status_message.connect(self._toast.show_message)
         self._library_page.batch_finished.connect(self._show_review)
+        self._library_page.poem_saved.connect(self._update_review_button)
         self._review_page.status_message.connect(self._toast.show_message)
         self._review_page.files_changed.connect(self._library_page.reload_after_edits_elsewhere)
         self._review_page.open_requested.connect(self._open_from_review)
@@ -168,6 +170,7 @@ class MainWindow(QMainWindow):
         self._dictionary_worker.failed.connect(self._on_dictionary_failed)
         self._dictionary_worker.start()
 
+        self._update_review_button()
         page_index = min(ui_state.get("page", 0), _LAST_RESTORED_PAGE)  # the review has nothing to show at the start
         group.button(page_index).setChecked(True)
         self._pages.setCurrentIndex(page_index)
@@ -286,9 +289,16 @@ class MainWindow(QMainWindow):
             self._review_page.refresh()  # the files edited by hand since the last visit are added
         self._pages.setCurrentIndex(page_index)
         ui_state.set("page", page_index)
+        self._update_review_button()
+
+    def _update_review_button(self) -> None:
+        """The edits workspace opens only when there is something to show; it stays open while it is the one shown."""
+        is_shown = self._pages.currentWidget() is self._review_page
+        self._modules.button(_REVIEW_PAGE).setEnabled(is_shown or self._review_page.has_changes())
 
     def _show_review(self, review) -> None:
         self._review_page.show_review(review)
+        self._update_review_button()
         self._modules.button(_REVIEW_PAGE).click()
 
     def _open_from_review(self, path) -> None:
