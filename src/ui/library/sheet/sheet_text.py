@@ -10,6 +10,7 @@ from PyQt6.QtWidgets import QMenu, QTextEdit
 
 from components.hotkeys import CONTROL, event_matches_modifier_key
 from components.icon_button import load_icon
+from components.shortcuts import add_shortcut_action
 from components.suggestion_loader import SuggestionLoader
 from core.text.capitalization import CAPITALIZE_PARAGRAPHS, should_capitalize
 from core.text.cleanup import is_surplus_space, spaces_before_mark, tidy
@@ -300,7 +301,13 @@ class SheetTextEdit(SheetBreaksMixin, QTextEdit):
         )
         if self.page_breaks_allowed and not self.isReadOnly():
             menu.addSeparator()
-            menu.addAction(load_icon("line/page-break-line.svg"), "Разрыв страницы\tCtrl+Enter", self.insert_page_break)
+            add_shortcut_action(
+                menu,
+                "Разрыв страницы",
+                "Ctrl+Enter",
+                self.insert_page_break,
+                load_icon("line/page-break-line.svg"),
+            )
         menu.exec(event.globalPos())
         self._suggestions.cancel()  # the menu is gone: a late answer is not for it
 

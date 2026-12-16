@@ -8,6 +8,7 @@ from PyQt6.QtWidgets import QAbstractItemView, QApplication, QInputDialog, QMenu
 
 from components.auto_scroll import AutoScroller
 from components.icon_button import load_icon
+from components.shortcuts import add_shortcut_action, add_widget_shortcut
 from core.storage.collection_files import is_collection
 from core.storage.library_files import create_folder, create_poem, list_folders, list_poems, move_entry, rename_entry
 from core.storage.library_index import moved_path
@@ -64,6 +65,9 @@ class LibraryTree(QTreeView):
         self.setDefaultDropAction(Qt.DropAction.MoveAction)
         self.setDropIndicatorShown(True)
         self.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+        add_widget_shortcut(
+            self, "F3", self.move_selected, Qt.ShortcutContext.WidgetWithChildrenShortcut
+        )
 
         # queued: the rename must not rebuild the model while the name editor is still closing
         self.library.rename_requested.connect(self._rename, Qt.ConnectionType.QueuedConnection)
@@ -432,8 +436,20 @@ class LibraryTree(QTreeView):
             )
             batch_action.setEnabled(has_poems)
             menu.addSeparator()
-            menu.addAction(load_icon("fill/file-edit-fill.svg"), "Переименовать", partial(self.edit, index))
-            move_action = menu.addAction(load_icon("fill/folder-open-fill.svg"), "Переместить в…", self.move_selected)
+            add_shortcut_action(
+                menu,
+                "Переименовать",
+                "F2",
+                partial(self.edit, index),
+                load_icon("fill/file-edit-fill.svg"),
+            )
+            move_action = add_shortcut_action(
+                menu,
+                "Переместить в…",
+                "F3",
+                self.move_selected,
+                load_icon("fill/folder-open-fill.svg"),
+            )
             move_action.setEnabled(has_poems or self.library.is_folder(index))
             menu.addAction(
                 load_icon("fill/external-link-fill.svg"),
