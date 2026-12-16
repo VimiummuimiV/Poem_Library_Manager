@@ -23,6 +23,7 @@ from core.text.rich_edit import Edit, apply_to_text
 from core.storage.docx_layout import SheetRules
 from core.text.spelling import WORD_SEPARATORS, spell_checker
 from settings.config import config
+from helpers.text_cursor import select_span
 from themes.theme import theme_manager
 from ui.library.sheet.diacritic_inputs import DiacriticCycle, apply_diacritic, is_diacritic_key, may_correct
 from ui.library.rich_text import replace_range
@@ -338,16 +339,13 @@ class SheetTextEdit(SheetBreaksMixin, QTextEdit):
         writer = QTextCursor(self.document())
         writer.beginEditBlock()
         for start, end, replacement in reversed(find_edits(text, first, selection.selectionEnd())):
-            writer.setPosition(start)
-            writer.setPosition(end, QTextCursor.MoveMode.KeepAnchor)
-            writer.insertText(replacement)
+            select_span(writer, start, end).insertText(replacement)
         writer.endEditBlock()
         if keeps_start:  # a tab typed before the first selected line belongs to the selection
             moved = self.textCursor()
             anchor, position = moved.anchor(), moved.position()
-            moved.setPosition(first if anchor <= position else anchor)
-            moved.setPosition(position if anchor <= position else first, QTextCursor.MoveMode.KeepAnchor)
-            self.setTextCursor(moved)
+            start, end = (first, position) if anchor <= position else (anchor, first)
+            self.setTextCursor(select_span(moved, start, end))
 
     def _on_word_accepted(self, notice: str) -> None:
         self.highlighter.rehighlight()

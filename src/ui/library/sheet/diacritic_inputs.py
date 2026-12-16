@@ -5,10 +5,10 @@ Pressing the key again goes on through the forms and back to the plain letter.
 """
 
 from PyQt6.QtCore import Qt
-from PyQt6.QtGui import QTextCursor
 from PyQt6.QtWidgets import QLineEdit, QTextEdit
 
 from core.text.diacritics import diacritic_origin, next_diacritic_variant
+from helpers.text_cursor import select_span
 
 
 def is_diacritic_key(event) -> bool:
@@ -58,12 +58,9 @@ def apply_diacritic(edit: QTextEdit, cycle: DiacriticCycle) -> None:
     replacement = cycle.next_variant(block.text(), end)
     if replacement is None:
         return
-    cursor.setPosition(position - 1)
-    cursor.setPosition(position, QTextCursor.MoveMode.KeepAnchor)
-    cursor.insertText(replacement, cursor.charFormat())
+    select_span(cursor, position - 1, position).insertText(replacement, cursor.charFormat())
     if keeps_selection:
-        cursor.setPosition(position - 1)
-        cursor.setPosition(position, QTextCursor.MoveMode.KeepAnchor)
+        select_span(cursor, position - 1, position)
     edit.setTextCursor(cursor)
 
 

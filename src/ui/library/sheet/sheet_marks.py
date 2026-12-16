@@ -8,6 +8,7 @@ from PyQt6.QtGui import QColor, QTextCharFormat, QTextCursor
 from PyQt6.QtWidgets import QTextEdit
 
 from core.text.spelling import spell_checker
+from helpers.text_cursor import select_span
 from themes.theme import theme_manager
 from ui.library.rich_text import replace_range
 
@@ -146,10 +147,7 @@ class SheetMarksMixin:
         return parts
 
     def _body_cursor(self, span: Span | Misspelling) -> QTextCursor:
-        cursor = self.body_edit.textCursor()
-        cursor.setPosition(span.start)
-        cursor.setPosition(span.end, QTextCursor.MoveMode.KeepAnchor)
-        return cursor
+        return select_span(self.body_edit.textCursor(), span.start, span.end)
 
     def show_changed_spans(
         self,

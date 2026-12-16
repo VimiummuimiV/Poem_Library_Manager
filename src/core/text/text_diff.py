@@ -88,6 +88,8 @@ def _aligned_lines(old_block: list[str], new_block: list[str]) -> list[tuple[int
     """Pair the lines of a replaced block by resemblance, in their order; a line with no partner is paired with None.
 
     A big block is paired by position: looking for the best partners takes too long.
+    Lines with no partner on either side stand in the order of the stanzas: lines put in come first when they go on
+    with the lines before them, and the lines taken out start with an empty line, as a stanza does.
     """
     old_count, new_count = len(old_block), len(new_block)
     if old_count * new_count > _MAXIMUM_PAIRINGS:
@@ -123,7 +125,34 @@ def _aligned_lines(old_block: list[str], new_block: list[str]) -> list[tuple[int
         else:
             pairs.append((None, new_line))
             new_line += 1
-    return pairs
+    return _ordered_alone(pairs, old_block, new_block)
+
+
+def _ordered_alone(
+    pairs: list[tuple[int | None, int | None]], old_block: list[str], new_block: list[str]
+) -> list[tuple[int | None, int | None]]:
+    """Put the lines with no partner between two pairs in order: those taken out first, except that lines put in come
+    first when the lines taken out begin a new stanza and they do not, for they go on with the stanza before.
+    """
+    ordered, taken_out, put_in = [], [], []
+
+    def flush() -> None:
+        starts_stanza = bool(taken_out) and not old_block[taken_out[0][0]]
+        goes_on = bool(put_in) and bool(new_block[put_in[0][1]])
+        ordered.extend(put_in + taken_out if starts_stanza and goes_on else taken_out + put_in)
+        taken_out.clear()
+        put_in.clear()
+
+    for pair in pairs:
+        if pair[1] is None:
+            taken_out.append(pair)
+        elif pair[0] is None:
+            put_in.append(pair)
+        else:
+            flush()
+            ordered.append(pair)
+    flush()
+    return ordered
 
 
 def changes_between(old: str, new: str) -> list[Change]:

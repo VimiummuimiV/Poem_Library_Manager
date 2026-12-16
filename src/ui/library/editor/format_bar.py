@@ -14,6 +14,7 @@ from core.text.rich_edit import apply_to_text
 from core.text.transliteration import cyrillic_edits, latin_edits
 from helpers.font_catalog import FontStyle
 from helpers.lifetime import is_alive
+from helpers.text_cursor import select_span
 from ui.dialogs.typing_dialog import TypingDialog
 from ui.library.sheet.poem_sheet import PoemSheet
 from ui.library.rich_text import replace_in_edit
@@ -231,9 +232,7 @@ class FormatBar(ScrollableContainer):
         cursor.beginEditBlock()
         piece = QTextCursor(edit.document())
         for position in range(cursor.selectionStart(), cursor.selectionEnd()):
-            piece.setPosition(position)
-            piece.setPosition(position + 1, QTextCursor.MoveMode.KeepAnchor)
-            text_format = piece.charFormat()
+            text_format = select_span(piece, position, position + 1).charFormat()
             if text_format.hasProperty(brush_property):
                 text_format.clearProperty(brush_property)
                 piece.setCharFormat(text_format)

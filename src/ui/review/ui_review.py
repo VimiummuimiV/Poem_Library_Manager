@@ -38,6 +38,7 @@ from core.storage.session_edits import session_edits
 from core.text.text_diff import Change, changes_between, characters_in
 from helpers.files import show_in_file_manager
 from helpers.lifetime import run_after_delay
+from helpers.text_cursor import select_span
 from themes.theme import theme_manager
 from ui.library.sheet.poem_sheet import PoemSheet
 from ui.library.sheet.sheet_marks import ChangeColors, ChangeMark
@@ -330,31 +331,29 @@ class ReviewPage(QWidget):
         self._after.body_edit.setTextCursor(cursor)
 
     def _changes_to_revert(self) -> list[Change]:
-        """The changes touched by the selection of the sheet in use; else the one under its cursor."""
+        """The changes whose text on the sheet in use is selected; else the one under its cursor; else those that
+        have no text on that sheet and happen at its cursor (the lines taken out of the poem on the right).
+        """
         is_old = self._before.body_edit.hasFocus()
-        cursor = (self._before if is_old else self._after).body_edit.textCursor()
-        spans = [
-            (change.old_start, change.old_end) if is_old else (change.new_start, change.new_end)
-            for change in self._changes
-        ]
+        edit = (self._before if is_old else self._after).body_edit
+        cursor = edit.textCursor()
+        length = len(edit.toPlainText())
+        with_text, without_text = [], []
+        for change in self._changes:
+            has_text = change.kind != ("added" if is_old else "removed")
+            span = (change.old_start, change.old_end) if is_old else (change.new_start, change.new_end)
+            (with_text if has_text else without_text).append((change, min(span[0], length), min(span[1], length)))
         first, last = cursor.selectionStart(), cursor.selectionEnd()
         if cursor.hasSelection():
             return [
                 change
-                for change, (start, end) in zip(self._changes, spans)
-                if (start < last and end > first) or (start == end and first <= start <= last)
+                for change, start, end in with_text
+                if (start < last and end > first) or first <= start == end <= last
             ]
-        for change, (start, end) in zip(self._changes, spans):
-            if start <= cursor.position() <= end:
-                if start < end or not change.whole_line:
-                    return [change]
-                # nothing of it on this sheet: the lines taken out or put in here are one block
-                return [
-                    other
-                    for other, (other_start, other_end) in zip(self._changes, spans)
-                    if other.whole_line and other.kind == change.kind and other_start == start == other_end
-                ]
-        return []
+        under = [change for change, start, end in with_text if start <= cursor.position() <= end]
+        if under:
+            return under[:1]
+        return [change for change, start, _ in without_text if start == cursor.position()]
 
     @staticmethod
     def _restore(cursor: QTextCursor, change: Change, old_text: str, emptied: bool) -> bool:
@@ -385,9 +384,7 @@ class ReviewPage(QWidget):
             else:
                 start, end, emptied_now = block.position(), block.position() + len(block.text()), True
             old_part = ""
-        cursor.setPosition(start)
-        cursor.setPosition(end, QTextCursor.MoveMode.KeepAnchor)
-        cursor.insertText(old_part)
+        select_span(cursor, start, end).insertText(old_part)
         return emptied_now
 
     def showEvent(self, event):

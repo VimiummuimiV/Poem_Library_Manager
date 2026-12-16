@@ -6,6 +6,7 @@ from PyQt6.QtWidgets import QTextEdit
 
 from core.models import Line, PoemDocument, Run, TextStyle
 from core.text.rich_edit import EditFinder
+from helpers.text_cursor import select_span
 
 _LINE_SEPARATOR = "\u2028"
 _PAGE_BREAK = QTextFormat.PageBreakFlag.PageBreak_AlwaysBefore
@@ -132,9 +133,7 @@ def replace_range(cursor: QTextCursor, start: int, end: int, replacement: str) -
     """Replace the document range with text formatted like its first character."""
     cursor.setPosition(start + 1)
     text_format = cursor.charFormat()
-    cursor.setPosition(start)
-    cursor.setPosition(end, QTextCursor.MoveMode.KeepAnchor)
-    cursor.insertText(replacement, text_format)
+    select_span(cursor, start, end).insertText(replacement, text_format)
 
 
 def replace_in_edit(edit: QTextEdit, find_edits: EditFinder, selection_only: bool = False) -> int:
