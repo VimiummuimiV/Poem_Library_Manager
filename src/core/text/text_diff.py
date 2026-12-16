@@ -16,10 +16,18 @@ class Change(NamedTuple):
     old_end: int
     new_start: int
     new_end: int
+    line_kind: str = ""  # removed or added for a line taken out or put in with its line break; else empty
+
+    @property
+    def whole_line(self) -> bool:
+        """True for a line taken out or put in, not for a part of a line."""
+        return bool(self.line_kind)
 
     @property
     def kind(self) -> str:
         """added when the old text has nothing in this place, removed when the new one has nothing, else changed."""
+        if self.line_kind:  # an empty line has no length to tell it by
+            return self.line_kind
         if self.old_start == self.old_end:
             return "added"
         return "removed" if self.new_start == self.new_end else "changed"
@@ -137,10 +145,10 @@ def changes_between(old: str, new: str) -> list[Change]:
                 )
             elif new_offset is None:  # a line the other text has no partner for is a change as a whole
                 line, place = old_first + old_offset, new_starts[new_first + new_done]
-                found.append(Change(old_starts[line], old_starts[line] + len(old_lines[line]), place, place))
+                found.append(Change(old_starts[line], old_starts[line] + len(old_lines[line]), place, place, "removed"))
             else:
                 line, place = new_first + new_offset, old_starts[old_first + old_done]
-                found.append(Change(place, place, new_starts[line], new_starts[line] + len(new_lines[line])))
+                found.append(Change(place, place, new_starts[line], new_starts[line] + len(new_lines[line]), "added"))
             old_done += old_offset is not None
             new_done += new_offset is not None
     return found

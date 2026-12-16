@@ -157,15 +157,15 @@ class SheetMarksMixin:
         characters: list[ChangeMark],
         current: int | None = None,
     ) -> None:
-        """Mark what a change replaced: a band on every line it touches, the words (the current one stronger and
+        """Mark what a change replaced: a band under every line it fills, the words (the current one stronger and
         underlined) and, strongest of all, the characters that differ. A place with nothing in it, where the other text
         has something, is shown by a wavy underline under the characters next to it.
         """
         text = self.body_edit.toPlainText()
         lines, words, fine, gaps = [], [], [], []
         for number, (start, end, colors) in enumerate(spans):
-            lines.append(self._line_band(min(start, len(text)), colors.line))
             if end > start:
+                lines.append(self._line_band(start, colors.line))
                 is_current = number == current
                 mark = self._mark(self._clamped(start, end, text), colors.current if is_current else colors.word)
                 mark.format.setFontUnderline(is_current)

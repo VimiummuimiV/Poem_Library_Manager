@@ -158,7 +158,8 @@ class ReviewPage(QWidget):
         self._errors_button.hide()
         self._revert_button = IconButton(
             "fill/history-fill.svg",
-            "Вернуть исходный вариант изменения под курсором (Ctrl+R); любой текст справа можно править",
+            "Вернуть исходный вариант (Ctrl+R): выделенное на любом листе или изменение под курсором. Удалённую строку "
+            "возвращает щелчок по ней слева, целый блок строк — его выделение слева; любой текст справа можно править",
         )
         library_button = IconButton("fill/book-2-fill.svg", f"Открыть этот стих в библиотеке ({LEAVE_KEYS})")
         self._previous_file_button = IconButton(
@@ -307,21 +308,87 @@ class ReviewPage(QWidget):
         self._after.apply_page_setup()
 
     def revert_change(self) -> None:
-        """Put the old text back in place of the change under the cursor of the poem on the right."""
+        """Put the old text back in place of the changes the selection touches on either sheet, else of the one under
+        the cursor; a line that was taken out comes back whole, and the lines taken out at the cursor all together.
+        """
+        if self._refresh_timer.isActive():
+            self._refresh_marks()  # the marks fit the text as it is now
+        chosen = self._changes_to_revert()
+        if not chosen:
+            self.status_message.emit(
+                "Курсор стоит не на изменении: поставьте его на отмеченное место или выделите нужное.",
+                ToastKind.WARNING,
+            )
+            return
         old_text = self._before.body_edit.toPlainText()
         cursor = self._after.body_edit.textCursor()
-        for change in self._changes:
-            if change.new_start <= cursor.position() <= change.new_end:
-                cursor.beginEditBlock()
-                cursor.setPosition(change.new_start)
-                cursor.setPosition(change.new_end, QTextCursor.MoveMode.KeepAnchor)
-                cursor.insertText(old_text[change.old_start : change.old_end])
-                cursor.endEditBlock()
-                self._after.body_edit.setTextCursor(cursor)
-                return
-        self.status_message.emit(
-            "Курсор стоит не на изменении: поставьте его на отмеченное слово.", ToastKind.WARNING
-        )
+        cursor.beginEditBlock()
+        emptied = False
+        for change in reversed(chosen):  # the end of the text first, so that the places before it stay where they are
+            emptied = self._restore(cursor, change, old_text, emptied)
+        cursor.endEditBlock()
+        self._after.body_edit.setTextCursor(cursor)
+
+    def _changes_to_revert(self) -> list[Change]:
+        """The changes touched by the selection of the sheet in use; else the one under its cursor."""
+        is_old = self._before.body_edit.hasFocus()
+        cursor = (self._before if is_old else self._after).body_edit.textCursor()
+        spans = [
+            (change.old_start, change.old_end) if is_old else (change.new_start, change.new_end)
+            for change in self._changes
+        ]
+        first, last = cursor.selectionStart(), cursor.selectionEnd()
+        if cursor.hasSelection():
+            return [
+                change
+                for change, (start, end) in zip(self._changes, spans)
+                if (start < last and end > first) or (start == end and first <= start <= last)
+            ]
+        for change, (start, end) in zip(self._changes, spans):
+            if start <= cursor.position() <= end:
+                if start < end or not change.whole_line:
+                    return [change]
+                # nothing of it on this sheet: the lines taken out or put in here are one block
+                return [
+                    other
+                    for other, (other_start, other_end) in zip(self._changes, spans)
+                    if other.whole_line and other.kind == change.kind and other_start == start == other_end
+                ]
+        return []
+
+    @staticmethod
+    def _restore(cursor: QTextCursor, change: Change, old_text: str, emptied: bool) -> bool:
+        """Undo one change in the poem on the right; a line is taken out or put in with one of its line breaks.
+
+        emptied: the last line was taken out and an empty one is all that is left of the poem, so a line to put back
+        takes its place. Returns whether that is so after this change.
+        """
+        document = cursor.document()
+        old_part = old_text[change.old_start : change.old_end]
+        start, end, emptied_now = change.new_start, change.new_end, False
+        if change.kind == "removed" and change.whole_line:
+            block = document.findBlock(change.new_start)
+            if emptied:
+                start = end = 0
+            elif block.isValid():
+                start = end = block.position()
+                old_part += "\n"
+            else:  # after the last line
+                start = end = document.characterCount() - 1
+                old_part = f"\n{old_part}"
+        elif change.whole_line:
+            block = document.findBlock(change.new_start)
+            if block.next().isValid():
+                start, end = block.position(), block.next().position()
+            elif block.previous().isValid():
+                start, end = block.position() - 1, block.position() + len(block.text())
+            else:
+                start, end, emptied_now = block.position(), block.position() + len(block.text()), True
+            old_part = ""
+        cursor.setPosition(start)
+        cursor.setPosition(end, QTextCursor.MoveMode.KeepAnchor)
+        cursor.insertText(old_part)
+        return emptied_now
 
     def showEvent(self, event):
         """Give the keyboard to the left desk; fit the sheets to the width the first time."""
@@ -588,7 +655,7 @@ class ReviewPage(QWidget):
         items = []
         for kind, caption in _KINDS:
             color = tokens[f"diff_{kind}_character"]
-            items.append(f'<span style="background-color: {color};">&nbsp;&nbsp;&nbsp;</span> {caption}')
+            items.append(f'<span style="color: {color};">&#9679;</span> {caption}')
         self._legend.setText("&nbsp;&nbsp;&nbsp;".join(items))
 
     @staticmethod
