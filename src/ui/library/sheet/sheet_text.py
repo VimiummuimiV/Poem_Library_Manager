@@ -8,9 +8,10 @@ from PyQt6.QtCore import QPoint, QRect, QRectF, Qt, pyqtSignal
 from PyQt6.QtGui import QColor, QFont, QPainter, QTextBlock, QTextCharFormat, QTextCursor
 from PyQt6.QtWidgets import QMenu, QTextEdit
 
+from components.diacritic_keys import may_correct
 from components.hotkeys import CONTROL, event_matches_modifier_key
 from components.icon_button import load_icon
-from components.shortcuts import add_shortcut_action
+from components.menu_actions import add_shortcut_action
 from components.suggestion_loader import SuggestionLoader
 from core.text.capitalization import CAPITALIZE_PARAGRAPHS, should_capitalize
 from core.text.cleanup import is_surplus_space, spaces_before_mark, tidy
@@ -25,7 +26,6 @@ from core.text.spelling import WORD_SEPARATORS, spell_checker
 from settings.config import config
 from helpers.text_cursor import select_span
 from themes.theme import theme_manager
-from ui.library.sheet.diacritic_inputs import DiacriticCycle, apply_diacritic, is_diacritic_key, may_correct
 from ui.library.rich_text import replace_range
 from ui.library.sheet.page_layout import PagedTextLayout, PageBreak
 from ui.library.sheet.page_markers import PageMarkers
@@ -57,7 +57,6 @@ class SheetTextEdit(SheetBreaksMixin, QTextEdit):
         self.document().setDocumentLayout(self._layout)
         self._hint = ""
         self._mark_cursors: list[tuple[QTextCursor, QColor]] = []  # the places and colors Qt is told not to paint
-        self._diacritic_cycle = DiacriticCycle()
         self.corrections_allowed = False  # a read-only text that still replaces letters, set by the sheet
         self._suggestions = SuggestionLoader(self)
         self.highlighter = SpellHighlighter(self)
@@ -195,11 +194,7 @@ class SheetTextEdit(SheetBreaksMixin, QTextEdit):
         self.highlighter.rehighlightBlock(self.textCursor().block())
 
     def keyPressEvent(self, event):
-        """Diacritic key, Tab, page break and formatting hotkeys; autocorrection after a word is finished."""
-        if is_diacritic_key(event) and may_correct(self):
-            apply_diacritic(self, self._diacritic_cycle)
-            return
-        self._diacritic_cycle.reset()
+        """Tab, page break and formatting hotkeys; autocorrection after a word is finished."""
         if self.isReadOnly():
             super().keyPressEvent(event)
             return

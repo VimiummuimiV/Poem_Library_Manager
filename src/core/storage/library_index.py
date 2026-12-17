@@ -115,6 +115,11 @@ class LibraryIndex:
         """Return the comparison key of every poem."""
         return {path: entry.key for path, entry in self._entries.items()}
 
+    def content_of(self, path: Path) -> tuple[str, str] | None:
+        """The title and the text of a file as the index knows them; None for a file it does not know."""
+        entry = self._entries.get(path)
+        return None if entry is None else (entry.title, entry.body)
+
     def set_poem(self, path: Path, poem: PoemDocument) -> None:
         """Index the new content of one file."""
         entry = self._entries[path] = make_entry(poem)

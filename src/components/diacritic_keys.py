@@ -1,14 +1,16 @@
-"""The ` key puts a diacritic on a letter of a one-line or multi-line input.
+"""The ` key puts a diacritic on a letter of every input that takes typing: titles, poems, names, searches.
 
 The letter is the selected one when exactly one letter is selected, else the one before the cursor.
 Pressing the key again goes on through the forms and back to the plain letter.
 """
 
-from PyQt6.QtCore import Qt
-from PyQt6.QtWidgets import QLineEdit, QTextEdit
+from PyQt6.QtCore import QEvent, QObject, Qt
+from PyQt6.QtWidgets import QApplication, QLineEdit, QPlainTextEdit, QTextEdit
 
 from core.text.diacritics import diacritic_origin, next_diacritic_variant
 from helpers.text_cursor import select_span
+
+_INPUTS = (QLineEdit, QTextEdit, QPlainTextEdit)
 
 
 def is_diacritic_key(event) -> bool:
@@ -16,9 +18,9 @@ def is_diacritic_key(event) -> bool:
     return event.key() == Qt.Key.Key_QuoteLeft and event.modifiers() == Qt.KeyboardModifier.NoModifier
 
 
-def may_correct(edit: QTextEdit | QLineEdit) -> bool:
+def may_correct(edit: QLineEdit | QTextEdit | QPlainTextEdit) -> bool:
     """True when letters of the input may be replaced: it takes typing, or a reading sheet still corrects its file."""
-    return not edit.isReadOnly() or edit.corrections_allowed
+    return not edit.isReadOnly() or getattr(edit, "corrections_allowed", False)
 
 
 class DiacriticCycle:
@@ -48,7 +50,7 @@ def _is_one_letter(selected: str) -> bool:
     return len(selected) == 1 and selected.isalpha()
 
 
-def apply_diacritic(edit: QTextEdit, cycle: DiacriticCycle) -> None:
+def apply_diacritic(edit: QTextEdit | QPlainTextEdit, cycle: DiacriticCycle) -> None:
     """Cycle the diacritic in a multi-line input; a selected letter stays selected."""
     cursor = edit.textCursor()
     keeps_selection = _is_one_letter(cursor.selectedText())
@@ -75,3 +77,28 @@ def apply_line_diacritic(edit: QLineEdit, cycle: DiacriticCycle) -> None:
     edit.insert(replacement)
     if keeps_selection:
         edit.setSelection(end - 1, 1)
+
+
+class _DiacriticKeys(QObject):
+    """The one application-wide key filter, so that every input has the key without a line of its own."""
+
+    def __init__(self):
+        super().__init__(QApplication.instance())
+        self._cycle = DiacriticCycle()
+        QApplication.instance().installEventFilter(self)
+        QApplication.instance().focusChanged.connect(lambda *_: self._cycle.reset())
+
+    def eventFilter(self, watched: QObject, event: QEvent) -> bool:
+        if event.type() != QEvent.Type.KeyPress:
+            return False
+        if is_diacritic_key(event) and isinstance(watched, _INPUTS) and may_correct(watched):
+            apply_line = isinstance(watched, QLineEdit)
+            (apply_line_diacritic if apply_line else apply_diacritic)(watched, self._cycle)
+            return True
+        self._cycle.reset()
+        return False
+
+
+def install_diacritic_keys() -> None:
+    """Start serving the key in every input of the application."""
+    _DiacriticKeys()

@@ -4,11 +4,13 @@ from functools import partial
 from pathlib import Path
 
 from PyQt6.QtCore import QItemSelection, QItemSelectionModel, Qt, pyqtSignal
+from PyQt6.QtGui import QKeySequence
 from PyQt6.QtWidgets import QAbstractItemView, QApplication, QInputDialog, QMenu, QMessageBox, QTreeView
 
 from components.auto_scroll import AutoScroller
+from components.hotkeys import NO_MODIFIER, add_hotkey
 from components.icon_button import load_icon
-from components.shortcuts import add_shortcut_action, add_widget_shortcut
+from components.menu_actions import add_shortcut_action
 from core.storage.collection_files import is_collection
 from core.storage.library_files import create_folder, create_poem, list_folders, list_poems, move_entry, rename_entry
 from core.storage.library_index import moved_path
@@ -65,9 +67,7 @@ class LibraryTree(QTreeView):
         self.setDefaultDropAction(Qt.DropAction.MoveAction)
         self.setDropIndicatorShown(True)
         self.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
-        add_widget_shortcut(
-            self, "F3", self.move_selected, Qt.ShortcutContext.WidgetWithChildrenShortcut
-        )
+        add_hotkey(self, NO_MODIFIER, Qt.Key.Key_F3, self.move_selected)
 
         # queued: the rename must not rebuild the model while the name editor is still closing
         self.library.rename_requested.connect(self._rename, Qt.ConnectionType.QueuedConnection)
@@ -457,7 +457,13 @@ class LibraryTree(QTreeView):
                 partial(show_in_file_manager, path.parent),
             )
             menu.addSeparator()
-            menu.addAction(load_icon("fill/delete-bin-fill.svg"), "Удалить", self.delete_selected)
+            add_shortcut_action(
+                menu,
+                "Удалить",
+                QKeySequence.StandardKey.Delete,
+                self.delete_selected,
+                load_icon("fill/delete-bin-fill.svg"),
+            )
         menu.exec(self.viewport().mapToGlobal(position))
 
     def _add_number_menu(self, menu: QMenu, path: Path) -> None:

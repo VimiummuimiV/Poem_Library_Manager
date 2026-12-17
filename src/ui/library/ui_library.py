@@ -28,6 +28,7 @@ from core.state.library_session import LibrarySession
 from core.state.ui_state import get_library_root, ui_state
 from core.storage.collection_files import is_collection
 from core.storage.docx_files import free_parsed_documents
+from core.storage.library_files import LibraryStamps
 from core.storage.library_index import LibraryIndex, moved_path
 from core.storage.numbering import name_part, retitle_to_name
 from core.storage.poem_files import POEM_SUFFIX, read_poem
@@ -74,12 +75,13 @@ class LibraryPage(
 
     status_message = pyqtSignal(str, object)
     batch_finished = pyqtSignal(object)
-    poem_saved = pyqtSignal()
+    edits_changed = pyqtSignal()  # a poem was saved, or a file edited elsewhere was noted for the session
 
     def __init__(self, parent=None):
         super().__init__(parent)
         self.index = LibraryIndex()
-        self.disk_stamps: dict[Path, tuple[int, int]] = {}
+        self.disk_stamps = LibraryStamps({}, frozenset())
+        self.content_before: dict[Path, tuple[str, str]] = {}  # of the files written elsewhere, until they are read
         self.disk_timer = QTimer(self)
         self.disk_timer.setInterval(_DISK_WATCH_MS)
         self.index_worker: IndexWorker | None = None
@@ -492,7 +494,7 @@ class LibraryPage(
         if path.is_relative_to(self._root):
             self.index.set_poem(path, poem)
             self.apply_index()
-        self.poem_saved.emit()
+        self.edits_changed.emit()
 
     def _on_entry_moved(self, old: Path, new: Path) -> None:
         self.apply_renames([(old, new)])

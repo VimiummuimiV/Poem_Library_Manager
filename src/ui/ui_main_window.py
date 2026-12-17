@@ -17,6 +17,7 @@ from PyQt6.QtWidgets import (
 )
 
 from components.icon_button import IconButton
+from components.diacritic_keys import install_diacritic_keys
 from components.hotkeys import CONTROL_SHIFT, add_hotkey
 from components.loading_screen import LoadingScreen
 from components.toast import Toast, ToastKind
@@ -136,6 +137,7 @@ class MainWindow(QMainWindow):
 
         search_button.clicked.connect(self._toggle_search)
         add_hotkey(self, CONTROL_SHIFT, Qt.Key.Key_F, self._toggle_search)
+        install_diacritic_keys()
         self._search_panel.result_chosen.connect(self._open_search_result)
         group.idClicked.connect(self._show_page)
         theme_button.clicked.connect(theme_manager.toggle)
@@ -152,7 +154,7 @@ class MainWindow(QMainWindow):
         self._analysis_page.status_message.connect(self._toast.show_message)
         self._library_page.status_message.connect(self._toast.show_message)
         self._library_page.batch_finished.connect(self._show_review)
-        self._library_page.poem_saved.connect(self._update_review_button)
+        self._library_page.edits_changed.connect(self._on_edits_changed)
         self._review_page.status_message.connect(self._toast.show_message)
         self._review_page.files_changed.connect(self._library_page.reload_after_edits_elsewhere)
         self._review_page.open_requested.connect(self._open_from_review)
@@ -290,6 +292,12 @@ class MainWindow(QMainWindow):
         self._pages.setCurrentIndex(page_index)
         ui_state.set("page", page_index)
         self._update_review_button()
+
+    def _on_edits_changed(self) -> None:
+        """A poem was saved here or written by a sync program: the workspace of the edits follows it, shown or not."""
+        self._update_review_button()
+        if self._pages.currentWidget() is self._review_page:
+            self._review_page.refresh()
 
     def _update_review_button(self) -> None:
         """The edits workspace opens only when there is something to show; it stays open while it is the one shown."""

@@ -4,6 +4,7 @@ import os
 import shutil
 from collections.abc import Iterator
 from pathlib import Path
+from typing import NamedTuple
 
 from core.models import PoemDocument
 from core.storage.poem_files import POEM_SUFFIX, write_poem
@@ -39,17 +40,25 @@ def _is_poem_name(name: str) -> bool:
     return name.lower().endswith(POEM_SUFFIX) and not name.startswith("~$")
 
 
-def poem_stamps(root: Path) -> dict[Path, tuple[int, int]]:
-    """Return every poem below root with its time and size, to see later what was written again."""
-    stamps = {}
+class LibraryStamps(NamedTuple):
+    """The library folder as it was seen: to tell later what was written again, added, removed or renamed."""
+
+    poems: dict[Path, tuple[int, int]]  # the time and the size of every poem
+    entries: frozenset[Path]  # every file and folder, so that an empty folder is seen too
+
+
+def library_stamps(root: Path) -> LibraryStamps:
+    """Return the poems below root with their time and size, and every file and folder there is."""
+    poems, entries = {}, set()
     for entry in _visible_entries(root):
+        entries.add(Path(entry.path))
         if _is_poem_name(entry.name):
             try:
                 status = entry.stat()
             except OSError:  # removed while the folder was read
                 continue
-            stamps[Path(entry.path)] = status.st_mtime_ns, status.st_size
-    return stamps
+            poems[Path(entry.path)] = status.st_mtime_ns, status.st_size
+    return LibraryStamps(poems, frozenset(entries))
 
 
 def list_poems(paths: list[Path]) -> list[Path]:

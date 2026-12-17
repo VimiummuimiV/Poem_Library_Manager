@@ -3,11 +3,11 @@
 from collections.abc import Callable
 from functools import partial
 
-from PyQt6.QtGui import QAction
+from PyQt6.QtGui import QAction, QKeySequence
 from PyQt6.QtWidgets import QMenu
 
 from components.icon_button import load_icon
-from components.shortcuts import add_shortcut_action
+from components.menu_actions import add_shortcut_action
 from components.suggestion_loader import SuggestionLoader
 from core.text.diacritics import letter_replacements
 from core.text.spelling import WORD_PATTERN, spell_checker
@@ -81,29 +81,29 @@ def add_edit_actions(
 ) -> None:
     """Add undo, redo, cut, copy, paste and select all of a text input."""
     add_shortcut_action(
-        menu, "Отменить", "Undo", edit.undo, load_icon("fill/arrow-left-fill.svg")
+        menu, "Отменить", QKeySequence.StandardKey.Undo, edit.undo, load_icon("fill/arrow-left-fill.svg")
     ).setEnabled(can_undo)
     add_shortcut_action(
-        menu, "Повторить", "Redo", edit.redo, load_icon("fill/arrow-right-fill.svg")
+        menu, "Повторить", QKeySequence.StandardKey.Redo, edit.redo, load_icon("fill/arrow-right-fill.svg")
     ).setEnabled(can_redo)
     menu.addSeparator()
     add_shortcut_action(
-        menu, "Вырезать", "Cut", edit.cut, load_icon("fill/scissors-fill.svg")
+        menu, "Вырезать", QKeySequence.StandardKey.Cut, edit.cut, load_icon("fill/scissors-fill.svg")
     ).setEnabled(has_selection)
     add_shortcut_action(
         menu,
         "Копировать",
-        "Copy",
+        QKeySequence.StandardKey.Copy,
         edit.copy,
         load_icon("fill/file-copy-fill.svg"),
     ).setEnabled(has_selection)
     add_shortcut_action(
-        menu, "Вставить", "Paste", edit.paste, load_icon("line/clipboard-line.svg")
+        menu, "Вставить", QKeySequence.StandardKey.Paste, edit.paste, load_icon("line/clipboard-line.svg")
     ).setEnabled(can_paste)
     add_shortcut_action(
         menu,
         "Выделить всё",
-        "SelectAll",
+        QKeySequence.StandardKey.SelectAll,
         edit.selectAll,
         load_icon("fill/check-double-fill.svg"),
     )

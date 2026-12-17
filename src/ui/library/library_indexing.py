@@ -92,6 +92,7 @@ class LibraryIndexingMixin:
             self.rebuild_index()
             return
         self.index.replace(entries)
+        self.note_edits_from_elsewhere(entries)
         self.apply_index()
         if self.index.has_poems() and (config.get("auto_duplicates") or self.duplicates_requested):
             self._start_duplicate_search()

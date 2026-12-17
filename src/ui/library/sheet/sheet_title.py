@@ -4,6 +4,7 @@ from PyQt6.QtCore import QEvent, QRectF, Qt, pyqtSignal
 from PyQt6.QtGui import QColor, QPainter
 from PyQt6.QtWidgets import QLineEdit, QMenu
 
+from components.diacritic_keys import may_correct
 from components.suggestion_loader import SuggestionLoader
 from core.text.cleanup import tidy
 from core.text.rich_edit import Edit
@@ -11,7 +12,6 @@ from core.text.spelling import WORD_SEPARATORS, spell_checker
 from core.text.title_case import change_case
 from settings.config import config
 from themes.theme import theme_manager
-from ui.library.sheet.diacritic_inputs import DiacriticCycle, apply_line_diacritic, is_diacritic_key, may_correct
 from ui.library.sheet.rounded_marks import paint_rounded
 from ui.library.sheet.spell_highlighter import marked_spans
 from ui.library.sheet.spelling_menu import add_edit_actions, add_spelling_actions
@@ -26,7 +26,6 @@ class SheetTitleEdit(QLineEdit):
     def __init__(self, parent=None):
         super().__init__(parent)
         self.corrections_allowed = False  # a read-only title that still replaces letters, set by the sheet
-        self._diacritic_cycle = DiacriticCycle()
         self._suggestions = SuggestionLoader(self)
         self.textEdited.connect(self._keep_case)
 
@@ -42,11 +41,7 @@ class SheetTitleEdit(QLineEdit):
         return super().event(event)
 
     def keyPressEvent(self, event):
-        """Diacritic key; autocorrection after a word is finished."""
-        if is_diacritic_key(event) and may_correct(self):
-            apply_line_diacritic(self, self._diacritic_cycle)
-            return
-        self._diacritic_cycle.reset()
+        """Autocorrection after a word is finished."""
         super().keyPressEvent(event)
         typed = event.text()
         if typed.isprintable() and typed and typed in WORD_SEPARATORS and not self.isReadOnly():
