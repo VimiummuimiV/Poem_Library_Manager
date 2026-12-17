@@ -9,7 +9,7 @@ from PyQt6.QtWidgets import QFileDialog, QHBoxLayout, QSplitter, QVBoxLayout, QW
 
 from components.badge_button import BadgeButton
 from components.icon_button import IconButton
-from components.hotkeys import CONTROL, add_hotkey
+from components.hotkeys import CONTROL, NO_MODIFIER, add_hotkey
 from components.toast import ToastKind, copy_text_with_toast, open_with_toast, show_toast
 from components.tree_toggle_button import TreeToggleButton
 from components.zoom_shortcuts import add_zoom_shortcuts
@@ -152,7 +152,8 @@ class PoemEditor(QWidget):
             (Qt.Key.Key_P, self._print_poem),
         ):
             add_hotkey(self, CONTROL, key, action, window_wide=True)
-        QShortcut(QKeySequence(Qt.Key.Key_F7), self, self.toggle_spelling)
+        add_hotkey(self, NO_MODIFIER, Qt.Key.Key_F7, self.toggle_spelling, window_wide=True)
+        # Esc stays a Qt shortcut: an input or a list that needs the key can claim it before the shortcut fires
         QShortcut(QKeySequence(Qt.Key.Key_Escape), self, self._escape)
 
     @property

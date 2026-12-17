@@ -3,7 +3,6 @@
 from pathlib import Path
 
 from PyQt6.QtCore import QByteArray, Qt
-from PyQt6.QtGui import QKeySequence, QShortcut
 from PyQt6.QtWidgets import (
     QApplication,
     QButtonGroup,
@@ -18,7 +17,7 @@ from PyQt6.QtWidgets import (
 
 from components.icon_button import IconButton
 from components.diacritic_keys import install_diacritic_keys
-from components.hotkeys import CONTROL_SHIFT, add_hotkey
+from components.hotkeys import CONTROL_SHIFT, NO_MODIFIER, add_hotkey
 from components.loading_screen import LoadingScreen
 from components.toast import Toast, ToastKind
 from core.state.ui_state import ui_state
@@ -146,7 +145,7 @@ class MainWindow(QMainWindow):
         self._update_paper_button()
         page_button.clicked.connect(self._show_page_settings)
         read_button.clicked.connect(self._start_reading)
-        QShortcut(QKeySequence(Qt.Key.Key_F11), self, self._toggle_reading)
+        add_hotkey(self, NO_MODIFIER, Qt.Key.Key_F11, self._toggle_reading, window_wide=True)
         self._read_view.files_changed.connect(self._library_page.reload_after_edits_elsewhere)
         self._read_view.files_changed.connect(self._update_review_button)
         self._read_view.closed.connect(self._stop_reading)
@@ -160,7 +159,7 @@ class MainWindow(QMainWindow):
         self._review_page.open_requested.connect(self._open_from_review)
         self._analysis_page.export_finished.connect(self._on_export_finished)
         guide_button.clicked.connect(self._show_guide)
-        QShortcut(QKeySequence.StandardKey.HelpContents, self, self._show_guide)
+        add_hotkey(self, NO_MODIFIER, Qt.Key.Key_F1, self._show_guide, window_wide=True)
 
         self._updates = UpdateController(self)
         self._update_button.clicked.connect(self._updates.on_button)

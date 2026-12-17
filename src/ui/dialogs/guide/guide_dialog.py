@@ -1,8 +1,9 @@
 """The help window: one tab per view, with a text size shared by all tabs and remembered."""
 
-from PyQt6.QtGui import QKeySequence, QShortcut
+from PyQt6.QtCore import Qt
 from PyQt6.QtWidgets import QDialogButtonBox, QTabWidget, QVBoxLayout
 
+from components.hotkeys import NO_MODIFIER, add_hotkey
 from components.scaled_dialog import ScaledTextDialog
 from ui.dialogs.guide.guide_content import GUIDE_PAGES
 
@@ -26,7 +27,7 @@ class GuideDialog(ScaledTextDialog):
         main_layout.addWidget(self._tabs)
         main_layout.addWidget(self.zoom_label)
         main_layout.addWidget(buttons)
-        QShortcut(QKeySequence.StandardKey.HelpContents, self, self.close)  # F1 again closes it
+        add_hotkey(self, NO_MODIFIER, Qt.Key.Key_F1, self.close, window_wide=True)  # F1 again closes it
         self.setup_zoom()
 
     def minimum_content_width(self) -> int:
